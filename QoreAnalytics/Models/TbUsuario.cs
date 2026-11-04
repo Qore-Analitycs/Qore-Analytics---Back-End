@@ -24,4 +24,5 @@ public partial class TbUsuario
     public virtual ICollection<TbTokensAtualizacao> TbTokensAtualizacaos { get; set; } = new List<TbTokensAtualizacao>();
 
     public virtual ICollection<TbUsuariosPerfi> TbUsuariosPerfis { get; set; } = new List<TbUsuariosPerfi>();
+    public object UsuarioID { get; internal set; }
 }
