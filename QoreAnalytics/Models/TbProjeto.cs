@@ -1,0 +1,23 @@
+﻿using System;
+using System.Collections.Generic;
+
+namespace QoreAnalytics.Models;
+
+public partial class TbProjeto
+{
+    public DateTime CriadoEm { get; set; }
+
+    public int Id { get; set; }
+
+    public string Nome { get; set; } = null!;
+
+    public string UrlAlvo { get; set; } = null!;
+
+    public string? UrlSwagger { get; set; }
+
+    public virtual ICollection<TbMapeamentosDependencium> TbMapeamentosDependencia { get; set; } = new List<TbMapeamentosDependencium>();
+
+    public virtual ICollection<TbPlanosTeste> TbPlanosTestes { get; set; } = new List<TbPlanosTeste>();
+
+    public virtual ICollection<TbRepositoriosGit> TbRepositoriosGits { get; set; } = new List<TbRepositoriosGit>();
+}

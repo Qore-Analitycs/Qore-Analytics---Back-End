@@ -1,0 +1,27 @@
+﻿using System;
+using System.Collections.Generic;
+
+namespace QoreAnalytics.Models;
+
+public partial class TbUsuario
+{
+    public DateTime CriadoEm { get; set; }
+
+    public Guid Id { get; set; }
+
+    public bool EstaAtivo { get; set; }
+
+    public string Nome { get; set; } = null!;
+
+    public string Email { get; set; } = null!;
+
+    public string HashSenha { get; set; } = null!;
+
+    public virtual ICollection<TbAvaliacoesDod> TbAvaliacoesDods { get; set; } = new List<TbAvaliacoesDod>();
+
+    public virtual ICollection<TbLogsAutoCura> TbLogsAutoCuras { get; set; } = new List<TbLogsAutoCura>();
+
+    public virtual ICollection<TbTokensAtualizacao> TbTokensAtualizacaos { get; set; } = new List<TbTokensAtualizacao>();
+
+    public virtual ICollection<TbUsuariosPerfi> TbUsuariosPerfis { get; set; } = new List<TbUsuariosPerfi>();
+}
