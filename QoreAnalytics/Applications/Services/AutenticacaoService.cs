@@ -1,0 +1,40 @@
+﻿using QoreAnalytics.Applications.Autentication;
+using QoreAnalytics.DTOs.AutenticacaoDto;
+using QoreAnalytics.Exceptions;
+using QoreAnalytics.Interfaces;
+using QoreAnalytics.Models;
+using QoreAnalytics.Repositories;
+
+namespace QoreAnalytics.Applications.Services
+{
+    public class AutenticacaoService
+    {
+        private readonly IUserRepository _userRepository;
+        private readonly GeradorTokenJwt _geradorTokenJwt;
+
+        public AutenticacaoService(IUserRepository userRepository, GeradorTokenJwt geradorTokenJwt)
+        {
+            _userRepository = userRepository;
+            _geradorTokenJwt = geradorTokenJwt;
+        }
+
+        public TokenDto Login(LoginDto loginDto)
+        {
+            TbUsuario? usuario = _userRepository.ObterUsuarioPorEmail(loginDto.Email);
+
+            if (usuario == null)
+            {
+                throw new DomainException("Usuário ou senha incorreta.");
+            }
+
+            if (usuario.HashSenha != loginDto.Senha)
+            {
+                throw new DomainException("Usuário ou senha incorreta.");
+            }
+
+            string token = _geradorTokenJwt.GerarToken(usuario);
+
+            return new TokenDto { Token = token };
+        }
+    }
+}

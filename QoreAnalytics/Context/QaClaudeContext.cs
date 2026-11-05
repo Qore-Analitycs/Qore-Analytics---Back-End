@@ -1,8 +1,9 @@
 ﻿using System;
 using System.Collections.Generic;
 using Microsoft.EntityFrameworkCore;
+using QoreAnalytics.Models;
 
-namespace QoreAnalytics.Models;
+namespace QoreAnalytics.Context;
 
 public partial class QaClaudeContext : DbContext
 {
