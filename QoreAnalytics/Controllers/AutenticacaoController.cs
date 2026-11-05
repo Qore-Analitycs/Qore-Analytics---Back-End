@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using QoreAnalytics.Applications.Services;
 using QoreAnalytics.DTOs.AutenticacaoDto;
 using QoreAnalytics.Exceptions;
+using QoreAnalytics.Models;
 
 namespace QoreAnalytics.Controllers
 {

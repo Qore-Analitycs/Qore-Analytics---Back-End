@@ -9,5 +9,5 @@ public partial class TbPerfi
 
     public string Descricao { get; set; } = null!;
 
-    public virtual ICollection<TbUsuariosPerfi> TbUsuariosPerfis { get; set; } = new List<TbUsuariosPerfi>();
+    public virtual ICollection<TbUsuario> TbUsuarios { get; set; } = new List<TbUsuario>();
 }

@@ -17,11 +17,13 @@ public partial class TbUsuario
 
     public string HashSenha { get; set; } = null!;
 
+    public short? PerfilId { get; set; }
+
+    public virtual TbPerfi? Perfil { get; set; }
+
     public virtual ICollection<TbAvaliacoesDod> TbAvaliacoesDods { get; set; } = new List<TbAvaliacoesDod>();
 
     public virtual ICollection<TbLogsAutoCura> TbLogsAutoCuras { get; set; } = new List<TbLogsAutoCura>();
 
     public virtual ICollection<TbTokensAtualizacao> TbTokensAtualizacaos { get; set; } = new List<TbTokensAtualizacao>();
-
-    public virtual ICollection<TbUsuariosPerfi> TbUsuariosPerfis { get; set; } = new List<TbUsuariosPerfi>();
 }
