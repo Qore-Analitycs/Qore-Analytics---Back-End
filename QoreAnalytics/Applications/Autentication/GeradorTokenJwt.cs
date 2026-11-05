@@ -48,7 +48,7 @@ namespace QoreAnalytics.Applications.Autentication
             // essas informações podem ser recuperadas na API para identificar quem está logado
             var claims = new List<Claim>
             {
-                new Claim(ClaimTypes.NameIdentifier, usuario.UsuarioID.ToString()),
+                new Claim(ClaimTypes.NameIdentifier, usuario.Id.ToString()),
                 new Claim(ClaimTypes.Name, usuario.Nome),
                 new Claim(ClaimTypes.Email, usuario.Email),
             };
