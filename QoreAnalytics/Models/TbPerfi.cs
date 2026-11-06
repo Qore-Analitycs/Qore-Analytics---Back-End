@@ -1,4 +1,5 @@
-﻿using System;
+﻿using QoreAnalytics.Enums;
+using System;
 using System.Collections.Generic;
 
 namespace QoreAnalytics.Models;
@@ -10,4 +11,5 @@ public partial class TbPerfi
     public string Descricao { get; set; } = null!;
 
     public virtual ICollection<TbUsuario> TbUsuarios { get; set; } = new List<TbUsuario>();
+    public TpPerfilUsuario Nome { get; set; }
 }

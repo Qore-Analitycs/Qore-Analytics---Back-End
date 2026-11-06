@@ -1,4 +1,6 @@
-﻿namespace QoreAnalytics.DTOs.UserDto
+﻿using QoreAnalytics.Enums;
+
+namespace QoreAnalytics.DTOs.UserDto
 {
     public class ListarUsuarioDto
     {

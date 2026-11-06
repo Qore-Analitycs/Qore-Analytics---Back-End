@@ -1,8 +1,12 @@
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
+using Npgsql.NameTranslation;
 using QoreAnalytics.Applications.Autentication;
 using QoreAnalytics.Applications.Services;
+using QoreAnalytics.Context;
+using QoreAnalytics.Enums;
+using QoreAnalytics.Extensions;
 using QoreAnalytics.Interfaces;
-using QoreAnalytics.Models;
 using QoreAnalytics.Repositories;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -13,6 +17,8 @@ builder.Services.AddControllers();
 
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
+
+builder.Services.AddDatabase(builder.Configuration);
 
 builder.Services.AddDbContext<QaClaudeContext>(options =>
     options.UseNpgsql(

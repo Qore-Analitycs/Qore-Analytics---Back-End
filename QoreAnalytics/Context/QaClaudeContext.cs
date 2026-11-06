@@ -1,18 +1,24 @@
-﻿using System;
+﻿using Microsoft.EntityFrameworkCore;
+using Npgsql.NameTranslation;
+using QoreAnalytics.Enums;
+using QoreAnalytics.Models;
+using System;
 using System.Collections.Generic;
-using Microsoft.EntityFrameworkCore;
 
-namespace QoreAnalytics.Models;
+namespace QoreAnalytics.Context;
 
 public partial class QaClaudeContext : DbContext
 {
-    public QaClaudeContext()
-    {
-    }
-
     public QaClaudeContext(DbContextOptions<QaClaudeContext> options)
         : base(options)
     {
+    }
+
+    partial void OnModelCreatingPartial(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<TbPerfi>()
+            .Property(e => e.Nome)
+            .HasColumnName("nome");
     }
 
     public virtual DbSet<TbAvaliacoesDod> TbAvaliacoesDods { get; set; }
@@ -42,10 +48,6 @@ public partial class QaClaudeContext : DbContext
     public virtual DbSet<TbTokensAtualizacao> TbTokensAtualizacaos { get; set; }
 
     public virtual DbSet<TbUsuario> TbUsuarios { get; set; }
-
-    protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
-#warning To protect potentially sensitive information in your connection string, you should move it out of source code. You can avoid scaffolding the connection string by using the Name= syntax to read it from configuration - see https://go.microsoft.com/fwlink/?linkid=2131148. For more guidance on storing connection strings, see https://go.microsoft.com/fwlink/?LinkId=723263.
-        => optionsBuilder.UseNpgsql("Host=localhost;Port=5432;Database=QA_CLAUDE;Username=postgres;Password=senha");
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -159,6 +161,174 @@ public partial class QaClaudeContext : DbContext
                 .HasForeignKey(d => d.PlanoTesteId)
                 .OnDelete(DeleteBehavior.SetNull)
                 .HasConstraintName("fk_execucoes_teste_plano");
+        });
+
+        modelBuilder.Entity<TbLogsAuditoria202610>(entity =>
+        {
+            entity.HasKey(e => new { e.Id, e.CriadoEm }).HasName("tb_logs_auditoria_2026_10_pkey");
+
+            entity.ToTable("tb_logs_auditoria_2026_10");
+
+            entity.HasIndex(e => e.CriadoEm, "tb_logs_auditoria_2026_10_criado_em_idx")
+                .HasMethod("brin")
+                .HasAnnotation("Npgsql:StorageParameter:pages_per_range", "32");
+
+            entity.HasIndex(e => e.DadosDetalhesJson, "tb_logs_auditoria_2026_10_dados_detalhes_json_idx")
+                .HasFilter("(dados_detalhes_json IS NOT NULL)")
+                .HasMethod("gin")
+                .HasOperators(new[] { "jsonb_path_ops" });
+
+            entity.HasIndex(e => new { e.UsuarioId, e.CriadoEm }, "tb_logs_auditoria_2026_10_usuario_id_criado_em_idx")
+                .IsDescending(false, true)
+                .HasFilter("(usuario_id IS NOT NULL)");
+
+            entity.Property(e => e.Id)
+                .ValueGeneratedOnAdd()
+                .UseIdentityAlwaysColumn()
+                .HasIdentityOptions(null, 0L, 0L, 0L, null, 0L)
+                .HasColumnName("id");
+            entity.Property(e => e.CriadoEm)
+                .HasDefaultValueSql("now()")
+                .HasColumnName("criado_em");
+            entity.Property(e => e.AgenteUsuario).HasColumnName("agente_usuario");
+            entity.Property(e => e.DadosDetalhesJson)
+                .HasColumnType("jsonb")
+                .HasColumnName("dados_detalhes_json");
+            entity.Property(e => e.EnderecoIp).HasColumnName("endereco_ip");
+            entity.Property(e => e.NomeAcao).HasColumnName("nome_acao");
+            entity.Property(e => e.RecursoAfetado).HasColumnName("recurso_afetado");
+            entity.Property(e => e.UsuarioId).HasColumnName("usuario_id");
+
+            entity.HasOne(d => d.Usuario).WithMany(p => p.TbLogsAuditoria202610s)
+                .HasForeignKey(d => d.UsuarioId)
+                .OnDelete(DeleteBehavior.SetNull)
+                .HasConstraintName("fk_logs_auditoria_usuario");
+        });
+
+        modelBuilder.Entity<TbLogsAuditoria202611>(entity =>
+        {
+            entity.HasKey(e => new { e.Id, e.CriadoEm }).HasName("tb_logs_auditoria_2026_11_pkey");
+
+            entity.ToTable("tb_logs_auditoria_2026_11");
+
+            entity.HasIndex(e => e.CriadoEm, "tb_logs_auditoria_2026_11_criado_em_idx")
+                .HasMethod("brin")
+                .HasAnnotation("Npgsql:StorageParameter:pages_per_range", "32");
+
+            entity.HasIndex(e => e.DadosDetalhesJson, "tb_logs_auditoria_2026_11_dados_detalhes_json_idx")
+                .HasFilter("(dados_detalhes_json IS NOT NULL)")
+                .HasMethod("gin")
+                .HasOperators(new[] { "jsonb_path_ops" });
+
+            entity.HasIndex(e => new { e.UsuarioId, e.CriadoEm }, "tb_logs_auditoria_2026_11_usuario_id_criado_em_idx")
+                .IsDescending(false, true)
+                .HasFilter("(usuario_id IS NOT NULL)");
+
+            entity.Property(e => e.Id)
+                .ValueGeneratedOnAdd()
+                .UseIdentityAlwaysColumn()
+                .HasIdentityOptions(null, 0L, 0L, 0L, null, 0L)
+                .HasColumnName("id");
+            entity.Property(e => e.CriadoEm)
+                .HasDefaultValueSql("now()")
+                .HasColumnName("criado_em");
+            entity.Property(e => e.AgenteUsuario).HasColumnName("agente_usuario");
+            entity.Property(e => e.DadosDetalhesJson)
+                .HasColumnType("jsonb")
+                .HasColumnName("dados_detalhes_json");
+            entity.Property(e => e.EnderecoIp).HasColumnName("endereco_ip");
+            entity.Property(e => e.NomeAcao).HasColumnName("nome_acao");
+            entity.Property(e => e.RecursoAfetado).HasColumnName("recurso_afetado");
+            entity.Property(e => e.UsuarioId).HasColumnName("usuario_id");
+
+            entity.HasOne(d => d.Usuario).WithMany(p => p.TbLogsAuditoria202611s)
+                .HasForeignKey(d => d.UsuarioId)
+                .OnDelete(DeleteBehavior.SetNull)
+                .HasConstraintName("fk_logs_auditoria_usuario");
+        });
+
+        modelBuilder.Entity<TbLogsAuditoria202612>(entity =>
+        {
+            entity.HasKey(e => new { e.Id, e.CriadoEm }).HasName("tb_logs_auditoria_2026_12_pkey");
+
+            entity.ToTable("tb_logs_auditoria_2026_12");
+
+            entity.HasIndex(e => e.CriadoEm, "tb_logs_auditoria_2026_12_criado_em_idx")
+                .HasMethod("brin")
+                .HasAnnotation("Npgsql:StorageParameter:pages_per_range", "32");
+
+            entity.HasIndex(e => e.DadosDetalhesJson, "tb_logs_auditoria_2026_12_dados_detalhes_json_idx")
+                .HasFilter("(dados_detalhes_json IS NOT NULL)")
+                .HasMethod("gin")
+                .HasOperators(new[] { "jsonb_path_ops" });
+
+            entity.HasIndex(e => new { e.UsuarioId, e.CriadoEm }, "tb_logs_auditoria_2026_12_usuario_id_criado_em_idx")
+                .IsDescending(false, true)
+                .HasFilter("(usuario_id IS NOT NULL)");
+
+            entity.Property(e => e.Id)
+                .ValueGeneratedOnAdd()
+                .UseIdentityAlwaysColumn()
+                .HasIdentityOptions(null, 0L, 0L, 0L, null, 0L)
+                .HasColumnName("id");
+            entity.Property(e => e.CriadoEm)
+                .HasDefaultValueSql("now()")
+                .HasColumnName("criado_em");
+            entity.Property(e => e.AgenteUsuario).HasColumnName("agente_usuario");
+            entity.Property(e => e.DadosDetalhesJson)
+                .HasColumnType("jsonb")
+                .HasColumnName("dados_detalhes_json");
+            entity.Property(e => e.EnderecoIp).HasColumnName("endereco_ip");
+            entity.Property(e => e.NomeAcao).HasColumnName("nome_acao");
+            entity.Property(e => e.RecursoAfetado).HasColumnName("recurso_afetado");
+            entity.Property(e => e.UsuarioId).HasColumnName("usuario_id");
+
+            entity.HasOne(d => d.Usuario).WithMany(p => p.TbLogsAuditoria202612s)
+                .HasForeignKey(d => d.UsuarioId)
+                .OnDelete(DeleteBehavior.SetNull)
+                .HasConstraintName("fk_logs_auditoria_usuario");
+        });
+
+        modelBuilder.Entity<TbLogsAuditoriaDefault>(entity =>
+        {
+            entity.HasKey(e => new { e.Id, e.CriadoEm }).HasName("tb_logs_auditoria_default_pkey");
+
+            entity.ToTable("tb_logs_auditoria_default");
+
+            entity.HasIndex(e => e.CriadoEm, "tb_logs_auditoria_default_criado_em_idx")
+                .HasMethod("brin")
+                .HasAnnotation("Npgsql:StorageParameter:pages_per_range", "32");
+
+            entity.HasIndex(e => e.DadosDetalhesJson, "tb_logs_auditoria_default_dados_detalhes_json_idx")
+                .HasFilter("(dados_detalhes_json IS NOT NULL)")
+                .HasMethod("gin")
+                .HasOperators(new[] { "jsonb_path_ops" });
+
+            entity.HasIndex(e => new { e.UsuarioId, e.CriadoEm }, "tb_logs_auditoria_default_usuario_id_criado_em_idx")
+                .IsDescending(false, true)
+                .HasFilter("(usuario_id IS NOT NULL)");
+
+            entity.Property(e => e.Id)
+                .ValueGeneratedOnAdd()
+                .UseIdentityAlwaysColumn()
+                .HasIdentityOptions(null, 0L, 0L, 0L, null, 0L)
+                .HasColumnName("id");
+            entity.Property(e => e.CriadoEm)
+                .HasDefaultValueSql("now()")
+                .HasColumnName("criado_em");
+            entity.Property(e => e.AgenteUsuario).HasColumnName("agente_usuario");
+            entity.Property(e => e.DadosDetalhesJson)
+                .HasColumnType("jsonb")
+                .HasColumnName("dados_detalhes_json");
+            entity.Property(e => e.EnderecoIp).HasColumnName("endereco_ip");
+            entity.Property(e => e.NomeAcao).HasColumnName("nome_acao");
+            entity.Property(e => e.RecursoAfetado).HasColumnName("recurso_afetado");
+            entity.Property(e => e.UsuarioId).HasColumnName("usuario_id");
+
+            entity.HasOne(d => d.Usuario).WithMany(p => p.TbLogsAuditoriaDefaults)
+                .HasForeignKey(d => d.UsuarioId)
+                .OnDelete(DeleteBehavior.SetNull)
+                .HasConstraintName("fk_logs_auditoria_usuario");
         });
 
         modelBuilder.Entity<TbLogsAutoCura>(entity =>
