@@ -31,7 +31,8 @@ public partial class QaAnalitycsContext : DbContext
 	public virtual DbSet<TbTokensAtualizacao> TbTokensAtualizacaos { get; set; } = null!;
 	public virtual DbSet<TbUsuario> TbUsuarios { get; set; } = null!;
 
-	protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
+    
+    protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
 	{
 		// Se já estiver configurado via injeção de dependência no Program.cs, não sobrescreve
 		if (!optionsBuilder.IsConfigured)
@@ -42,21 +43,12 @@ public partial class QaAnalitycsContext : DbContext
 
 	protected override void OnModelCreating(ModelBuilder modelBuilder)
 	{
-		// 1. Mapeamento dos tipos ENUM vinculados aos enums tipados em C#
-		modelBuilder.HasPostgresEnum<TpCamadaArquitetural>("public", "tp_camada_arquitetural");
-		modelBuilder.HasPostgresEnum<TpDecisaoDod>("public", "tp_decisao_dod");
-		modelBuilder.HasPostgresEnum<TpPerfilUsuario>("public", "tp_perfil_usuario");
-		modelBuilder.HasPostgresEnum<TpStatusDod>("public", "tp_status_dod");
-		modelBuilder.HasPostgresEnum<TpStatusExecucao>("public", "tp_status_execucao");
-		modelBuilder.HasPostgresEnum<TpStatusHomologacaoCura>("public", "tp_status_homologacao_cura");
-		modelBuilder.HasPostgresEnum<TpStatusPasso>("public", "tp_status_passo");
-		modelBuilder.HasPostgresEnum<TpTipoAlteracaoGit>("public", "tp_tipo_alteracao_git");
-		modelBuilder.HasPostgresEnum<TpTipoMidia>("public", "tp_tipo_midia");
-		modelBuilder.HasPostgresEnum<TpTipoTeste>("public", "tp_tipo_teste");
-		modelBuilder.HasPostgresExtension("pgcrypto");
+        // 1. Mapeamento dos tipos ENUM vinculados aos enums tipados em C#
+        modelBuilder.HasPostgresExtension("pgcrypto");
+        modelBuilder.MapearEnumsPostgres();
 
-		// 2. Mapeamento das tabelas
-		modelBuilder.Entity<TbAvaliacoesDod>(entity =>
+        // 2. Mapeamento das tabelas
+        modelBuilder.Entity<TbAvaliacoesDod>(entity =>
 		{
 			entity.HasKey(e => e.Id).HasName("pk_avaliacoes_dod");
 			entity.ToTable("tb_avaliacoes_dod");

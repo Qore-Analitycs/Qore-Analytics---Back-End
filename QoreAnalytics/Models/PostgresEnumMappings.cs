@@ -1,0 +1,42 @@
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+using Npgsql.NameTranslation;
+using QoreAnalytics.Enums;
+using System;
+
+namespace QoreAnalytics.Models;
+
+public static class PostgresEnumMappings
+{
+    public static NpgsqlDataSourceBuilder MapearEnumsPostgres(this NpgsqlDataSourceBuilder builder)
+    {
+        var translator = new NpgsqlNullNameTranslator();
+
+        builder.MapEnum<TpCamadaArquitetural>("tp_camada_arquitetural", translator);
+        builder.MapEnum<TpDecisaoDod>("tp_decisao_dod", translator);
+        builder.MapEnum<TpPerfilUsuario>("tp_perfil_usuario", translator);
+        builder.MapEnum<TpStatusDod>("tp_status_dod", translator);
+        builder.MapEnum<TpStatusExecucao>("tp_status_execucao", translator);
+        builder.MapEnum<TpStatusHomologacaoCura>("tp_status_homologacao_cura", translator);
+        builder.MapEnum<TpStatusPasso>("tp_status_passo", translator);
+        builder.MapEnum<TpTipoAlteracaoGit>("tp_tipo_alteracao_git", translator);
+        builder.MapEnum<TpTipoMidia>("tp_tipo_midia", translator);
+        builder.MapEnum<TpTipoTeste>("tp_tipo_teste", translator);
+
+        return builder;
+    }
+
+    public static void MapearEnumsPostgres(this ModelBuilder modelBuilder)
+    {
+        modelBuilder.HasPostgresEnum<TpCamadaArquitetural>("public", "tp_camada_arquitetural");
+        modelBuilder.HasPostgresEnum<TpDecisaoDod>("public", "tp_decisao_dod");
+        modelBuilder.HasPostgresEnum<TpPerfilUsuario>("public", "tp_perfil_usuario");
+        modelBuilder.HasPostgresEnum<TpStatusDod>("public", "tp_status_dod");
+        modelBuilder.HasPostgresEnum<TpStatusExecucao>("public", "tp_status_execucao");
+        modelBuilder.HasPostgresEnum<TpStatusHomologacaoCura>("public", "tp_status_homologacao_cura");
+        modelBuilder.HasPostgresEnum<TpStatusPasso>("public", "tp_status_passo");
+        modelBuilder.HasPostgresEnum<TpTipoAlteracaoGit>("public", "tp_tipo_alteracao_git");
+        modelBuilder.HasPostgresEnum<TpTipoMidia>("public", "tp_tipo_midia");
+        modelBuilder.HasPostgresEnum<TpTipoTeste>("public", "tp_tipo_teste");
+    }
+}

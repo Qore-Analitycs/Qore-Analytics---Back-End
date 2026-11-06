@@ -1,4 +1,4 @@
-﻿using QoreAnalytics.Applications.Autentication;
+using QoreAnalytics.Applications.Autentication;
 using QoreAnalytics.DTOs.AutenticacaoDto;
 using QoreAnalytics.DTOs.UserDto;
 using QoreAnalytics.Exceptions;
@@ -27,7 +27,7 @@ namespace QoreAnalytics.Applications.Services
                 Nome = usuario.Nome,
                 Email = usuario.Email,
                 Ativo = usuario.EstaAtivo,
-                //Cargo = usuario.Perfil.,
+                Cargo = usuario.Perfil?.Nome.ToString() ?? string.Empty,
             }).ToList();
 
             return usuariosDto;
@@ -46,9 +46,9 @@ namespace QoreAnalytics.Applications.Services
                 Nome = usuario.Nome,
                 Email = usuario.Email,
                 Ativo = usuario.EstaAtivo,
-                //Cargo = usuario.Perfil.,
+                Cargo = usuario.Perfil?.Nome.ToString() ?? string.Empty,
             };
-            }
+        }
 
         public void CriarUsuario(CriarUsuarioDto criarUsuarioDto)
         {
