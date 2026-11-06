@@ -35,6 +35,7 @@ namespace QoreAnalytics.Repositories
             return _context.TbProjetos
                 .Any(p => p.Nome.ToLower() == nomeLimpo && (!idIgnorar.HasValue || p.Id != idIgnorar.Value));
         }
+
         public void Adicionar(TbProjeto projeto)
         {
             _context.TbProjetos.Add(projeto);
@@ -50,6 +51,13 @@ namespace QoreAnalytics.Repositories
         {
             _context.TbProjetos.Remove(projeto);
             _context.SaveChanges();
+        }
+
+        public List<TbUsuario> ObterUsuariosPorIds(List<Guid> ids)
+        {
+            return _context.TbUsuarios
+                .Where(u => ids.Contains(u.Id) && u.EstaAtivo)
+                .ToList();
         }
     }
 }

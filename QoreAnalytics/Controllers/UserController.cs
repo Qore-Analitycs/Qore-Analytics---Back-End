@@ -1,0 +1,52 @@
+﻿using Microsoft.AspNetCore.Mvc;
+using QoreAnalytics.Applications.Services;
+using QoreAnalytics.DTOs.UserDto;
+using QoreAnalytics.Models;
+
+namespace QoreAnalytics.Controllers
+{
+    public class UserController : Controller
+    {
+        private readonly UserService _userService;
+
+        public UserController(UserService userService)
+        {
+            _userService = userService;
+        }
+
+        [HttpGet("usuarios")]
+        public ActionResult<List<ListarUsuarioDto>> ObterUsuarios()
+        {
+            List<ListarUsuarioDto> usuarios = _userService.ObterUsuarios();
+            return Ok(usuarios);
+        }
+
+        [HttpPost("usuarios")]
+        public ActionResult CriarUsuario([FromBody] CriarUsuarioDto criarUsuarioDto)
+        {
+            try
+            {
+                _userService.CriarUsuario(criarUsuarioDto);
+                return Created();
+            }catch (Exception e)
+            {
+                return BadRequest(e);
+            }
+           
+        }
+
+        [HttpGet("usuarios/{id}")]
+        public ActionResult<ListarUsuarioDto> ObterUsuarioPorId(Guid id)
+        {
+            try
+            {
+                ListarUsuarioDto usuario = _userService.ObterUsuarioPorId(id);
+                return Ok(usuario);
+            }
+            catch (Exception e)
+            {
+                return NotFound(e.Message);
+            }
+        }
+    }
+}

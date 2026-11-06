@@ -10,5 +10,6 @@ namespace QoreAnalytics.Interfaces
         void Adicionar(TbProjeto projeto);
         void Atualizar(TbProjeto projeto);
         void Remover(TbProjeto projeto);
+        List<TbUsuario> ObterUsuariosPorIds(List<Guid> ids);
     }
 }

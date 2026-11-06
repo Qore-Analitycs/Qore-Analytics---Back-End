@@ -14,4 +14,13 @@ namespace QoreAnalytics.DTOs.ProjetoDTO
 
         public List<UsuarioResumoDTO> Usuarios { get; set; } = new();
     }
+
+    public class UsuarioResumoDTO
+    {
+        public Guid Id { get; set; }
+
+        public string Nome { get; set; } = null!;
+
+        public string Email { get; set; } = null!;
+    }
 }
