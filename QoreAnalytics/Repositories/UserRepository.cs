@@ -34,7 +34,7 @@ namespace QoreAnalytics.Repositories
         {
             TbUsuario? usuario = _context.TbUsuarios.Find(id);
 
-            usuario.EstaAtivo = false;
+            usuario?.EstaAtivo = false;
 
             _context.SaveChanges();
         }

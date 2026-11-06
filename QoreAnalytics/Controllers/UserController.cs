@@ -55,7 +55,7 @@ namespace QoreAnalytics.Controllers
             try
             {
                 _userService.DesativarUsuario(id);
-                return Accepted("Usuário Desativado");
+                return Ok();
             }
             catch (Exception e)
             {
