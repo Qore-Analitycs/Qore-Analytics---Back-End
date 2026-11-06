@@ -27,6 +27,11 @@ namespace QoreAnalytics.Applications.Services
                 throw new DomainException("Usuário ou senha incorreta.");
             }
 
+            if(!usuario.EstaAtivo)
+            {
+                throw new DomainException("Usuário inativo.");
+            };
+
             if (usuario.HashSenha != loginDto.Senha)
             {
                 throw new DomainException("Usuário ou senha incorreta.");

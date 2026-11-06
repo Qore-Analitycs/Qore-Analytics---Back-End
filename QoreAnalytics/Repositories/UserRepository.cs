@@ -19,7 +19,7 @@ namespace QoreAnalytics.Repositories
             throw new NotImplementedException();
         }
 
-        public void AtivarUsuario(int id)
+        public void AtivarUsuario(Guid id)
         {
             throw new NotImplementedException();
         }
@@ -30,9 +30,13 @@ namespace QoreAnalytics.Repositories
             _context.SaveChanges();
         }
 
-        public void DesativarUsuario(int id)
+        public void DesativarUsuario(Guid id)
         {
-            throw new NotImplementedException();
+            TbUsuario? usuario = _context.TbUsuarios.Find(id);
+
+            usuario.EstaAtivo = false;
+
+            _context.SaveChanges();
         }
 
         public TbUsuario? ObterUsuarioPorEmail(string email)

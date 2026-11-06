@@ -48,5 +48,19 @@ namespace QoreAnalytics.Controllers
                 return NotFound(e.Message);
             }
         }
+
+        [HttpPatch("usuarios/desativar/{id}")]
+        public ActionResult DesativarUsuario(Guid id)
+        {
+            try
+            {
+                _userService.DesativarUsuario(id);
+                return Accepted("Usuário Desativado");
+            }
+            catch (Exception e)
+            {
+                return NotFound(e.Message);
+            }
+        }
     }
 }
