@@ -44,5 +44,47 @@
         "StatusCode": 200
       }
     ]
+  },
+  {
+    "ContainingType": "QoreAnalytics.Controllers.UserController",
+    "Method": "CriarUsuario",
+    "RelativePath": "usuarios",
+    "HttpMethod": "POST",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "criarUsuarioDto",
+        "Type": "QoreAnalytics.DTOs.UserDto.CriarUsuarioDto",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "QoreAnalytics.Controllers.UserController",
+    "Method": "ObterUsuarioPorId",
+    "RelativePath": "usuarios/{id}",
+    "HttpMethod": "GET",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "id",
+        "Type": "System.Guid",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": [
+      {
+        "Type": "QoreAnalytics.DTOs.UserDto.ListarUsuarioDto",
+        "MediaTypes": [
+          "text/plain",
+          "application/json",
+          "text/json"
+        ],
+        "StatusCode": 200
+      }
+    ]
   }
 ]

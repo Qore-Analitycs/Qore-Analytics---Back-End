@@ -1,4 +1,5 @@
-﻿using QoreAnalytics.Interfaces;
+﻿using Microsoft.EntityFrameworkCore;
+using QoreAnalytics.Interfaces;
 using QoreAnalytics.Models;
 
 namespace QoreAnalytics.Repositories
@@ -22,9 +23,10 @@ namespace QoreAnalytics.Repositories
             throw new NotImplementedException();
         }
 
-        public TbUsuario CriarUsuario(TbUsuario usuario)
+        public void CriarUsuario(TbUsuario usuario)
         {
-            throw new NotImplementedException();
+            _context.TbUsuarios.Add(usuario);
+            _context.SaveChanges();
         }
 
         public void DesativarUsuario(int id)
@@ -37,14 +39,17 @@ namespace QoreAnalytics.Repositories
             return _context.TbUsuarios.FirstOrDefault(u => u.Email == email);
         }
 
-        public TbUsuario? ObterUsuarioPorId(int id)
+        public TbUsuario? ObterUsuarioPorId(Guid id)
         {
-            throw new NotImplementedException();
+            return _context.TbUsuarios.FirstOrDefault(u => u.Id == id);
         }
 
         public List<TbUsuario> ObterUsuarios()
         {
-            return _context.TbUsuarios.ToList();
+            return _context.TbUsuarios
+            .Include(u => u.Perfil)
+            .AsNoTracking()
+            .ToList();
         }
     }
 }

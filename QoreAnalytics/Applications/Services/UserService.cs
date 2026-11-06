@@ -27,11 +27,44 @@ namespace QoreAnalytics.Applications.Services
                 Nome = usuario.Nome,
                 Email = usuario.Email,
                 Ativo = usuario.EstaAtivo,
-                Cargo = usuario.Perfil?.Descricao,
-                //Empresa = usuario.
+                //Cargo = usuario.Perfil.,
             }).ToList();
 
             return usuariosDto;
+        }
+
+        public ListarUsuarioDto ObterUsuarioPorId(Guid id)
+        {
+            TbUsuario? usuario = _userRepository.ObterUsuarioPorId(id);
+            if (usuario == null)
+            {
+                throw new DomainException("Usuário não encontrado.");
+            }
+            return new ListarUsuarioDto
+            {
+                Id = usuario.Id,
+                Nome = usuario.Nome,
+                Email = usuario.Email,
+                Ativo = usuario.EstaAtivo,
+                //Cargo = usuario.Perfil.,
+            };
+            }
+
+        public void CriarUsuario(CriarUsuarioDto criarUsuarioDto)
+        {
+            var usuarioExistente = _userRepository.ObterUsuarioPorEmail(criarUsuarioDto.Email);
+            if (usuarioExistente != null)
+            {
+                throw new DomainException("Usuário já existe.");
+            }
+            var novoUsuario = new TbUsuario
+            {
+                Nome = criarUsuarioDto.Nome,
+                Email = criarUsuarioDto.Email,
+                HashSenha = criarUsuarioDto.Senha, 
+                PerfilId = criarUsuarioDto.PerfilId
+            };
+            _userRepository.CriarUsuario(novoUsuario);
         }
     }
 }

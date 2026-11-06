@@ -1,7 +1,7 @@
 ﻿namespace QoreAnalytics.Enums;
 
 public enum TpCamadaArquitetural
-{
+{   
     FRONTEND = 1,
     BACKEND = 2,
     INFRA = 3

@@ -20,5 +20,33 @@ namespace QoreAnalytics.Controllers
             List<ListarUsuarioDto> usuarios = _userService.ObterUsuarios();
             return Ok(usuarios);
         }
+
+        [HttpPost("usuarios")]
+        public ActionResult CriarUsuario([FromBody] CriarUsuarioDto criarUsuarioDto)
+        {
+            try
+            {
+                _userService.CriarUsuario(criarUsuarioDto);
+                return Created();
+            }catch (Exception e)
+            {
+                return BadRequest(e);
+            }
+           
+        }
+
+        [HttpGet("usuarios/{id}")]
+        public ActionResult<ListarUsuarioDto> ObterUsuarioPorId(Guid id)
+        {
+            try
+            {
+                ListarUsuarioDto usuario = _userService.ObterUsuarioPorId(id);
+                return Ok(usuario);
+            }
+            catch (Exception e)
+            {
+                return NotFound(e.Message);
+            }
+        }
     }
 }
