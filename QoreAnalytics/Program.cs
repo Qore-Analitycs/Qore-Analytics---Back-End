@@ -1,8 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 using QoreAnalytics.Applications.Autentication;
 using QoreAnalytics.Applications.Services;
-using QoreAnalytics.Context;
 using QoreAnalytics.Interfaces;
+using QoreAnalytics.Models;
 using QoreAnalytics.Repositories;
 
 var builder = WebApplication.CreateBuilder(args);

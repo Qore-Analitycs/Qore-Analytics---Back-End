@@ -1,9 +1,8 @@
 ﻿using System;
 using System.Collections.Generic;
 using Microsoft.EntityFrameworkCore;
-using QoreAnalytics.Models;
 
-namespace QoreAnalytics.Context;
+namespace QoreAnalytics.Models;
 
 public partial class QaClaudeContext : DbContext
 {
@@ -43,8 +42,6 @@ public partial class QaClaudeContext : DbContext
     public virtual DbSet<TbTokensAtualizacao> TbTokensAtualizacaos { get; set; }
 
     public virtual DbSet<TbUsuario> TbUsuarios { get; set; }
-
-    public virtual DbSet<TbUsuariosPerfi> TbUsuariosPerfis { get; set; }
 
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
 #warning To protect potentially sensitive information in your connection string, you should move it out of source code. You can avoid scaffolding the connection string by using the Name= syntax to read it from configuration - see https://go.microsoft.com/fwlink/?linkid=2131148. For more guidance on storing connection strings, see https://go.microsoft.com/fwlink/?LinkId=723263.
@@ -437,30 +434,11 @@ public partial class QaClaudeContext : DbContext
                 .HasColumnName("esta_ativo");
             entity.Property(e => e.HashSenha).HasColumnName("hash_senha");
             entity.Property(e => e.Nome).HasColumnName("nome");
-        });
-
-        modelBuilder.Entity<TbUsuariosPerfi>(entity =>
-        {
-            entity.HasKey(e => new { e.UsuarioId, e.PerfilId }).HasName("pk_usuarios_perfis");
-
-            entity.ToTable("tb_usuarios_perfis");
-
-            entity.HasIndex(e => e.PerfilId, "idx_usuarios_perfis_perfil_id");
-
-            entity.Property(e => e.UsuarioId).HasColumnName("usuario_id");
             entity.Property(e => e.PerfilId).HasColumnName("perfil_id");
-            entity.Property(e => e.AtribuidoEm)
-                .HasDefaultValueSql("now()")
-                .HasColumnName("atribuido_em");
 
-            entity.HasOne(d => d.Perfil).WithMany(p => p.TbUsuariosPerfis)
+            entity.HasOne(d => d.Perfil).WithMany(p => p.TbUsuarios)
                 .HasForeignKey(d => d.PerfilId)
-                .OnDelete(DeleteBehavior.Restrict)
-                .HasConstraintName("fk_usuarios_perfis_perfil");
-
-            entity.HasOne(d => d.Usuario).WithMany(p => p.TbUsuariosPerfis)
-                .HasForeignKey(d => d.UsuarioId)
-                .HasConstraintName("fk_usuarios_perfis_usuario");
+                .HasConstraintName("fk_usuarios_perfis");
         });
 
         OnModelCreatingPartial(modelBuilder);
