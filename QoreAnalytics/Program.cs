@@ -24,7 +24,8 @@ dataSourceBuilder.EnableUnmappedTypes();
 var dataSource = dataSourceBuilder.Build();
 
 builder.Services.AddDbContext<QaAnalitycsContext>(options =>
-    options.UseNpgsql(dataSource));
+    options.UseNpgsql(dataSource, npgsqlOptions =>
+        npgsqlOptions.MapearEnumsPostgres()));
 
 // ==========================================
 // 2. INJEÇÃO DE DEPENDÊNCIAS (DI)

@@ -1,13 +1,14 @@
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
+using Npgsql.EntityFrameworkCore.PostgreSQL.Infrastructure;
 using Npgsql.NameTranslation;
 using QoreAnalytics.Enums;
-using System;
 
 namespace QoreAnalytics.Models;
 
 public static class PostgresEnumMappings
 {
+    // 1. Mapeamento no NpgsqlDataSourceBuilder (ADO.NET)
     public static NpgsqlDataSourceBuilder MapearEnumsPostgres(this NpgsqlDataSourceBuilder builder)
     {
         var translator = new NpgsqlNullNameTranslator();
@@ -26,6 +27,26 @@ public static class PostgresEnumMappings
         return builder;
     }
 
+    // 2. Mapeamento no NpgsqlDbContextOptionsBuilder (EF Core TypeMappingSource)
+    public static NpgsqlDbContextOptionsBuilder MapearEnumsPostgres(this NpgsqlDbContextOptionsBuilder builder)
+    {
+        var translator = new NpgsqlNullNameTranslator();
+
+        builder.MapEnum<TpCamadaArquitetural>("tp_camada_arquitetural", "public", translator);
+        builder.MapEnum<TpDecisaoDod>("tp_decisao_dod", "public", translator);
+        builder.MapEnum<TpPerfilUsuario>("tp_perfil_usuario", "public", translator);
+        builder.MapEnum<TpStatusDod>("tp_status_dod", "public", translator);
+        builder.MapEnum<TpStatusExecucao>("tp_status_execucao", "public", translator);
+        builder.MapEnum<TpStatusHomologacaoCura>("tp_status_homologacao_cura", "public", translator);
+        builder.MapEnum<TpStatusPasso>("tp_status_passo", "public", translator);
+        builder.MapEnum<TpTipoAlteracaoGit>("tp_tipo_alteracao_git", "public", translator);
+        builder.MapEnum<TpTipoMidia>("tp_tipo_midia", "public", translator);
+        builder.MapEnum<TpTipoTeste>("tp_tipo_teste", "public", translator);
+
+        return builder;
+    }
+
+    // 3. Mapeamento no ModelBuilder (EF Core Metadata)
     public static void MapearEnumsPostgres(this ModelBuilder modelBuilder)
     {
         var translator = new NpgsqlNullNameTranslator();
