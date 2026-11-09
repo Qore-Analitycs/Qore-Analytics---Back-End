@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using QoreAnalytics.Context;
 using QoreAnalytics.Interfaces;
 using QoreAnalytics.Models;
@@ -7,9 +7,9 @@ namespace QoreAnalytics.Repositories
 {
     public class UserRepository : IUserRepository
     {
-        private readonly QaClaudeContext _context;
+        private readonly QaAnalitycsContext _context;
 
-        public UserRepository(QaClaudeContext context)
+        public UserRepository(QaAnalitycsContext context)
         {
             _context = context;
         }

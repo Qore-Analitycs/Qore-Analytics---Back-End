@@ -1,4 +1,4 @@
-﻿using QoreAnalytics.Applications.Autentication;
+using QoreAnalytics.Applications.Autentication;
 using QoreAnalytics.DTOs.AutenticacaoDto;
 using QoreAnalytics.DTOs.UserDto;
 using QoreAnalytics.Exceptions;

@@ -1,6 +1,12 @@
 # Build
+bin/
+obj/
 [Bb]in/
 [Oo]bj/
+**/bin/
+**/obj/
+**/[Bb]in/
+**/[Oo]bj/
 [Dd]ebug/
 [Rr]elease/
 x64/
@@ -9,6 +15,7 @@ x86/
 
 # Visual Studio
 .vs/
+**/.vs/
 *.user
 *.suo
 *.userosscache

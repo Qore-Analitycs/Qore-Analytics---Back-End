@@ -3021,6 +3021,7 @@
       "Microsoft.EntityFrameworkCore >= 10.0.14",
       "Microsoft.EntityFrameworkCore.Design >= 10.0.14",
       "Microsoft.EntityFrameworkCore.Tools >= 10.0.14",
+      "Swashbuckle.AspNetCore.Swagger >= 10.3.1",
       "Swashbuckle.AspNetCore.SwaggerGen >= 10.3.1",
       "Swashbuckle.AspNetCore.SwaggerUI >= 10.3.1"
     ]
@@ -3100,6 +3101,10 @@
             "suppressParent": "All",
             "target": "Package",
             "version": "[10.0.14, )"
+          },
+          "Swashbuckle.AspNetCore.Swagger": {
+            "target": "Package",
+            "version": "[10.3.1, )"
           },
           "Swashbuckle.AspNetCore.SwaggerGen": {
             "target": "Package",

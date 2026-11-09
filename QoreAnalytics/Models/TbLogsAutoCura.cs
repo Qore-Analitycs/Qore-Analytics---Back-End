@@ -1,4 +1,5 @@
-﻿using System;
+﻿using QoreAnalytics.Enums;
+using System;
 using System.Collections.Generic;
 
 namespace QoreAnalytics.Models;
@@ -13,7 +14,8 @@ public partial class TbLogsAutoCura
 
     public int PassoExecucaoId { get; set; }
 
-    public decimal PontuacaoConfianca { get; set; }
+	public TpStatusHomologacaoCura StatusHomologacao { get; set; }
+	public decimal PontuacaoConfianca { get; set; }
 
     public string SeletorOriginal { get; set; } = null!;
 
