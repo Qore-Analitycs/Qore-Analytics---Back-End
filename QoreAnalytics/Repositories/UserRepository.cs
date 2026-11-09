@@ -14,9 +14,26 @@ namespace QoreAnalytics.Repositories
             _context = context;
         }
 
+        public void AlterarSenha(TbUsuario usuario)
+        {
+            TbUsuario? usuarioExistente = _context.Find<TbUsuario>(usuario.Id);
+
+            if(usuarioExistente != null)
+            {
+                usuarioExistente.HashSenha = usuario.HashSenha;
+                _context.SaveChanges();
+            }
+        }
+
         public void AlterarUsuario(TbUsuario usuario)
         {
-            throw new NotImplementedException();
+            TbUsuario? usuarioExistente = _context.Find<TbUsuario>(usuario.Id);
+            if (usuarioExistente != null)
+            {
+                usuarioExistente.Nome = usuario.Nome;
+                usuarioExistente.Email = usuario.Email;
+                _context.SaveChanges();
+            }
         }
 
         public void AtivarUsuario(Guid id)
@@ -41,6 +58,11 @@ namespace QoreAnalytics.Repositories
             usuario?.EstaAtivo = false;
 
             _context.SaveChanges();
+        }
+
+        public TbUsuario? getMe(string token)
+        {
+            throw new NotImplementedException();
         }
 
         public TbUsuario? ObterUsuarioPorEmail(string email)

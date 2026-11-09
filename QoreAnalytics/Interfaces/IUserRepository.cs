@@ -10,6 +10,8 @@ namespace QoreAnalytics.Interfaces
         TbUsuario? ObterUsuarioPorEmail(string email);
         void DesativarUsuario(Guid id);
         void AlterarUsuario(TbUsuario usuario);
+        void AlterarSenha(TbUsuario usuario);
+        TbUsuario? getMe(string token);
         void AtivarUsuario(Guid id);
         void CriarUsuario(TbUsuario usuario);
         

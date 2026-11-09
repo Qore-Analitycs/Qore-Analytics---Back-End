@@ -208,6 +208,32 @@
   },
   {
     "ContainingType": "QoreAnalytics.Controllers.UserController",
+    "Method": "AlterarUsuario",
+    "RelativePath": "usuarios/alterar/{id}",
+    "HttpMethod": "PUT",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "id",
+        "Type": "System.Guid",
+        "IsRequired": true
+      },
+      {
+        "Name": "Email",
+        "Type": "System.String",
+        "IsRequired": false
+      },
+      {
+        "Name": "Nome",
+        "Type": "System.String",
+        "IsRequired": false
+      }
+    ],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "QoreAnalytics.Controllers.UserController",
     "Method": "AtivarUsuario",
     "RelativePath": "usuarios/ativar/{id}",
     "HttpMethod": "PATCH",
@@ -233,6 +259,27 @@
       {
         "Name": "id",
         "Type": "System.Guid",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "QoreAnalytics.Controllers.UserController",
+    "Method": "RedefinirSenha",
+    "RelativePath": "usuarios/redefinir-senha/{id}",
+    "HttpMethod": "PATCH",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "id",
+        "Type": "System.Guid",
+        "IsRequired": true
+      },
+      {
+        "Name": "alterarSenhaDto",
+        "Type": "QoreAnalytics.DTOs.UserDto.AlterarSenhaDto",
         "IsRequired": true
       }
     ],
