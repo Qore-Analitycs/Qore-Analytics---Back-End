@@ -28,15 +28,17 @@ public static class PostgresEnumMappings
 
     public static void MapearEnumsPostgres(this ModelBuilder modelBuilder)
     {
-        modelBuilder.HasPostgresEnum<TpCamadaArquitetural>("public", "tp_camada_arquitetural");
-        modelBuilder.HasPostgresEnum<TpDecisaoDod>("public", "tp_decisao_dod");
-        modelBuilder.HasPostgresEnum<TpPerfilUsuario>("public", "tp_perfil_usuario");
-        modelBuilder.HasPostgresEnum<TpStatusDod>("public", "tp_status_dod");
-        modelBuilder.HasPostgresEnum<TpStatusExecucao>("public", "tp_status_execucao");
-        modelBuilder.HasPostgresEnum<TpStatusHomologacaoCura>("public", "tp_status_homologacao_cura");
-        modelBuilder.HasPostgresEnum<TpStatusPasso>("public", "tp_status_passo");
-        modelBuilder.HasPostgresEnum<TpTipoAlteracaoGit>("public", "tp_tipo_alteracao_git");
-        modelBuilder.HasPostgresEnum<TpTipoMidia>("public", "tp_tipo_midia");
-        modelBuilder.HasPostgresEnum<TpTipoTeste>("public", "tp_tipo_teste");
+        var translator = new NpgsqlNullNameTranslator();
+
+        modelBuilder.HasPostgresEnum<TpCamadaArquitetural>("public", "tp_camada_arquitetural", translator);
+        modelBuilder.HasPostgresEnum<TpDecisaoDod>("public", "tp_decisao_dod", translator);
+        modelBuilder.HasPostgresEnum<TpPerfilUsuario>("public", "tp_perfil_usuario", translator);
+        modelBuilder.HasPostgresEnum<TpStatusDod>("public", "tp_status_dod", translator);
+        modelBuilder.HasPostgresEnum<TpStatusExecucao>("public", "tp_status_execucao", translator);
+        modelBuilder.HasPostgresEnum<TpStatusHomologacaoCura>("public", "tp_status_homologacao_cura", translator);
+        modelBuilder.HasPostgresEnum<TpStatusPasso>("public", "tp_status_passo", translator);
+        modelBuilder.HasPostgresEnum<TpTipoAlteracaoGit>("public", "tp_tipo_alteracao_git", translator);
+        modelBuilder.HasPostgresEnum<TpTipoMidia>("public", "tp_tipo_midia", translator);
+        modelBuilder.HasPostgresEnum<TpTipoTeste>("public", "tp_tipo_teste", translator);
     }
 }
