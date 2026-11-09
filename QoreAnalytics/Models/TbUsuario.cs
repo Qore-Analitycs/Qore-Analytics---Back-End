@@ -17,9 +17,9 @@ public partial class TbUsuario
 
     public string HashSenha { get; set; } = null!;
 
-    public short PerfilId { get; set; }
+    public short? PerfilId { get; set; }
 
-    public virtual TbPerfi Perfil { get; set; } = null!;
+    public virtual TbPerfi? Perfil { get; set; }
 
     public virtual ICollection<TbAvaliacoesDod> TbAvaliacoesDods { get; set; } = new List<TbAvaliacoesDod>();
 

@@ -27,7 +27,7 @@ namespace QoreAnalytics.Applications.Services
                 Nome = usuario.Nome,
                 Email = usuario.Email,
                 Ativo = usuario.EstaAtivo,
-                Cargo = usuario.Perfil?.Nome.ToString() ?? string.Empty,
+                //Cargo = usuario.Perfil.,
             }).ToList();
 
             return usuariosDto;
@@ -46,9 +46,9 @@ namespace QoreAnalytics.Applications.Services
                 Nome = usuario.Nome,
                 Email = usuario.Email,
                 Ativo = usuario.EstaAtivo,
-                Cargo = usuario.Perfil?.Nome.ToString() ?? string.Empty,
+                //Cargo = usuario.Perfil.,
             };
-        }
+            }
 
         public void CriarUsuario(CriarUsuarioDto criarUsuarioDto)
         {
