@@ -62,5 +62,19 @@ namespace QoreAnalytics.Controllers
                 return NotFound(e.Message);
             }
         }
+
+        [HttpPatch("usuarios/ativar/{id}")]
+        public ActionResult AtivarUsuario(Guid id)
+        {
+            try
+            {
+                _userService.AtivarUsuario(id);
+                return Ok();
+            }
+            catch (Exception e)
+            {
+                return NotFound(e.Message);
+            }
+        }
     }
 }

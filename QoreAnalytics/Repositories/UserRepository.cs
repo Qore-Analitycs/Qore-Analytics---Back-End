@@ -21,7 +21,11 @@ namespace QoreAnalytics.Repositories
 
         public void AtivarUsuario(Guid id)
         {
-            throw new NotImplementedException();
+            TbUsuario? usuario = _context.TbUsuarios.Find(id);
+
+            usuario?.EstaAtivo = true;
+
+            _context.SaveChanges();
         }
 
         public void CriarUsuario(TbUsuario usuario)

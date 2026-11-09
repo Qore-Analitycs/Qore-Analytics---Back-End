@@ -76,5 +76,17 @@ namespace QoreAnalytics.Applications.Services
             }
             _userRepository.DesativarUsuario(usuario.Id);
         }
+
+        public void AtivarUsuario(Guid id)
+        {
+            TbUsuario? usuario = _userRepository.ObterUsuarioPorId(id);
+
+            if(usuario == null)
+            {
+                throw new DomainException("Usuário não encontrado.");
+            }
+
+            _userRepository.AtivarUsuario(usuario.Id);
+        }
     }
 }
