@@ -284,3 +284,4 @@ C:\Users\53789144851\source\repos\QoreAnalytics\Qore-Analytics---Back-End\QoreAn
 C:\Users\53789144851\source\repos\QoreAnalytics\Qore-Analytics---Back-End\QoreAnalytics\obj\Debug\net10.0\QoreAnal.646861A3.Up2Date
 C:\Users\53789144851\source\repos\QoreAnalytics\Qore-Analytics---Back-End\QoreAnalytics\obj\Debug\net10.0\QoreAnalytics.genruntimeconfig.cache
 C:\Users\53789144851\source\repos\QoreAnalytics\Qore-Analytics---Back-End\QoreAnalytics\obj\Debug\net10.0\ref\QoreAnalytics.dll
+C:\Users\53789144851\source\repos\QoreAnalytics\Qore-Analytics---Back-End\QoreAnalytics\bin\Debug\net10.0\BCrypt-Net-Next.dll

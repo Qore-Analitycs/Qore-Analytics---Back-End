@@ -59,20 +59,14 @@ namespace QoreAnalytics.Repositories
 
             _context.SaveChanges();
         }
-
-        public TbUsuario? getMe(string token)
-        {
-            throw new NotImplementedException();
-        }
-
         public TbUsuario? ObterUsuarioPorEmail(string email)
         {
-            return _context.TbUsuarios.FirstOrDefault(u => u.Email == email);
+            return _context.TbUsuarios.Include(u => u.Perfil).FirstOrDefault(u => u.Email == email);
         }
 
         public TbUsuario? ObterUsuarioPorId(Guid id)
         {
-            return _context.TbUsuarios.FirstOrDefault(u => u.Id == id);
+            return _context.TbUsuarios.Include(u => u.Perfil).FirstOrDefault(u => u.Id == id);
         }
 
         public List<TbUsuario> ObterUsuarios()
