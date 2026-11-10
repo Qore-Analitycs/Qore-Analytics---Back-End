@@ -55,15 +55,5 @@
     "C:\\Users\\53789144851\\.nuget\\packages\\system.composition.typedparts\\9.0.0\\system.composition.typedparts.9.0.0.nupkg.sha512",
     "C:\\Users\\53789144851\\.nuget\\packages\\system.identitymodel.tokens.jwt\\8.19.2\\system.identitymodel.tokens.jwt.8.19.2.nupkg.sha512"
   ],
-  "logs": [
-    {
-      "code": "Undefined",
-      "level": "Warning",
-      "message": "Problema ao ler o arquivo de cache C:\\Users\\53789144851\\source\\repos\\QoreAnalytics\\Qore-Analytics---Back-End\\QoreAnalytics\\obj\\project.nuget.cache: '<' is an invalid start of a property name. Expected a '\"'. Path: $ | LineNumber: 2 | BytePositionInLine: 0.",
-      "projectPath": "C:\\Users\\53789144851\\source\\repos\\QoreAnalytics\\Qore-Analytics---Back-End\\QoreAnalytics\\QoreAnalytics.csproj",
-      "warningLevel": 1,
-      "filePath": "C:\\Users\\53789144851\\source\\repos\\QoreAnalytics\\Qore-Analytics---Back-End\\QoreAnalytics\\QoreAnalytics.csproj",
-      "targetGraphs": []
-    }
-  ]
+  "logs": []
 }
