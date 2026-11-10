@@ -1,4 +1,4 @@
-﻿namespace QoreAnalytics.DTOs.UserDto
+namespace QoreAnalytics.DTOs.UserDto
 {
     public class CriarUsuarioDto
     {

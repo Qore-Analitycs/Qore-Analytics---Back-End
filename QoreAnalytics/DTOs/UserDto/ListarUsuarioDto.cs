@@ -1,4 +1,4 @@
-﻿using QoreAnalytics.Enums;
+using QoreAnalytics.Enums;
 
 namespace QoreAnalytics.DTOs.UserDto
 {

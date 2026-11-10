@@ -27,6 +27,11 @@ namespace QoreAnalytics.Applications.Services
                 throw new DomainException("Usuário ou senha incorreta.");
             }
 
+            if(!usuario.EstaAtivo)
+            {
+                throw new DomainException("Usuário inativo.");
+            };
+
             if (usuario.HashSenha != loginDto.Senha)
             {
                 throw new DomainException("Usuário ou senha incorreta.");
@@ -35,6 +40,19 @@ namespace QoreAnalytics.Applications.Services
             string token = _geradorTokenJwt.GerarToken(usuario);
 
             return new TokenDto { Token = token };
+        }
+
+        public MeDto? ObterMe(Guid usuarioId)
+        {
+            var usuario = _userRepository.ObterUsuarioPorId(usuarioId);
+            if (usuario is null) return null;
+
+            return new MeDto
+            {
+                Nome = usuario.Nome,
+                Email = usuario.Email,
+                Cargo = usuario.Perfil.Nome.ToString()
+            };
         }
     }
 }

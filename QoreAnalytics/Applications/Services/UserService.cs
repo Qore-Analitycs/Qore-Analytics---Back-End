@@ -1,4 +1,4 @@
-﻿using QoreAnalytics.Applications.Autentication;
+using QoreAnalytics.Applications.Autentication;
 using QoreAnalytics.DTOs.AutenticacaoDto;
 using QoreAnalytics.DTOs.UserDto;
 using QoreAnalytics.Exceptions;
@@ -65,6 +65,62 @@ namespace QoreAnalytics.Applications.Services
                 PerfilId = criarUsuarioDto.PerfilId
             };
             _userRepository.CriarUsuario(novoUsuario);
+        }
+
+        public void DesativarUsuario(Guid id)
+        {
+            TbUsuario? usuario = _userRepository.ObterUsuarioPorId(id);
+            if (usuario == null)
+            {
+                throw new DomainException("Usuário não encontrado.");
+            }
+            _userRepository.DesativarUsuario(usuario.Id);
+        }
+
+        public void AtivarUsuario(Guid id)
+        {
+            TbUsuario? usuario = _userRepository.ObterUsuarioPorId(id);
+
+            if(usuario == null)
+            {
+                throw new DomainException("Usuário não encontrado.");
+            }
+
+            _userRepository.AtivarUsuario(usuario.Id);
+        }
+
+        public void AlterarSenha(AlterarSenhaDto alterarSenhaDto, Guid id)
+        {
+            TbUsuario? usuario = _userRepository.ObterUsuarioPorId(id);
+            if (usuario == null)
+            {
+                throw new DomainException("Usuário não encontrado.");
+            }
+
+            if (alterarSenhaDto.NovaSenha != alterarSenhaDto.ConfirmarNovaSenha)
+            {
+                throw new DomainException("A nova senha e a confirmação da nova senha não coincidem.");
+            }
+
+            if (usuario.HashSenha != alterarSenhaDto.SenhaAtual)
+            {
+                throw new DomainException("Senha atual incorreta.");
+            }
+
+            usuario.HashSenha = alterarSenhaDto.NovaSenha;
+            _userRepository.AlterarSenha(usuario);
+        }
+
+        public void AlterarUsuario(AlterarUsuarioDto alterarUsuarioDto, Guid id)
+        {
+            TbUsuario? usuario = _userRepository.ObterUsuarioPorId(id);
+            if (usuario == null)
+            {
+                throw new DomainException("Usuário não encontrado.");
+            }
+            usuario.Nome = alterarUsuarioDto.Nome ?? usuario.Nome;
+            usuario.Email = alterarUsuarioDto.Email ?? usuario.Email;
+            _userRepository.AlterarUsuario(usuario);
         }
     }
 }

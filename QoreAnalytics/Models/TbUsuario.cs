@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 
 namespace QoreAnalytics.Models;
@@ -23,15 +23,9 @@ public partial class TbUsuario
 
     public virtual ICollection<TbAvaliacoesDod> TbAvaliacoesDods { get; set; } = new List<TbAvaliacoesDod>();
 
-    public virtual ICollection<TbLogsAuditoria202610> TbLogsAuditoria202610s { get; set; } = new List<TbLogsAuditoria202610>();
-
-    public virtual ICollection<TbLogsAuditoria202611> TbLogsAuditoria202611s { get; set; } = new List<TbLogsAuditoria202611>();
-
-    public virtual ICollection<TbLogsAuditoria202612> TbLogsAuditoria202612s { get; set; } = new List<TbLogsAuditoria202612>();
-
-    public virtual ICollection<TbLogsAuditoriaDefault> TbLogsAuditoriaDefaults { get; set; } = new List<TbLogsAuditoriaDefault>();
-
     public virtual ICollection<TbLogsAutoCura> TbLogsAutoCuras { get; set; } = new List<TbLogsAutoCura>();
 
     public virtual ICollection<TbTokensAtualizacao> TbTokensAtualizacaos { get; set; } = new List<TbTokensAtualizacao>();
+
+    public virtual ICollection<TbProjeto> Projetos { get; set; } = new List<TbProjeto>();
 }

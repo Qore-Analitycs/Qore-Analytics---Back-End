@@ -1,63 +1,99 @@
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.IdentityModel.Tokens;
+using Microsoft.OpenApi;
 using Npgsql;
-using Npgsql.NameTranslation;
 using QoreAnalytics.Applications.Autentication;
 using QoreAnalytics.Applications.Services;
 using QoreAnalytics.Context;
 using QoreAnalytics.Enums;
 using QoreAnalytics.Extensions;
 using QoreAnalytics.Interfaces;
+using QoreAnalytics.Models;
 using QoreAnalytics.Repositories;
+using System.Text;
 
 var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
-
 builder.Services.AddControllers();
-
 builder.Services.AddEndpointsApiExplorer();
-builder.Services.AddSwaggerGen();
-
-builder.Services.AddDatabase(builder.Configuration);
-
-builder.Services.AddDbContext<QaClaudeContext>(options =>
-    options.UseNpgsql(
-        builder.Configuration.GetConnectionString("DefaultConnection")
-    )
-);
-
-builder.Services.AddScoped<IUserRepository, UserRepository>();
-builder.Services.AddScoped<UserService>();
-
-builder.Services.AddScoped<GeradorTokenJwt>();
-builder.Services.AddScoped<AutenticacaoService>();
-
-builder.Services.AddCors(options =>
+builder.Services.AddOpenApi();
+builder.Services.AddSwaggerGen(options =>
 {
-    options.AddPolicy("CorsPolicy", builder =>
+    options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
     {
-        builder.AllowAnyOrigin().AllowAnyHeader().AllowAnyMethod();
+        Name = "Authorization",
+        Type = SecuritySchemeType.Http,
+        Scheme = "bearer",
+        BearerFormat = "JWT",
+        In = ParameterLocation.Header,
+        Description = "Cole apenas o token JWT (sem a palavra Bearer)."
     });
 });
 
-var app = builder.Build();
+var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
+var dataSourceBuilder = new NpgsqlDataSourceBuilder(connectionString);
+dataSourceBuilder.MapearEnumsPostgres();
+var dataSource = dataSourceBuilder.Build();
 
-app.UseSwagger();
-app.UseSwaggerUI(options =>
+builder.Services.AddDbContext<QaAnalitycsContext>(options =>
+    options.UseNpgsql(dataSource, o => o.MapearEnumsPostgres()));
+
+// Projetos
+builder.Services.AddScoped<IProjetoRepository, ProjetoRepository>();
+builder.Services.AddScoped<ProjetoService>();
+
+// Usuários & Autenticação
+builder.Services.AddScoped<IUserRepository, UserRepository>();
+builder.Services.AddScoped<UserService>();
+builder.Services.AddScoped<GeradorTokenJwt>();
+builder.Services.AddScoped<AutenticacaoService>();
+
+// CORS
+builder.Services.AddCors(options =>
 {
-    options.SwaggerEndpoint("/swagger/v1/swagger.json", "Minha API v1");
-    options.RoutePrefix = "swagger";
+    options.AddPolicy("CorsPolicy", policy =>
+    {
+        policy.AllowAnyOrigin().AllowAnyHeader().AllowAnyMethod();
+    });
 });
+
+builder.Services
+    .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
+    {
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidateAudience = true,
+            ValidateLifetime = true,
+            ValidateIssuerSigningKey = true,
+            ValidIssuer = builder.Configuration["Jwt:Issuer"],
+            ValidAudience = builder.Configuration["Jwt:Audience"],
+            IssuerSigningKey = new SymmetricSecurityKey(
+                Encoding.UTF8.GetBytes(builder.Configuration["Jwt:Key"]!)),
+            ClockSkew = TimeSpan.Zero
+        };
+    });
+
+builder.Services.AddAuthorization();
+
+var app = builder.Build();
 
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
     app.UseSwaggerUI();
+    app.MapOpenApi();   
 }
 
 app.UseHttpsRedirection();
 
+app.UseCors("CorsPolicy");
+
+app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();

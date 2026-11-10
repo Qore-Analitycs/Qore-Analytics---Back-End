@@ -1,4 +1,5 @@
-﻿using System;
+﻿using QoreAnalytics.Enums;
+using System;
 using System.Collections.Generic;
 
 namespace QoreAnalytics.Models;
@@ -11,7 +12,8 @@ public partial class TbMapeamentosDependencium
 
     public int PlanoTesteId { get; set; }
 
-    public string PadraoArquivoOrigem { get; set; } = null!;
+	public TpCamadaArquitetural TipoCamada { get; set; }
+	public string PadraoArquivoOrigem { get; set; } = null!;
 
     public virtual TbPlanosTeste PlanoTeste { get; set; } = null!;
 

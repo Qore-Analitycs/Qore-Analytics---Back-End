@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using QoreAnalytics.Context;
 using QoreAnalytics.Interfaces;
 using QoreAnalytics.Models;
@@ -7,21 +7,42 @@ namespace QoreAnalytics.Repositories
 {
     public class UserRepository : IUserRepository
     {
-        private readonly QaClaudeContext _context;
+        private readonly QaAnalitycsContext _context;
 
-        public UserRepository(QaClaudeContext context)
+        public UserRepository(QaAnalitycsContext context)
         {
             _context = context;
         }
 
-        public void AlterarUsuario(TbUsuario usuario)
+        public void AlterarSenha(TbUsuario usuario)
         {
-            throw new NotImplementedException();
+            TbUsuario? usuarioExistente = _context.Find<TbUsuario>(usuario.Id);
+
+            if(usuarioExistente != null)
+            {
+                usuarioExistente.HashSenha = usuario.HashSenha;
+                _context.SaveChanges();
+            }
         }
 
-        public void AtivarUsuario(int id)
+        public void AlterarUsuario(TbUsuario usuario)
         {
-            throw new NotImplementedException();
+            TbUsuario? usuarioExistente = _context.Find<TbUsuario>(usuario.Id);
+            if (usuarioExistente != null)
+            {
+                usuarioExistente.Nome = usuario.Nome;
+                usuarioExistente.Email = usuario.Email;
+                _context.SaveChanges();
+            }
+        }
+
+        public void AtivarUsuario(Guid id)
+        {
+            TbUsuario? usuario = _context.TbUsuarios.Find(id);
+
+            usuario?.EstaAtivo = true;
+
+            _context.SaveChanges();
         }
 
         public void CriarUsuario(TbUsuario usuario)
@@ -30,19 +51,22 @@ namespace QoreAnalytics.Repositories
             _context.SaveChanges();
         }
 
-        public void DesativarUsuario(int id)
+        public void DesativarUsuario(Guid id)
         {
-            throw new NotImplementedException();
-        }
+            TbUsuario? usuario = _context.TbUsuarios.Find(id);
 
+            usuario?.EstaAtivo = false;
+
+            _context.SaveChanges();
+        }
         public TbUsuario? ObterUsuarioPorEmail(string email)
         {
-            return _context.TbUsuarios.FirstOrDefault(u => u.Email == email);
+            return _context.TbUsuarios.Include(u => u.Perfil).FirstOrDefault(u => u.Email == email);
         }
 
         public TbUsuario? ObterUsuarioPorId(Guid id)
         {
-            return _context.TbUsuarios.FirstOrDefault(u => u.Id == id);
+            return _context.TbUsuarios.Include(u => u.Perfil).FirstOrDefault(u => u.Id == id);
         }
 
         public List<TbUsuario> ObterUsuarios()

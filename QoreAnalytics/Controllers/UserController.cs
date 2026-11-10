@@ -48,5 +48,62 @@ namespace QoreAnalytics.Controllers
                 return NotFound(e.Message);
             }
         }
+
+        [HttpPatch("usuarios/desativar/{id}")]
+        public ActionResult DesativarUsuario(Guid id)
+        {
+            try
+            {
+                _userService.DesativarUsuario(id);
+                return Ok();
+            }
+            catch (Exception e)
+            {
+                return NotFound(e.Message);
+            }
+        }
+
+        [HttpPatch("usuarios/ativar/{id}")]
+        public ActionResult AtivarUsuario(Guid id)
+        {
+            try
+            {
+                _userService.AtivarUsuario(id);
+                return Ok();
+            }
+            catch (Exception e)
+            {
+                return NotFound(e.Message);
+            }
+        }
+
+        [HttpPatch("usuarios/redefinir-senha/{id}")]
+        public ActionResult RedefinirSenha(Guid id, [FromBody] AlterarSenhaDto alterarSenhaDto)
+        {
+            try
+            {
+                _userService.AlterarSenha(alterarSenhaDto, id);
+                return Ok();
+            }
+            catch (Exception e)
+            {
+                return NotFound(e.Message);
+            }
+        }
+
+        [HttpPut("usuarios/alterar/{id}")]
+        public ActionResult AlterarUsuario(Guid id, [FromForm] AlterarUsuarioDto alterarUsuarioDto)
+        {
+            try
+            {
+                _userService.AlterarUsuario(alterarUsuarioDto, id);
+                return Ok();
+            }
+            catch (Exception e)
+            {
+                return NotFound(e.Message);
+            }
+        }
+
     }
 }
