@@ -41,5 +41,18 @@ namespace QoreAnalytics.Applications.Services
 
             return new TokenDto { Token = token };
         }
+
+        public MeDto? ObterMe(Guid usuarioId)
+        {
+            var usuario = _userRepository.ObterUsuarioPorId(usuarioId);
+            if (usuario is null) return null;
+
+            return new MeDto
+            {
+                Nome = usuario.Nome,
+                Email = usuario.Email,
+                Cargo = usuario.Perfil.Nome.ToString()
+            };
+        }
     }
 }

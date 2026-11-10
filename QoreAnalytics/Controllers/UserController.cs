@@ -104,5 +104,6 @@ namespace QoreAnalytics.Controllers
                 return NotFound(e.Message);
             }
         }
+
     }
 }

@@ -122,17 +122,5 @@ namespace QoreAnalytics.Applications.Services
             usuario.Email = alterarUsuarioDto.Email ?? usuario.Email;
             _userRepository.AlterarUsuario(usuario);
         }
-
-        //public TbUsuario BuscarMeuUsuario(string token)
-        //{
-
-
-        //    TbUsuario? usuario = _userRepository.ObterUsuarioPorId();
-        //    if (usuario == null)
-        //    {
-        //        throw new DomainException("Usuário não encontrado.");
-        //    }
-        //    return usuario;
-        //}
     }
 }

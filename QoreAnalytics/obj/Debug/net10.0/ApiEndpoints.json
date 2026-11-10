@@ -26,6 +26,16 @@
     ]
   },
   {
+    "ContainingType": "QoreAnalytics.Controllers.AutenticacaoController",
+    "Method": "Me",
+    "RelativePath": "api/Autenticacao/me",
+    "HttpMethod": "GET",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [],
+    "ReturnTypes": []
+  },
+  {
     "ContainingType": "QoreAnalytics.Controllers.ProjetoController",
     "Method": "Listar",
     "RelativePath": "api/Projeto",
