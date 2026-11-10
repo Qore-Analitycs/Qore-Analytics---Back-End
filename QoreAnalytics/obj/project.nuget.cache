@@ -1,8 +1,8 @@
 {
   "version": 2,
-  "dgSpecHash": "675UA7uEjOo=",
+  "dgSpecHash": "YS8McwDshbQ=",
   "success": true,
-  "projectFilePath": "C:\\Users\\53789144851\\source\\repos\\QoreAnalytics\\QoreAnalytics\\QoreAnalytics.csproj",
+  "projectFilePath": "C:\\Users\\53789144851\\source\\repos\\QoreAnalytics\\Qore-Analytics---Back-End\\QoreAnalytics\\QoreAnalytics.csproj",
   "expectedPackageFiles": [
     "C:\\Users\\53789144851\\.nuget\\packages\\aspire.npgsql.entityframeworkcore.postgresql\\13.6.4\\aspire.npgsql.entityframeworkcore.postgresql.13.6.4.nupkg.sha512",
     "C:\\Users\\53789144851\\.nuget\\packages\\humanizer.core\\2.14.1\\humanizer.core.2.14.1.nupkg.sha512",

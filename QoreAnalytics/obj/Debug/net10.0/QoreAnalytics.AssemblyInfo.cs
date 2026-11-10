@@ -14,7 +14,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("QoreAnalytics")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+f005d8cb970585ca1f3c86675476a6907d7a17a3")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+ea6c32c4ab189620d22f63a63b93ae4d68a305d0")]
 [assembly: System.Reflection.AssemblyProductAttribute("QoreAnalytics")]
 [assembly: System.Reflection.AssemblyTitleAttribute("QoreAnalytics")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]
