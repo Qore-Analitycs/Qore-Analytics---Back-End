@@ -5,7 +5,6 @@ using Microsoft.OpenApi;
 using Npgsql;
 using QoreAnalytics.Applications.Autentication;
 using QoreAnalytics.Applications.Services;
-using QoreAnalytics.Context;
 using QoreAnalytics.Enums;
 using QoreAnalytics.Extensions;
 using QoreAnalytics.Interfaces;
