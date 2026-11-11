@@ -25,6 +25,10 @@ builder.Services.AddDbContext<QaAnalitycsContext>(options =>
 builder.Services.AddScoped<IProjetoRepository, ProjetoRepository>();
 builder.Services.AddScoped<ProjetoService>();
 
+//PlanosTeste
+builder.Services.AddScoped<IPlanosTesteRepository, PlanosTesteRepository>();
+builder.Services.AddScoped<PlanosTesteService>();
+
 // Usuários & Autenticação
 builder.Services.AddScoped<IUserRepository, UserRepository>();
 builder.Services.AddScoped<UserService>();
