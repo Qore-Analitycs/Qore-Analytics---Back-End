@@ -89,7 +89,6 @@ namespace QoreAnalytics.Applications.Services
             _projetoRepository.Remover(projetoBanco);
         }
 
-        #region Métodos Privados de Validação
 
         private void ValidarDadosBasicos(string nome, string urlAlvo, string? urlSwagger, int? idProjetoAtual)
         {
@@ -152,6 +151,5 @@ namespace QoreAnalytics.Applications.Services
                    && (uriResult.Scheme == Uri.UriSchemeHttp || uriResult.Scheme == Uri.UriSchemeHttps);
         }
 
-        #endregion
     }
 }
