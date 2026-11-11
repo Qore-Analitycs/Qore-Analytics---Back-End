@@ -57,7 +57,7 @@ namespace QoreAnalytics.Applications.Services
                 Titulo = criarPlanosTesteDto.TituloTeste,
                 UrlAlvo = criarPlanosTesteDto.UrlAlvo,
                 ModeloIaUtilizado = criarPlanosTesteDto.ModeloIaUtilizado,
-                CriadoEm = DateTime.Now,
+                CriadoEm = DateTime.UtcNow,
                 PromptOrigem = criarPlanosTesteDto.PromptOrigem,
                 ProjetoId = criarPlanosTesteDto.ProjetoId,
 
