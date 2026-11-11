@@ -1,4 +1,5 @@
-﻿using System;
+﻿using QoreAnalytics.Enums;
+using System;
 using System.Collections.Generic;
 
 namespace QoreAnalytics.Models;
@@ -9,7 +10,8 @@ public partial class TbMidiasExecucao
 
     public long TamanhoBytes { get; set; }
 
-    public int Id { get; set; }
+	public TpTipoMidia TipoMidia { get; set; }
+	public int Id { get; set; }
 
     public int ExecucaoTesteId { get; set; }
 
