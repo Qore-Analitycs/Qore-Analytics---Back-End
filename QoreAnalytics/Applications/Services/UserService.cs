@@ -1,3 +1,4 @@
+using QoreAnalytics.Applications.Autenticacao;
 using QoreAnalytics.Applications.Autentication;
 using QoreAnalytics.DTOs.AutenticacaoDto;
 using QoreAnalytics.DTOs.UserDto;
@@ -61,7 +62,7 @@ namespace QoreAnalytics.Applications.Services
             {
                 Nome = criarUsuarioDto.Nome,
                 Email = criarUsuarioDto.Email,
-                HashSenha = criarUsuarioDto.Senha,
+                SenhaHash = CriptografiaUsuario.CriptografarSenha(criarUsuarioDto.Senha),
                 PerfilId = criarUsuarioDto.PerfilId
             };
             _userRepository.CriarUsuario(novoUsuario);
@@ -122,5 +123,5 @@ namespace QoreAnalytics.Applications.Services
             usuario.Email = alterarUsuarioDto.Email ?? usuario.Email;
             _userRepository.AlterarUsuario(usuario);
         }
-    }
+     }
 }

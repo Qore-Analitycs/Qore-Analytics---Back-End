@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 
 namespace QoreAnalytics.Models;
@@ -19,7 +19,8 @@ public partial class TbProjeto
 
     public virtual ICollection<TbPlanosTeste> TbPlanosTestes { get; set; } = new List<TbPlanosTeste>();
 
-    public virtual ICollection<TbRepositoriosGit> TbRepositoriosGits { get; set; } = new List<TbRepositoriosGit>();
+    public virtual ICollection<TbProjetosUsuario> TbProjetosUsuarios { get; set; } = new List<TbProjetosUsuario>();
 
+    public virtual ICollection<TbRepositoriosGit> TbRepositoriosGits { get; set; } = new List<TbRepositoriosGit>();
     public virtual ICollection<TbUsuario> Usuarios { get; set; } = new List<TbUsuario>();
 }

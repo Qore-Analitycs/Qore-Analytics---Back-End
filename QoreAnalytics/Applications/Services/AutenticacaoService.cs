@@ -1,4 +1,5 @@
-﻿using QoreAnalytics.Applications.Autentication;
+﻿using QoreAnalytics.Applications.Autenticacao;
+using QoreAnalytics.Applications.Autentication;
 using QoreAnalytics.DTOs.AutenticacaoDto;
 using QoreAnalytics.Exceptions;
 using QoreAnalytics.Interfaces;
@@ -18,6 +19,13 @@ namespace QoreAnalytics.Applications.Services
             _geradorTokenJwt = geradorTokenJwt;
         }
 
+        private static bool VerificarSenha(string senhaDigitada, byte[] senhaHashBanco)
+        {
+            var hashDigitado = CriptografiaUsuario.CriptografarSenha(senhaDigitada);
+
+            return hashDigitado.SequenceEqual(senhaHashBanco);
+        }
+
         public TokenDto Login(LoginDto loginDto)
         {
             TbUsuario? usuario = _userRepository.ObterUsuarioPorEmail(loginDto.Email);
@@ -32,7 +40,7 @@ namespace QoreAnalytics.Applications.Services
                 throw new DomainException("Usuário inativo.");
             };
 
-            if (usuario.HashSenha != loginDto.Senha)
+            if (!VerificarSenha(loginDto.Senha, usuario.SenhaHash))
             {
                 throw new DomainException("Usuário ou senha incorreta.");
             }

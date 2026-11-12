@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 
 namespace QoreAnalytics.Models;
@@ -17,15 +17,21 @@ public partial class TbUsuario
 
     public string HashSenha { get; set; } = null!;
 
-    public short? PerfilId { get; set; }
+    public short PerfilId { get; set; }
 
-    public virtual TbPerfi? Perfil { get; set; }
+    public string? FotoCaminho { get; set; }
+
+    public byte[]? SenhaHash { get; set; }
+
+    public virtual TbPerfi Perfil { get; set; } = null!;
 
     public virtual ICollection<TbAvaliacoesDod> TbAvaliacoesDods { get; set; } = new List<TbAvaliacoesDod>();
 
+    public virtual ICollection<TbLogsAuditorium> TbLogsAuditoria { get; set; } = new List<TbLogsAuditorium>();
+
     public virtual ICollection<TbLogsAutoCura> TbLogsAutoCuras { get; set; } = new List<TbLogsAutoCura>();
 
-    public virtual ICollection<TbTokensAtualizacao> TbTokensAtualizacaos { get; set; } = new List<TbTokensAtualizacao>();
+    public virtual ICollection<TbProjetosUsuario> TbProjetosUsuarios { get; set; } = new List<TbProjetosUsuario>();
 
-    public virtual ICollection<TbProjeto> Projetos { get; set; } = new List<TbProjeto>();
+    public virtual ICollection<TbTokensAtualizacao> TbTokensAtualizacaos { get; set; } = new List<TbTokensAtualizacao>();
 }

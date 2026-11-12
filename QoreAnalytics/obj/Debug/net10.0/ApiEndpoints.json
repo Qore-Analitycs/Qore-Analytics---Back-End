@@ -155,6 +155,58 @@
     "ReturnTypes": []
   },
   {
+    "ContainingType": "QoreAnalytics.Controllers.RepositorioController",
+    "Method": "criarRepositorio",
+    "RelativePath": "api/Repositorio",
+    "HttpMethod": "POST",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "dto",
+        "Type": "QoreAnalytics.DTOs.RepositorioDto.CriarRepositorioDto",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "QoreAnalytics.Controllers.RepositorioController",
+    "Method": "listarRepositorios",
+    "RelativePath": "api/Repositorio",
+    "HttpMethod": "GET",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [],
+    "ReturnTypes": [
+      {
+        "Type": "System.Collections.Generic.List\u00601[[QoreAnalytics.DTOs.RepositorioDto.ListarRepositorioDto, QoreAnalytics, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]]",
+        "MediaTypes": [
+          "text/plain",
+          "application/json",
+          "text/json"
+        ],
+        "StatusCode": 200
+      }
+    ]
+  },
+  {
+    "ContainingType": "QoreAnalytics.Controllers.RepositorioController",
+    "Method": "deletarRepositorio",
+    "RelativePath": "api/Repositorio/{id}",
+    "HttpMethod": "DELETE",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "id",
+        "Type": "System.Int32",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": []
+  },
+  {
     "ContainingType": "QoreAnalytics.Controllers.UserController",
     "Method": "ObterUsuarios",
     "RelativePath": "usuarios",

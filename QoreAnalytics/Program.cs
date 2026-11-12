@@ -5,6 +5,7 @@ using Microsoft.OpenApi;
 using Npgsql;
 using QoreAnalytics.Applications.Autentication;
 using QoreAnalytics.Applications.Services;
+using QoreAnalytics.Context;
 using QoreAnalytics.Enums;
 using QoreAnalytics.Extensions;
 using QoreAnalytics.Interfaces;
@@ -46,6 +47,10 @@ builder.Services.AddScoped<ProjetoService>();
 // Usuários & Autenticação
 builder.Services.AddScoped<IUserRepository, UserRepository>();
 builder.Services.AddScoped<UserService>();
+
+builder.Services.AddScoped<IRepositorioRepository, RepositorioRepository>();
+builder.Services.AddScoped<RepositorioService>();
+
 builder.Services.AddScoped<GeradorTokenJwt>();
 builder.Services.AddScoped<AutenticacaoService>();
 
