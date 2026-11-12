@@ -351,6 +351,7 @@ public partial class QaAnalitycsContext : DbContext
                 .UseIdentityAlwaysColumn()
                 .HasColumnName("id");
             entity.Property(e => e.Descricao).HasColumnName("descricao");
+            entity.Property(e => e.Nome).HasColumnName("nome");
         });
 
         modelBuilder.Entity<TbPlanosTeste>(entity =>
@@ -509,12 +510,12 @@ public partial class QaAnalitycsContext : DbContext
 
         OnModelCreatingPartial(modelBuilder);
     }
-    partial void OnModelCreatingPartial(ModelBuilder modelBuilder)
-    {
-        modelBuilder.Entity<TbPerfi>()
-            .Property(e => e.Nome)
-            .HasColumnName("nome");
-    }
+    //partial void OnModelCreatingPartial(ModelBuilder modelBuilder)
+    //{
+    //    modelBuilder.Entity<TbPerfi>()
+    //        .Property(e => e.Nome)
+    //        .HasColumnName("nome");
+    //}
 
     partial void OnModelCreatingPartial(ModelBuilder modelBuilder);
 }
