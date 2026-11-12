@@ -62,7 +62,8 @@ namespace QoreAnalytics.Applications.Services
                 Nome = criarUsuarioDto.Nome,
                 Email = criarUsuarioDto.Email,
                 HashSenha = criarUsuarioDto.Senha,
-                PerfilId = criarUsuarioDto.PerfilId
+                PerfilId = criarUsuarioDto.PerfilId,
+                EstaAtivo = true
             };
             _userRepository.CriarUsuario(novoUsuario);
         }
