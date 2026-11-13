@@ -1,5 +1,4 @@
-﻿using QoreAnalytics.Enums;
-using System;
+﻿using System;
 using System.Collections.Generic;
 
 namespace QoreAnalytics.Models;
@@ -10,8 +9,7 @@ public partial class TbPassosExecucao
 
     public int ExecucaoTesteId { get; set; }
 
-	public TpStatusPasso StatusPasso { get; set; }
-	public int? PassoTesteId { get; set; }
+    public int? PassoTesteId { get; set; }
 
     public int DuracaoMs { get; set; }
 

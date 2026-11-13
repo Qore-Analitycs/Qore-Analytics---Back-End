@@ -1,8 +1,8 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Npgsql.NameTranslation;
+using QoreAnalytics.Context;
 using QoreAnalytics.Enums;
-using QoreAnalytics.Models;
 
 namespace QoreAnalytics.Extensions;
 

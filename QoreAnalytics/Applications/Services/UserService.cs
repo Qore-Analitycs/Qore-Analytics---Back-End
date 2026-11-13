@@ -1,3 +1,4 @@
+using QoreAnalytics.Applications.Autenticacao;
 using QoreAnalytics.Applications.Autentication;
 using QoreAnalytics.DTOs.AutenticacaoDto;
 using QoreAnalytics.DTOs.UserDto;
@@ -5,6 +6,7 @@ using QoreAnalytics.Exceptions;
 using QoreAnalytics.Interfaces;
 using QoreAnalytics.Models;
 using QoreAnalytics.Repositories;
+using System.Security.Cryptography;
 
 namespace QoreAnalytics.Applications.Services
 {
@@ -61,9 +63,10 @@ namespace QoreAnalytics.Applications.Services
             {
                 Nome = criarUsuarioDto.Nome,
                 Email = criarUsuarioDto.Email,
-                HashSenha = criarUsuarioDto.Senha,
-                PerfilId = criarUsuarioDto.PerfilId,
-                EstaAtivo = true
+                EstaAtivo = true,
+                HashSenha = CriptografiaUsuario.CriptografarSenha(criarUsuarioDto.Senha),
+                PerfilId = criarUsuarioDto.PerfilId
+
             };
             _userRepository.CriarUsuario(novoUsuario);
         }
@@ -103,12 +106,12 @@ namespace QoreAnalytics.Applications.Services
                 throw new DomainException("A nova senha e a confirmação da nova senha não coincidem.");
             }
 
-            if (usuario.HashSenha != alterarSenhaDto.SenhaAtual)
+            if (!CryptographicOperations.FixedTimeEquals(usuario.HashSenha, CriptografiaUsuario.CriptografarSenha(alterarSenhaDto.SenhaAtual)))
             {
                 throw new DomainException("Senha atual incorreta.");
             }
 
-            usuario.HashSenha = alterarSenhaDto.NovaSenha;
+            usuario.HashSenha = CriptografiaUsuario.CriptografarSenha(alterarSenhaDto.NovaSenha);
             _userRepository.AlterarSenha(usuario);
         }
 
@@ -123,5 +126,5 @@ namespace QoreAnalytics.Applications.Services
             usuario.Email = alterarUsuarioDto.Email ?? usuario.Email;
             _userRepository.AlterarUsuario(usuario);
         }
-    }
+     }
 }
