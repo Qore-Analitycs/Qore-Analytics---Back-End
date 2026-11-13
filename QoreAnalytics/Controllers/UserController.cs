@@ -2,6 +2,7 @@
 using QoreAnalytics.Applications.Services;
 using QoreAnalytics.DTOs.UserDto;
 using QoreAnalytics.Models;
+using System.Security.Claims;
 
 namespace QoreAnalytics.Controllers
 {
@@ -105,5 +106,22 @@ namespace QoreAnalytics.Controllers
             }
         }
 
+
+        [HttpPut("usuarios/atualizar-foto/{id}")]
+        [Consumes("multipart/form-data")]
+        [RequestSizeLimit(3 * 1024 * 1024)]
+        public async Task<IActionResult> Atualizar(Guid id, IFormFile arquivo)
+        {
+            //if (!PodeAlterar(id)) return Forbid(); 
+
+            var fotoUrl = await _userService.AtualizarAsync(id, arquivo);
+            return Ok(new { fotoUrl });
+        }
+
+        private bool PodeAlterar(Guid id)
+        {
+            var meuId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            return meuId == id.ToString() || User.IsInRole("ADMIN");
+        }
     }
 }

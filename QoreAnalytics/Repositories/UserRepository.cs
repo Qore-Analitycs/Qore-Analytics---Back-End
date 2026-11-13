@@ -14,6 +14,13 @@ namespace QoreAnalytics.Repositories
             _context = context;
         }
 
+        public void AlterarFoto(Guid usuarioId, string caminho)
+        {
+            _context.TbUsuarios
+                .Where(u => u.Id == usuarioId)
+                .ExecuteUpdate(s => s.SetProperty(u => u.FotoCaminho, caminho));
+        }
+
         public void AlterarSenha(TbUsuario usuario)
         {
             TbUsuario? usuarioExistente = _context.Find<TbUsuario>(usuario.Id);

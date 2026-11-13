@@ -13,10 +13,12 @@ namespace QoreAnalytics.Applications.Services
     public class UserService
     {
         private readonly IUserRepository _userRepository;
+        private readonly ArmazenamentoImagemService _armazenamento;
 
-        public UserService(IUserRepository userRepository)
+        public UserService(IUserRepository userRepository, ArmazenamentoImagemService armazenamento)
         {
             _userRepository = userRepository;
+            _armazenamento = armazenamento;
         }
 
         public List<ListarUsuarioDto> ObterUsuarios()
@@ -30,6 +32,7 @@ namespace QoreAnalytics.Applications.Services
                 Email = usuario.Email,
                 Ativo = usuario.EstaAtivo,
                 Cargo = usuario.Perfil.Nome.ToString(),
+                Imagem = $"https://localhost:7268{usuario.FotoCaminho}" ?? null
             }).ToList();
 
             return usuariosDto;
@@ -49,6 +52,7 @@ namespace QoreAnalytics.Applications.Services
                 Email = usuario.Email,
                 Ativo = usuario.EstaAtivo,
                 Cargo = usuario.Perfil.Nome.ToString(),
+                Imagem = usuario.FotoCaminho ?? null
             };
         }
 
@@ -126,5 +130,28 @@ namespace QoreAnalytics.Applications.Services
             usuario.Email = alterarUsuarioDto.Email ?? usuario.Email;
             _userRepository.AlterarUsuario(usuario);
         }
-     }
+
+        public async Task<string> AtualizarAsync(Guid usuarioId, IFormFile arquivo)
+        {
+            var usuario = _userRepository.ObterUsuarioPorId(usuarioId)
+                ?? throw new DomainException("Usuário não encontrado.");
+
+            var novoCaminho = await _armazenamento.SalvarFotoUsuarioAsync(usuarioId, arquivo);
+
+            _userRepository.AlterarFoto(usuarioId, novoCaminho);
+            _armazenamento.Remover(usuario.FotoCaminho);
+
+            return novoCaminho;
+        }
+
+        public void Remover(Guid usuarioId)
+        {
+            var usuario = _userRepository.ObterUsuarioPorId(usuarioId)
+                ?? throw new DomainException("Usuário não encontrado.");
+
+            _userRepository.AlterarFoto(usuarioId, null);
+            _armazenamento.Remover(usuario.FotoCaminho);
+        }
+
+    }
 }

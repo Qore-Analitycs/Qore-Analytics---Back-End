@@ -431,6 +431,27 @@
   },
   {
     "ContainingType": "QoreAnalytics.Controllers.UserController",
+    "Method": "Atualizar",
+    "RelativePath": "usuarios/atualizar-foto/{id}",
+    "HttpMethod": "PUT",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "id",
+        "Type": "System.Guid",
+        "IsRequired": true
+      },
+      {
+        "Name": "arquivo",
+        "Type": "Microsoft.AspNetCore.Http.IFormFile",
+        "IsRequired": false
+      }
+    ],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "QoreAnalytics.Controllers.UserController",
     "Method": "DesativarUsuario",
     "RelativePath": "usuarios/desativar/{id}",
     "HttpMethod": "PATCH",
