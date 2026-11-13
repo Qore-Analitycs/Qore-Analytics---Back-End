@@ -440,6 +440,7 @@ public partial class QaAnalitycsContext : DbContext
             entity.Property(e => e.ProjetoId).HasColumnName("projeto_id");
             entity.Property(e => e.SegredoWebhookCriptografado).HasColumnName("segredo_webhook_criptografado");
             entity.Property(e => e.UrlRepositorio).HasColumnName("url_repositorio");
+            entity.Property(e => e.HashCommit).HasColumnName("hash_commit");
 
             entity.HasOne(d => d.Projeto).WithMany(p => p.TbRepositoriosGits)
                 .HasForeignKey(d => d.ProjetoId)

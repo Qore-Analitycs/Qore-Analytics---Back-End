@@ -11,6 +11,7 @@ namespace QoreAnalytics.Interfaces
         void DesativarUsuario(Guid id);
         void AlterarUsuario(TbUsuario usuario);
         void AlterarSenha(TbUsuario usuario);
+        void AlterarFoto(Guid usuarioId, string caminho);
         void AtivarUsuario(Guid id);
         void CriarUsuario(TbUsuario usuario);
         

@@ -17,6 +17,8 @@ public partial class TbRepositoriosGit
 
     public string BranchPadrao { get; set; } = null!;
 
+    public string? HashCommit { get; set; }
+
     public virtual TbProjeto Projeto { get; set; } = null!;
 
     public virtual ICollection<TbCommitsGit> TbCommitsGits { get; set; } = new List<TbCommitsGit>();

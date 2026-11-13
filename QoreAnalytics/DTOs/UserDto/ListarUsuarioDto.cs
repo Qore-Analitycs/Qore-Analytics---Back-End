@@ -9,5 +9,6 @@ namespace QoreAnalytics.DTOs.UserDto
         public string Email { get; set; }
         public bool Ativo { get; set; }
         public string Cargo { get; set; }
+        public string Imagem { get; set; } = string.Empty;
     }
 }
