@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.FileProviders;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
 using Npgsql;
@@ -44,9 +45,18 @@ builder.Services.AddDbContext<QaAnalitycsContext>(options =>
 builder.Services.AddScoped<IProjetoRepository, ProjetoRepository>();
 builder.Services.AddScoped<ProjetoService>();
 
+//PlanosTeste
+builder.Services.AddScoped<IPlanosTesteRepository, PlanosTesteRepository>();
+builder.Services.AddScoped<PlanosTesteService>();
+
 // Usuários & Autenticação
 builder.Services.AddScoped<IUserRepository, UserRepository>();
 builder.Services.AddScoped<UserService>();
+builder.Services.AddScoped<ArmazenamentoImagemService>();
+
+builder.Services.AddScoped<IRepositorioRepository, RepositorioRepository>();
+builder.Services.AddScoped<RepositorioService>();
+
 builder.Services.AddScoped<GeradorTokenJwt>();
 builder.Services.AddScoped<AutenticacaoService>();
 
@@ -86,10 +96,19 @@ if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
     app.UseSwaggerUI();
-    app.MapOpenApi();
+    app.MapOpenApi();   
 }
 
 app.UseHttpsRedirection();
+
+var pastaUploads = Path.Combine(builder.Environment.ContentRootPath, "uploads");
+Directory.CreateDirectory(pastaUploads);
+
+app.UseStaticFiles(new StaticFileOptions
+{
+    FileProvider = new PhysicalFileProvider(pastaUploads),
+    RequestPath = "/uploads"
+});
 
 app.UseCors("CorsPolicy");
 

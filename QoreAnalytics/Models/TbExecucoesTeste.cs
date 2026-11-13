@@ -1,5 +1,4 @@
-﻿using QoreAnalytics.Enums;
-using System;
+﻿using System;
 using System.Collections.Generic;
 
 namespace QoreAnalytics.Models;
@@ -28,15 +27,11 @@ public partial class TbExecucoesTeste
 
     public string? LogsBrutos { get; set; }
 
-	public TpStatusExecucao StatusExecucao { get; set; }
-	public TpStatusDod StatusDod { get; set; }
-
-	public virtual TbCommitsGit? CommitGit { get; set; }
+    public virtual TbCommitsGit? CommitGit { get; set; }
 
     public virtual TbPlanosTeste? PlanoTeste { get; set; }
 
     public virtual ICollection<TbAvaliacoesDod> TbAvaliacoesDods { get; set; } = new List<TbAvaliacoesDod>();
-
 
     public virtual ICollection<TbMidiasExecucao> TbMidiasExecucaos { get; set; } = new List<TbMidiasExecucao>();
 

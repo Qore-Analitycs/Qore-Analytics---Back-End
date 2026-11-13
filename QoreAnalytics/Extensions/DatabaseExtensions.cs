@@ -3,7 +3,6 @@ using Npgsql;
 using Npgsql.NameTranslation;
 using QoreAnalytics.Context;
 using QoreAnalytics.Enums;
-using QoreAnalytics.Models;
 
 namespace QoreAnalytics.Extensions;
 
@@ -18,7 +17,7 @@ public static class DatabaseExtensions
         // um MapEnum por enum
         var dataSource = dataSourceBuilder.Build();
 
-        services.AddDbContext<QaClaudeContext>(options =>
+        services.AddDbContext<QaAnalitycsContext>(options =>
             options.UseNpgsql(dataSource, o => o.MapEnum<TpPerfilUsuario>("tp_perfil_usuario", nameTranslator: new NpgsqlNullNameTranslator())));
 
         return services;

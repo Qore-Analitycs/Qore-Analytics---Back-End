@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using QoreAnalytics.Context;
 using QoreAnalytics.Interfaces;
 using QoreAnalytics.Models;
 
