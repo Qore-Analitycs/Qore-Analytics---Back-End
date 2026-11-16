@@ -334,6 +334,7 @@ public partial class QaAnalitycsContext : DbContext
             entity.Property(e => e.NumeroPasso).HasColumnName("numero_passo");
             entity.Property(e => e.PlanoTesteId).HasColumnName("plano_teste_id");
             entity.Property(e => e.ResultadoEsperado).HasColumnName("resultado_esperado");
+            entity.Property(e => e.TipoTeste).HasColumnName("tipo_teste");
             entity.Property(e => e.TituloPasso).HasColumnName("titulo_passo");
 
             entity.HasOne(d => d.PlanoTeste).WithMany(p => p.TbPassosTestes)

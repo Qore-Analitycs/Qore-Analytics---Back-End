@@ -49,6 +49,10 @@ builder.Services.AddScoped<ProjetoService>();
 builder.Services.AddScoped<IPlanosTesteRepository, PlanosTesteRepository>();
 builder.Services.AddScoped<PlanosTesteService>();
 
+// PassosTeste
+builder.Services.AddScoped<IPassosTesteRepository, PassosTesteRepository>();
+builder.Services.AddScoped<PassosTesteService>();
+
 // Usuários & Autenticação
 builder.Services.AddScoped<IUserRepository, UserRepository>();
 builder.Services.AddScoped<UserService>();
