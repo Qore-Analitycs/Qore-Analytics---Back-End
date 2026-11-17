@@ -3,8 +3,68 @@
   "WorkspaceRootPath": "C:\\Users\\53789144851\\source\\repos\\QoreAnalytics\\Qore-Analytics---Back-End\\",
   "Documents": [
     {
+      "AbsoluteMoniker": "D:0:0:{EB310C84-5EE3-68FF-E218-B0BE003099AA}|QoreAnalytics\\QoreAnalytics.csproj|c:\\users\\53789144851\\source\\repos\\qoreanalytics\\qore-analytics---back-end\\qoreanalytics\\controllers\\passostestecontroller.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
+      "RelativeMoniker": "D:0:0:{EB310C84-5EE3-68FF-E218-B0BE003099AA}|QoreAnalytics\\QoreAnalytics.csproj|solutionrelative:qoreanalytics\\controllers\\passostestecontroller.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{EB310C84-5EE3-68FF-E218-B0BE003099AA}|QoreAnalytics\\QoreAnalytics.csproj|c:\\users\\53789144851\\source\\repos\\qoreanalytics\\qore-analytics---back-end\\qoreanalytics\\applications\\services\\passostesteservice.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
+      "RelativeMoniker": "D:0:0:{EB310C84-5EE3-68FF-E218-B0BE003099AA}|QoreAnalytics\\QoreAnalytics.csproj|solutionrelative:qoreanalytics\\applications\\services\\passostesteservice.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{EB310C84-5EE3-68FF-E218-B0BE003099AA}|QoreAnalytics\\QoreAnalytics.csproj|c:\\users\\53789144851\\source\\repos\\qoreanalytics\\qore-analytics---back-end\\qoreanalytics\\applications\\configurations\\geminisettings.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
+      "RelativeMoniker": "D:0:0:{EB310C84-5EE3-68FF-E218-B0BE003099AA}|QoreAnalytics\\QoreAnalytics.csproj|solutionrelative:qoreanalytics\\applications\\configurations\\geminisettings.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{EB310C84-5EE3-68FF-E218-B0BE003099AA}|QoreAnalytics\\QoreAnalytics.csproj|c:\\users\\53789144851\\source\\repos\\qoreanalytics\\qore-analytics---back-end\\qoreanalytics\\appsettings.json||{90A6B3A7-C1A3-4009-A288-E2FF89E96FA0}",
+      "RelativeMoniker": "D:0:0:{EB310C84-5EE3-68FF-E218-B0BE003099AA}|QoreAnalytics\\QoreAnalytics.csproj|solutionrelative:qoreanalytics\\appsettings.json||{90A6B3A7-C1A3-4009-A288-E2FF89E96FA0}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{EB310C84-5EE3-68FF-E218-B0BE003099AA}|QoreAnalytics\\QoreAnalytics.csproj|c:\\users\\53789144851\\source\\repos\\qoreanalytics\\qore-analytics---back-end\\qoreanalytics\\controllers\\usercontroller.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
+      "RelativeMoniker": "D:0:0:{EB310C84-5EE3-68FF-E218-B0BE003099AA}|QoreAnalytics\\QoreAnalytics.csproj|solutionrelative:qoreanalytics\\controllers\\usercontroller.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{EB310C84-5EE3-68FF-E218-B0BE003099AA}|QoreAnalytics\\QoreAnalytics.csproj|c:\\users\\53789144851\\source\\repos\\qoreanalytics\\qore-analytics---back-end\\qoreanalytics\\dtos\\planostestedto\\gerarplanotestedto\\gerarplanotestedto.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
+      "RelativeMoniker": "D:0:0:{EB310C84-5EE3-68FF-E218-B0BE003099AA}|QoreAnalytics\\QoreAnalytics.csproj|solutionrelative:qoreanalytics\\dtos\\planostestedto\\gerarplanotestedto\\gerarplanotestedto.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{EB310C84-5EE3-68FF-E218-B0BE003099AA}|QoreAnalytics\\QoreAnalytics.csproj|c:\\users\\53789144851\\source\\repos\\qoreanalytics\\qore-analytics---back-end\\qoreanalytics\\dtos\\planostestedto\\gerarplanotestedto\\passotestedto.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
+      "RelativeMoniker": "D:0:0:{EB310C84-5EE3-68FF-E218-B0BE003099AA}|QoreAnalytics\\QoreAnalytics.csproj|solutionrelative:qoreanalytics\\dtos\\planostestedto\\gerarplanotestedto\\passotestedto.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{EB310C84-5EE3-68FF-E218-B0BE003099AA}|QoreAnalytics\\QoreAnalytics.csproj|c:\\users\\53789144851\\source\\repos\\qoreanalytics\\qore-analytics---back-end\\qoreanalytics\\dtos\\planostestedto\\gerarplanotestedto\\requisitodto.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
+      "RelativeMoniker": "D:0:0:{EB310C84-5EE3-68FF-E218-B0BE003099AA}|QoreAnalytics\\QoreAnalytics.csproj|solutionrelative:qoreanalytics\\dtos\\planostestedto\\gerarplanotestedto\\requisitodto.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{EB310C84-5EE3-68FF-E218-B0BE003099AA}|QoreAnalytics\\QoreAnalytics.csproj|c:\\users\\53789144851\\source\\repos\\qoreanalytics\\qore-analytics---back-end\\qoreanalytics\\program.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
+      "RelativeMoniker": "D:0:0:{EB310C84-5EE3-68FF-E218-B0BE003099AA}|QoreAnalytics\\QoreAnalytics.csproj|solutionrelative:qoreanalytics\\program.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
+    },
+    {
       "AbsoluteMoniker": "D:0:0:{EB310C84-5EE3-68FF-E218-B0BE003099AA}|QoreAnalytics\\QoreAnalytics.csproj|c:\\users\\53789144851\\source\\repos\\qoreanalytics\\qore-analytics---back-end\\qoreanalytics\\repositories\\repositoriorepository.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
       "RelativeMoniker": "D:0:0:{EB310C84-5EE3-68FF-E218-B0BE003099AA}|QoreAnalytics\\QoreAnalytics.csproj|solutionrelative:qoreanalytics\\repositories\\repositoriorepository.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{EB310C84-5EE3-68FF-E218-B0BE003099AA}|QoreAnalytics\\QoreAnalytics.csproj|c:\\users\\53789144851\\source\\repos\\qoreanalytics\\qore-analytics---back-end\\qoreanalytics\\applications\\services\\userservice.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
+      "RelativeMoniker": "D:0:0:{EB310C84-5EE3-68FF-E218-B0BE003099AA}|QoreAnalytics\\QoreAnalytics.csproj|solutionrelative:qoreanalytics\\applications\\services\\userservice.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{EB310C84-5EE3-68FF-E218-B0BE003099AA}|QoreAnalytics\\QoreAnalytics.csproj|c:\\users\\53789144851\\source\\repos\\qoreanalytics\\qore-analytics---back-end\\qoreanalytics\\repositories\\gerarpromptrepository.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
+      "RelativeMoniker": "D:0:0:{EB310C84-5EE3-68FF-E218-B0BE003099AA}|QoreAnalytics\\QoreAnalytics.csproj|solutionrelative:qoreanalytics\\repositories\\gerarpromptrepository.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{EB310C84-5EE3-68FF-E218-B0BE003099AA}|QoreAnalytics\\QoreAnalytics.csproj|c:\\users\\53789144851\\source\\repos\\qoreanalytics\\qore-analytics---back-end\\qoreanalytics\\interfaces\\igerarpromptrepository.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
+      "RelativeMoniker": "D:0:0:{EB310C84-5EE3-68FF-E218-B0BE003099AA}|QoreAnalytics\\QoreAnalytics.csproj|solutionrelative:qoreanalytics\\interfaces\\igerarpromptrepository.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{EB310C84-5EE3-68FF-E218-B0BE003099AA}|QoreAnalytics\\QoreAnalytics.csproj|c:\\users\\53789144851\\source\\repos\\qoreanalytics\\qore-analytics---back-end\\qoreanalytics\\interfaces\\ipassostesterepository.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
+      "RelativeMoniker": "D:0:0:{EB310C84-5EE3-68FF-E218-B0BE003099AA}|QoreAnalytics\\QoreAnalytics.csproj|solutionrelative:qoreanalytics\\interfaces\\ipassostesterepository.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{EB310C84-5EE3-68FF-E218-B0BE003099AA}|QoreAnalytics\\QoreAnalytics.csproj|c:\\users\\53789144851\\source\\repos\\qoreanalytics\\qore-analytics---back-end\\qoreanalytics\\properties\\launchsettings.json||{90A6B3A7-C1A3-4009-A288-E2FF89E96FA0}",
+      "RelativeMoniker": "D:0:0:{EB310C84-5EE3-68FF-E218-B0BE003099AA}|QoreAnalytics\\QoreAnalytics.csproj|solutionrelative:qoreanalytics\\properties\\launchsettings.json||{90A6B3A7-C1A3-4009-A288-E2FF89E96FA0}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{EB310C84-5EE3-68FF-E218-B0BE003099AA}|QoreAnalytics\\QoreAnalytics.csproj|c:\\users\\53789144851\\source\\repos\\qoreanalytics\\qore-analytics---back-end\\qoreanalytics\\qoreanalytics.csproj||{04B8AB82-A572-4FEF-95CE-5222444B6B64}|",
+      "RelativeMoniker": "D:0:0:{EB310C84-5EE3-68FF-E218-B0BE003099AA}|QoreAnalytics\\QoreAnalytics.csproj|solutionrelative:qoreanalytics\\qoreanalytics.csproj||{04B8AB82-A572-4FEF-95CE-5222444B6B64}|"
     },
     {
       "AbsoluteMoniker": "D:0:0:{EB310C84-5EE3-68FF-E218-B0BE003099AA}|QoreAnalytics\\QoreAnalytics.csproj|c:\\users\\53789144851\\source\\repos\\qoreanalytics\\qore-analytics---back-end\\qoreanalytics\\models\\tbrepositoriosgit.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
@@ -27,16 +87,8 @@
       "RelativeMoniker": "D:0:0:{EB310C84-5EE3-68FF-E218-B0BE003099AA}|QoreAnalytics\\QoreAnalytics.csproj|solutionrelative:qoreanalytics\\context\\qaanalitycscontext.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
     },
     {
-      "AbsoluteMoniker": "D:0:0:{EB310C84-5EE3-68FF-E218-B0BE003099AA}|QoreAnalytics\\QoreAnalytics.csproj|c:\\users\\53789144851\\source\\repos\\qoreanalytics\\qore-analytics---back-end\\qoreanalytics\\applications\\services\\userservice.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
-      "RelativeMoniker": "D:0:0:{EB310C84-5EE3-68FF-E218-B0BE003099AA}|QoreAnalytics\\QoreAnalytics.csproj|solutionrelative:qoreanalytics\\applications\\services\\userservice.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
-    },
-    {
       "AbsoluteMoniker": "D:0:0:{EB310C84-5EE3-68FF-E218-B0BE003099AA}|QoreAnalytics\\QoreAnalytics.csproj|c:\\users\\53789144851\\source\\repos\\qoreanalytics\\qore-analytics---back-end\\qoreanalytics\\interfaces\\iuserrepository.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
       "RelativeMoniker": "D:0:0:{EB310C84-5EE3-68FF-E218-B0BE003099AA}|QoreAnalytics\\QoreAnalytics.csproj|solutionrelative:qoreanalytics\\interfaces\\iuserrepository.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
-    },
-    {
-      "AbsoluteMoniker": "D:0:0:{EB310C84-5EE3-68FF-E218-B0BE003099AA}|QoreAnalytics\\QoreAnalytics.csproj|c:\\users\\53789144851\\source\\repos\\qoreanalytics\\qore-analytics---back-end\\qoreanalytics\\program.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
-      "RelativeMoniker": "D:0:0:{EB310C84-5EE3-68FF-E218-B0BE003099AA}|QoreAnalytics\\QoreAnalytics.csproj|solutionrelative:qoreanalytics\\program.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
     },
     {
       "AbsoluteMoniker": "D:0:0:{EB310C84-5EE3-68FF-E218-B0BE003099AA}|QoreAnalytics\\QoreAnalytics.csproj|c:\\users\\53789144851\\source\\repos\\qoreanalytics\\qore-analytics---back-end\\qoreanalytics\\dtos\\userdto\\listarusuariodto.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
@@ -45,14 +97,6 @@
     {
       "AbsoluteMoniker": "D:0:0:{EB310C84-5EE3-68FF-E218-B0BE003099AA}|QoreAnalytics\\QoreAnalytics.csproj|c:\\users\\53789144851\\source\\repos\\qoreanalytics\\qore-analytics---back-end\\qoreanalytics\\repositories\\userrepository.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
       "RelativeMoniker": "D:0:0:{EB310C84-5EE3-68FF-E218-B0BE003099AA}|QoreAnalytics\\QoreAnalytics.csproj|solutionrelative:qoreanalytics\\repositories\\userrepository.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
-    },
-    {
-      "AbsoluteMoniker": "D:0:0:{EB310C84-5EE3-68FF-E218-B0BE003099AA}|QoreAnalytics\\QoreAnalytics.csproj|c:\\users\\53789144851\\source\\repos\\qoreanalytics\\qore-analytics---back-end\\qoreanalytics\\appsettings.json||{90A6B3A7-C1A3-4009-A288-E2FF89E96FA0}",
-      "RelativeMoniker": "D:0:0:{EB310C84-5EE3-68FF-E218-B0BE003099AA}|QoreAnalytics\\QoreAnalytics.csproj|solutionrelative:qoreanalytics\\appsettings.json||{90A6B3A7-C1A3-4009-A288-E2FF89E96FA0}"
-    },
-    {
-      "AbsoluteMoniker": "D:0:0:{EB310C84-5EE3-68FF-E218-B0BE003099AA}|QoreAnalytics\\QoreAnalytics.csproj|c:\\users\\53789144851\\source\\repos\\qoreanalytics\\qore-analytics---back-end\\qoreanalytics\\controllers\\usercontroller.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
-      "RelativeMoniker": "D:0:0:{EB310C84-5EE3-68FF-E218-B0BE003099AA}|QoreAnalytics\\QoreAnalytics.csproj|solutionrelative:qoreanalytics\\controllers\\usercontroller.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
     },
     {
       "AbsoluteMoniker": "D:0:0:{EB310C84-5EE3-68FF-E218-B0BE003099AA}|QoreAnalytics\\QoreAnalytics.csproj|c:\\users\\53789144851\\source\\repos\\qoreanalytics\\qore-analytics---back-end\\qoreanalytics\\models\\tbusuario.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
@@ -129,11 +173,153 @@
       "DocumentGroups": [
         {
           "DockedWidth": 200,
-          "SelectedChildIndex": 0,
+          "SelectedChildIndex": 3,
           "Children": [
             {
               "$type": "Document",
+              "DocumentIndex": 5,
+              "Title": "GerarPlanoTesteDto.cs",
+              "DocumentMoniker": "C:\\Users\\53789144851\\source\\repos\\QoreAnalytics\\Qore-Analytics---Back-End\\QoreAnalytics\\DTOs\\PlanosTesteDto\\GerarPlanoTesteDto\\GerarPlanoTesteDto.cs",
+              "RelativeDocumentMoniker": "QoreAnalytics\\DTOs\\PlanosTesteDto\\GerarPlanoTesteDto\\GerarPlanoTesteDto.cs",
+              "ToolTip": "C:\\Users\\53789144851\\source\\repos\\QoreAnalytics\\Qore-Analytics---Back-End\\QoreAnalytics\\DTOs\\PlanosTesteDto\\GerarPlanoTesteDto\\GerarPlanoTesteDto.cs",
+              "RelativeToolTip": "QoreAnalytics\\DTOs\\PlanosTesteDto\\GerarPlanoTesteDto\\GerarPlanoTesteDto.cs",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAAAAMAAAAFAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
+              "WhenOpened": "2026-11-17T13:08:01.312Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 1,
+              "Title": "PassosTesteService.cs",
+              "DocumentMoniker": "C:\\Users\\53789144851\\source\\repos\\QoreAnalytics\\Qore-Analytics---Back-End\\QoreAnalytics\\Applications\\Services\\PassosTesteService.cs",
+              "RelativeDocumentMoniker": "QoreAnalytics\\Applications\\Services\\PassosTesteService.cs",
+              "ToolTip": "C:\\Users\\53789144851\\source\\repos\\QoreAnalytics\\Qore-Analytics---Back-End\\QoreAnalytics\\Applications\\Services\\PassosTesteService.cs",
+              "RelativeToolTip": "QoreAnalytics\\Applications\\Services\\PassosTesteService.cs",
+              "ViewState": "AgIAAAsBAAAAAAAAAAAvwBYBAAAuAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
+              "WhenOpened": "2026-11-16T13:29:06.394Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 4,
+              "Title": "UserController.cs",
+              "DocumentMoniker": "C:\\Users\\53789144851\\source\\repos\\QoreAnalytics\\Qore-Analytics---Back-End\\QoreAnalytics\\Controllers\\UserController.cs",
+              "RelativeDocumentMoniker": "QoreAnalytics\\Controllers\\UserController.cs",
+              "ToolTip": "C:\\Users\\53789144851\\source\\repos\\QoreAnalytics\\Qore-Analytics---Back-End\\QoreAnalytics\\Controllers\\UserController.cs",
+              "RelativeToolTip": "QoreAnalytics\\Controllers\\UserController.cs",
+              "ViewState": "AgIAAGwAAAAAAAAAAAAAAHMAAAA0AAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
+              "WhenOpened": "2026-11-04T12:28:22.908Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
               "DocumentIndex": 0,
+              "Title": "PassosTesteController.cs",
+              "DocumentMoniker": "C:\\Users\\53789144851\\source\\repos\\QoreAnalytics\\Qore-Analytics---Back-End\\QoreAnalytics\\Controllers\\PassosTesteController.cs",
+              "RelativeDocumentMoniker": "QoreAnalytics\\Controllers\\PassosTesteController.cs",
+              "ToolTip": "C:\\Users\\53789144851\\source\\repos\\QoreAnalytics\\Qore-Analytics---Back-End\\QoreAnalytics\\Controllers\\PassosTesteController.cs",
+              "RelativeToolTip": "QoreAnalytics\\Controllers\\PassosTesteController.cs",
+              "ViewState": "AgIAAFgAAAAAAAAAAAAswGkAAAA9AAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
+              "WhenOpened": "2026-11-16T13:40:42.317Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 10,
+              "Title": "UserService.cs",
+              "DocumentMoniker": "C:\\Users\\53789144851\\source\\repos\\QoreAnalytics\\Qore-Analytics---Back-End\\QoreAnalytics\\Applications\\Services\\UserService.cs",
+              "RelativeDocumentMoniker": "QoreAnalytics\\Applications\\Services\\UserService.cs",
+              "ToolTip": "C:\\Users\\53789144851\\source\\repos\\QoreAnalytics\\Qore-Analytics---Back-End\\QoreAnalytics\\Applications\\Services\\UserService.cs",
+              "RelativeToolTip": "QoreAnalytics\\Applications\\Services\\UserService.cs",
+              "ViewState": "AgIAAI4AAAAAAAAAAAAuwCIAAAA1AAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
+              "WhenOpened": "2026-11-12T13:54:55.799Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 12,
+              "Title": "IGerarPromptRepository.cs",
+              "DocumentMoniker": "C:\\Users\\53789144851\\source\\repos\\QoreAnalytics\\Qore-Analytics---Back-End\\QoreAnalytics\\Interfaces\\IGerarPromptRepository.cs",
+              "RelativeDocumentMoniker": "QoreAnalytics\\Interfaces\\IGerarPromptRepository.cs",
+              "ToolTip": "C:\\Users\\53789144851\\source\\repos\\QoreAnalytics\\Qore-Analytics---Back-End\\QoreAnalytics\\Interfaces\\IGerarPromptRepository.cs",
+              "RelativeToolTip": "QoreAnalytics\\Interfaces\\IGerarPromptRepository.cs",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAAAAQAAAA3AAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
+              "WhenOpened": "2026-11-16T13:24:06.806Z"
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 3,
+              "Title": "appsettings.json",
+              "DocumentMoniker": "C:\\Users\\53789144851\\source\\repos\\QoreAnalytics\\Qore-Analytics---Back-End\\QoreAnalytics\\appsettings.json",
+              "RelativeDocumentMoniker": "QoreAnalytics\\appsettings.json",
+              "ToolTip": "C:\\Users\\53789144851\\source\\repos\\QoreAnalytics\\Qore-Analytics---Back-End\\QoreAnalytics\\appsettings.json",
+              "RelativeToolTip": "QoreAnalytics\\appsettings.json",
+              "ViewState": "AgIAAAMAAAAAAAAAAAAswBQAAABLAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.001642|",
+              "WhenOpened": "2026-11-13T11:02:22.974Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 2,
+              "Title": "GeminiSettings.cs",
+              "DocumentMoniker": "C:\\Users\\53789144851\\source\\repos\\QoreAnalytics\\Qore-Analytics---Back-End\\QoreAnalytics\\Applications\\Configurations\\GeminiSettings.cs",
+              "RelativeDocumentMoniker": "QoreAnalytics\\Applications\\Configurations\\GeminiSettings.cs",
+              "ToolTip": "C:\\Users\\53789144851\\source\\repos\\QoreAnalytics\\Qore-Analytics---Back-End\\QoreAnalytics\\Applications\\Configurations\\GeminiSettings.cs",
+              "RelativeToolTip": "QoreAnalytics\\Applications\\Configurations\\GeminiSettings.cs",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAuwAYAAAA6AAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
+              "WhenOpened": "2026-11-17T11:01:53.253Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 7,
+              "Title": "RequisitoDto.cs",
+              "DocumentMoniker": "C:\\Users\\53789144851\\source\\repos\\QoreAnalytics\\Qore-Analytics---Back-End\\QoreAnalytics\\DTOs\\PlanosTesteDto\\GerarPlanoTesteDto\\RequisitoDto.cs",
+              "RelativeDocumentMoniker": "QoreAnalytics\\DTOs\\PlanosTesteDto\\GerarPlanoTesteDto\\RequisitoDto.cs",
+              "ToolTip": "C:\\Users\\53789144851\\source\\repos\\QoreAnalytics\\Qore-Analytics---Back-End\\QoreAnalytics\\DTOs\\PlanosTesteDto\\GerarPlanoTesteDto\\RequisitoDto.cs",
+              "RelativeToolTip": "QoreAnalytics\\DTOs\\PlanosTesteDto\\GerarPlanoTesteDto\\RequisitoDto.cs",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAAAAwAAAA3AAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
+              "WhenOpened": "2026-11-17T13:08:26.422Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 6,
+              "Title": "PassoTesteDto.cs",
+              "DocumentMoniker": "C:\\Users\\53789144851\\source\\repos\\QoreAnalytics\\Qore-Analytics---Back-End\\QoreAnalytics\\DTOs\\PlanosTesteDto\\GerarPlanoTesteDto\\PassoTesteDto.cs",
+              "RelativeDocumentMoniker": "QoreAnalytics\\DTOs\\PlanosTesteDto\\GerarPlanoTesteDto\\PassoTesteDto.cs",
+              "ToolTip": "C:\\Users\\53789144851\\source\\repos\\QoreAnalytics\\Qore-Analytics---Back-End\\QoreAnalytics\\DTOs\\PlanosTesteDto\\GerarPlanoTesteDto\\PassoTesteDto.cs",
+              "RelativeToolTip": "QoreAnalytics\\DTOs\\PlanosTesteDto\\GerarPlanoTesteDto\\PassoTesteDto.cs",
+              "ViewState": "AgIAAAoAAAAAAAAAAAA/wBIAAABDAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
+              "WhenOpened": "2026-11-17T13:08:46.485Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 8,
+              "Title": "Program.cs",
+              "DocumentMoniker": "C:\\Users\\53789144851\\source\\repos\\QoreAnalytics\\Qore-Analytics---Back-End\\QoreAnalytics\\Program.cs",
+              "RelativeDocumentMoniker": "QoreAnalytics\\Program.cs",
+              "ToolTip": "C:\\Users\\53789144851\\source\\repos\\QoreAnalytics\\Qore-Analytics---Back-End\\QoreAnalytics\\Program.cs",
+              "RelativeToolTip": "QoreAnalytics\\Program.cs",
+              "ViewState": "AgIAAC4AAAAAAAAAAAAgwDkAAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
+              "WhenOpened": "2026-11-04T12:05:14.407Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 9,
               "Title": "RepositorioRepository.cs",
               "DocumentMoniker": "C:\\Users\\53789144851\\source\\repos\\QoreAnalytics\\Qore-Analytics---Back-End\\QoreAnalytics\\Repositories\\RepositorioRepository.cs",
               "RelativeDocumentMoniker": "QoreAnalytics\\Repositories\\RepositorioRepository.cs",
@@ -146,33 +332,54 @@
             },
             {
               "$type": "Document",
-              "DocumentIndex": 3,
-              "Title": "RepositorioService.cs",
-              "DocumentMoniker": "C:\\Users\\53789144851\\source\\repos\\QoreAnalytics\\Qore-Analytics---Back-End\\QoreAnalytics\\Applications\\Services\\RepositorioService.cs",
-              "RelativeDocumentMoniker": "QoreAnalytics\\Applications\\Services\\RepositorioService.cs",
-              "ToolTip": "C:\\Users\\53789144851\\source\\repos\\QoreAnalytics\\Qore-Analytics---Back-End\\QoreAnalytics\\Applications\\Services\\RepositorioService.cs",
-              "RelativeToolTip": "QoreAnalytics\\Applications\\Services\\RepositorioService.cs",
-              "ViewState": "AgIAABAAAAAAAAAAAAAQwBgAAAAzAAAAAAAAAA==",
-              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
-              "WhenOpened": "2026-11-13T13:10:58.345Z",
-              "EditorCaption": ""
+              "DocumentIndex": 14,
+              "Title": "launchSettings.json",
+              "DocumentMoniker": "C:\\Users\\53789144851\\source\\repos\\QoreAnalytics\\Qore-Analytics---Back-End\\QoreAnalytics\\Properties\\launchSettings.json",
+              "RelativeDocumentMoniker": "QoreAnalytics\\Properties\\launchSettings.json",
+              "ToolTip": "C:\\Users\\53789144851\\source\\repos\\QoreAnalytics\\Qore-Analytics---Back-End\\QoreAnalytics\\Properties\\launchSettings.json",
+              "RelativeToolTip": "QoreAnalytics\\Properties\\launchSettings.json",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAAAAkAAAAfAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.001642|",
+              "WhenOpened": "2026-11-16T13:14:58.108Z"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 4,
-              "Title": "RepositorioController.cs",
-              "DocumentMoniker": "C:\\Users\\53789144851\\source\\repos\\QoreAnalytics\\Qore-Analytics---Back-End\\QoreAnalytics\\Controllers\\RepositorioController.cs",
-              "RelativeDocumentMoniker": "QoreAnalytics\\Controllers\\RepositorioController.cs",
-              "ToolTip": "C:\\Users\\53789144851\\source\\repos\\QoreAnalytics\\Qore-Analytics---Back-End\\QoreAnalytics\\Controllers\\RepositorioController.cs",
-              "RelativeToolTip": "QoreAnalytics\\Controllers\\RepositorioController.cs",
-              "ViewState": "AgIAACYAAAAAAAAAAAAgwAAAAAAAAAAAAAAAAA==",
+              "DocumentIndex": 13,
+              "Title": "IPassosTesteRepository.cs",
+              "DocumentMoniker": "C:\\Users\\53789144851\\source\\repos\\QoreAnalytics\\Qore-Analytics---Back-End\\QoreAnalytics\\Interfaces\\IPassosTesteRepository.cs",
+              "RelativeDocumentMoniker": "QoreAnalytics\\Interfaces\\IPassosTesteRepository.cs",
+              "ToolTip": "C:\\Users\\53789144851\\source\\repos\\QoreAnalytics\\Qore-Analytics---Back-End\\QoreAnalytics\\Interfaces\\IPassosTesteRepository.cs",
+              "RelativeToolTip": "QoreAnalytics\\Interfaces\\IPassosTesteRepository.cs",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
-              "WhenOpened": "2026-11-13T13:10:53.692Z",
-              "EditorCaption": ""
+              "WhenOpened": "2026-11-16T13:25:47.265Z"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 2,
+              "DocumentIndex": 11,
+              "Title": "GerarPromptRepository.cs",
+              "DocumentMoniker": "C:\\Users\\53789144851\\source\\repos\\QoreAnalytics\\Qore-Analytics---Back-End\\QoreAnalytics\\Repositories\\GerarPromptRepository.cs",
+              "RelativeDocumentMoniker": "QoreAnalytics\\Repositories\\GerarPromptRepository.cs",
+              "ToolTip": "C:\\Users\\53789144851\\source\\repos\\QoreAnalytics\\Qore-Analytics---Back-End\\QoreAnalytics\\Repositories\\GerarPromptRepository.cs",
+              "RelativeToolTip": "QoreAnalytics\\Repositories\\GerarPromptRepository.cs",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAAAAgAAAAwAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
+              "WhenOpened": "2026-11-16T13:27:47.013Z"
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 15,
+              "Title": "QoreAnalytics",
+              "DocumentMoniker": "C:\\Users\\53789144851\\source\\repos\\QoreAnalytics\\Qore-Analytics---Back-End\\QoreAnalytics\\QoreAnalytics.csproj",
+              "RelativeDocumentMoniker": "QoreAnalytics\\QoreAnalytics.csproj",
+              "ToolTip": "C:\\Users\\53789144851\\source\\repos\\QoreAnalytics\\Qore-Analytics---Back-End\\QoreAnalytics\\QoreAnalytics.csproj",
+              "RelativeToolTip": "QoreAnalytics\\QoreAnalytics.csproj",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000758|",
+              "WhenOpened": "2026-11-16T13:14:53.079Z"
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 17,
               "Title": "CriarRepositorioDto.cs",
               "DocumentMoniker": "C:\\Users\\53789144851\\source\\repos\\QoreAnalytics\\Qore-Analytics---Back-End\\QoreAnalytics\\DTOs\\RepositorioDto\\CriarRepositorioDto.cs",
               "RelativeDocumentMoniker": "QoreAnalytics\\DTOs\\RepositorioDto\\CriarRepositorioDto.cs",
@@ -180,12 +387,11 @@
               "RelativeToolTip": "QoreAnalytics\\DTOs\\RepositorioDto\\CriarRepositorioDto.cs",
               "ViewState": "AgIAAAAAAAAAAAAAAAAAAAUAAAAWAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
-              "WhenOpened": "2026-11-13T13:10:41.994Z",
-              "EditorCaption": ""
+              "WhenOpened": "2026-11-13T13:10:41.994Z"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 1,
+              "DocumentIndex": 16,
               "Title": "TbRepositoriosGit.cs",
               "DocumentMoniker": "C:\\Users\\53789144851\\source\\repos\\QoreAnalytics\\Qore-Analytics---Back-End\\QoreAnalytics\\Models\\TbRepositoriosGit.cs",
               "RelativeDocumentMoniker": "QoreAnalytics\\Models\\TbRepositoriosGit.cs",
@@ -193,38 +399,35 @@
               "RelativeToolTip": "QoreAnalytics\\Models\\TbRepositoriosGit.cs",
               "ViewState": "AgIAAAcAAAAAAAAAAAAzwBMAAAArAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
-              "WhenOpened": "2026-11-13T13:08:05.302Z",
-              "EditorCaption": ""
+              "WhenOpened": "2026-11-13T13:08:05.302Z"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 6,
-              "Title": "UserService.cs",
-              "DocumentMoniker": "C:\\Users\\53789144851\\source\\repos\\QoreAnalytics\\Qore-Analytics---Back-End\\QoreAnalytics\\Applications\\Services\\UserService.cs",
-              "RelativeDocumentMoniker": "QoreAnalytics\\Applications\\Services\\UserService.cs",
-              "ToolTip": "C:\\Users\\53789144851\\source\\repos\\QoreAnalytics\\Qore-Analytics---Back-End\\QoreAnalytics\\Applications\\Services\\UserService.cs",
-              "RelativeToolTip": "QoreAnalytics\\Applications\\Services\\UserService.cs",
-              "ViewState": "AgIAABkAAAAAAAAAAAAAACIAAABPAAAAAAAAAA==",
+              "DocumentIndex": 19,
+              "Title": "RepositorioController.cs",
+              "DocumentMoniker": "C:\\Users\\53789144851\\source\\repos\\QoreAnalytics\\Qore-Analytics---Back-End\\QoreAnalytics\\Controllers\\RepositorioController.cs",
+              "RelativeDocumentMoniker": "QoreAnalytics\\Controllers\\RepositorioController.cs",
+              "ToolTip": "C:\\Users\\53789144851\\source\\repos\\QoreAnalytics\\Qore-Analytics---Back-End\\QoreAnalytics\\Controllers\\RepositorioController.cs",
+              "RelativeToolTip": "QoreAnalytics\\Controllers\\RepositorioController.cs",
+              "ViewState": "AgIAACYAAAAAAAAAAAAgwAAAAAAAAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
-              "WhenOpened": "2026-11-12T13:54:55.799Z",
-              "EditorCaption": ""
+              "WhenOpened": "2026-11-13T13:10:53.692Z"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 11,
-              "Title": "appsettings.json",
-              "DocumentMoniker": "C:\\Users\\53789144851\\source\\repos\\QoreAnalytics\\Qore-Analytics---Back-End\\QoreAnalytics\\appsettings.json",
-              "RelativeDocumentMoniker": "QoreAnalytics\\appsettings.json",
-              "ToolTip": "C:\\Users\\53789144851\\source\\repos\\QoreAnalytics\\Qore-Analytics---Back-End\\QoreAnalytics\\appsettings.json",
-              "RelativeToolTip": "QoreAnalytics\\appsettings.json",
-              "ViewState": "AgIAAAAAAAAAAAAAAAAAAAkAAAAsAAAAAAAAAA==",
-              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.001642|",
-              "WhenOpened": "2026-11-13T11:02:22.974Z",
-              "EditorCaption": ""
+              "DocumentIndex": 18,
+              "Title": "RepositorioService.cs",
+              "DocumentMoniker": "C:\\Users\\53789144851\\source\\repos\\QoreAnalytics\\Qore-Analytics---Back-End\\QoreAnalytics\\Applications\\Services\\RepositorioService.cs",
+              "RelativeDocumentMoniker": "QoreAnalytics\\Applications\\Services\\RepositorioService.cs",
+              "ToolTip": "C:\\Users\\53789144851\\source\\repos\\QoreAnalytics\\Qore-Analytics---Back-End\\QoreAnalytics\\Applications\\Services\\RepositorioService.cs",
+              "RelativeToolTip": "QoreAnalytics\\Applications\\Services\\RepositorioService.cs",
+              "ViewState": "AgIAABAAAAAAAAAAAAAQwBgAAAAzAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
+              "WhenOpened": "2026-11-13T13:10:58.345Z"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 9,
+              "DocumentIndex": 22,
               "Title": "ListarUsuarioDto.cs",
               "DocumentMoniker": "C:\\Users\\53789144851\\source\\repos\\QoreAnalytics\\Qore-Analytics---Back-End\\QoreAnalytics\\DTOs\\UserDto\\ListarUsuarioDto.cs",
               "RelativeDocumentMoniker": "QoreAnalytics\\DTOs\\UserDto\\ListarUsuarioDto.cs",
@@ -232,12 +435,11 @@
               "RelativeToolTip": "QoreAnalytics\\DTOs\\UserDto\\ListarUsuarioDto.cs",
               "ViewState": "AgIAAAAAAAAAAAAAAAAuwAsAAAA6AAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
-              "WhenOpened": "2026-11-09T12:20:30.804Z",
-              "EditorCaption": ""
+              "WhenOpened": "2026-11-09T12:20:30.804Z"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 10,
+              "DocumentIndex": 23,
               "Title": "UserRepository.cs",
               "DocumentMoniker": "C:\\Users\\53789144851\\source\\repos\\QoreAnalytics\\Qore-Analytics---Back-End\\QoreAnalytics\\Repositories\\UserRepository.cs",
               "RelativeDocumentMoniker": "QoreAnalytics\\Repositories\\UserRepository.cs",
@@ -245,12 +447,11 @@
               "RelativeToolTip": "QoreAnalytics\\Repositories\\UserRepository.cs",
               "ViewState": "AgIAACUAAAAAAAAAAAAkwDQAAAAJAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
-              "WhenOpened": "2026-11-04T12:25:12.778Z",
-              "EditorCaption": ""
+              "WhenOpened": "2026-11-04T12:25:12.778Z"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 5,
+              "DocumentIndex": 20,
               "Title": "QaAnalitycsContext.cs",
               "DocumentMoniker": "C:\\Users\\53789144851\\source\\repos\\QoreAnalytics\\Qore-Analytics---Back-End\\QoreAnalytics\\Context\\QaAnalitycsContext.cs",
               "RelativeDocumentMoniker": "QoreAnalytics\\Context\\QaAnalitycsContext.cs",
@@ -258,12 +459,11 @@
               "RelativeToolTip": "QoreAnalytics\\Context\\QaAnalitycsContext.cs",
               "ViewState": "AgIAAKoBAAAAAAAAAAAiwLgBAABVAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
-              "WhenOpened": "2026-11-12T13:34:37.608Z",
-              "EditorCaption": ""
+              "WhenOpened": "2026-11-12T13:34:37.608Z"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 15,
+              "DocumentIndex": 26,
               "Title": "ProjetoRepository.cs",
               "DocumentMoniker": "C:\\Users\\53789144851\\source\\repos\\QoreAnalytics\\Qore-Analytics---Back-End\\QoreAnalytics\\Repositories\\ProjetoRepository.cs",
               "RelativeDocumentMoniker": "QoreAnalytics\\Repositories\\ProjetoRepository.cs",
@@ -271,25 +471,11 @@
               "RelativeToolTip": "QoreAnalytics\\Repositories\\ProjetoRepository.cs",
               "ViewState": "AgIAAAAAAAAAAAAAAAAAAAkAAAAZAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
-              "WhenOpened": "2026-11-12T13:08:50.047Z",
-              "EditorCaption": ""
+              "WhenOpened": "2026-11-12T13:08:50.047Z"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 8,
-              "Title": "Program.cs",
-              "DocumentMoniker": "C:\\Users\\53789144851\\source\\repos\\QoreAnalytics\\Qore-Analytics---Back-End\\QoreAnalytics\\Program.cs",
-              "RelativeDocumentMoniker": "QoreAnalytics\\Program.cs",
-              "ToolTip": "C:\\Users\\53789144851\\source\\repos\\QoreAnalytics\\Qore-Analytics---Back-End\\QoreAnalytics\\Program.cs",
-              "RelativeToolTip": "QoreAnalytics\\Program.cs",
-              "ViewState": "AgIAAFoAAAAAAAAAAAAAAG4AAAADAAAAAAAAAA==",
-              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
-              "WhenOpened": "2026-11-04T12:05:14.407Z",
-              "EditorCaption": ""
-            },
-            {
-              "$type": "Document",
-              "DocumentIndex": 7,
+              "DocumentIndex": 21,
               "Title": "IUserRepository.cs",
               "DocumentMoniker": "C:\\Users\\53789144851\\source\\repos\\QoreAnalytics\\Qore-Analytics---Back-End\\QoreAnalytics\\Interfaces\\IUserRepository.cs",
               "RelativeDocumentMoniker": "QoreAnalytics\\Interfaces\\IUserRepository.cs",
@@ -297,12 +483,11 @@
               "RelativeToolTip": "QoreAnalytics\\Interfaces\\IUserRepository.cs",
               "ViewState": "AgIAAAAAAAAAAAAAAAAuwA0AAAA3AAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
-              "WhenOpened": "2026-11-04T12:25:30.617Z",
-              "EditorCaption": ""
+              "WhenOpened": "2026-11-04T12:25:30.617Z"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 13,
+              "DocumentIndex": 24,
               "Title": "TbUsuario.cs",
               "DocumentMoniker": "C:\\Users\\53789144851\\source\\repos\\QoreAnalytics\\Qore-Analytics---Back-End\\QoreAnalytics\\Models\\TbUsuario.cs",
               "RelativeDocumentMoniker": "QoreAnalytics\\Models\\TbUsuario.cs",
@@ -310,12 +495,11 @@
               "RelativeToolTip": "QoreAnalytics\\Models\\TbUsuario.cs",
               "ViewState": "AgIAAAYAAAAAAAAAAAAAABAAAAAAAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
-              "WhenOpened": "2026-11-04T12:24:09.918Z",
-              "EditorCaption": ""
+              "WhenOpened": "2026-11-04T12:24:09.918Z"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 14,
+              "DocumentIndex": 25,
               "Title": "AutenticacaoService.cs",
               "DocumentMoniker": "C:\\Users\\53789144851\\source\\repos\\QoreAnalytics\\Qore-Analytics---Back-End\\QoreAnalytics\\Applications\\Services\\AutenticacaoService.cs",
               "RelativeDocumentMoniker": "QoreAnalytics\\Applications\\Services\\AutenticacaoService.cs",
@@ -323,25 +507,11 @@
               "RelativeToolTip": "QoreAnalytics\\Applications\\Services\\AutenticacaoService.cs",
               "ViewState": "AgIAABIAAAAAAAAAAAAgwCoAAABDAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
-              "WhenOpened": "2026-11-09T13:15:41.25Z",
-              "EditorCaption": ""
+              "WhenOpened": "2026-11-09T13:15:41.25Z"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 12,
-              "Title": "UserController.cs",
-              "DocumentMoniker": "C:\\Users\\53789144851\\source\\repos\\QoreAnalytics\\Qore-Analytics---Back-End\\QoreAnalytics\\Controllers\\UserController.cs",
-              "RelativeDocumentMoniker": "QoreAnalytics\\Controllers\\UserController.cs",
-              "ToolTip": "C:\\Users\\53789144851\\source\\repos\\QoreAnalytics\\Qore-Analytics---Back-End\\QoreAnalytics\\Controllers\\UserController.cs",
-              "RelativeToolTip": "QoreAnalytics\\Controllers\\UserController.cs",
-              "ViewState": "AgIAAGUAAAAAAAAAAAAqwHIAAAA1AAAAAAAAAA==",
-              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
-              "WhenOpened": "2026-11-04T12:28:22.908Z",
-              "EditorCaption": ""
-            },
-            {
-              "$type": "Document",
-              "DocumentIndex": 16,
+              "DocumentIndex": 27,
               "Title": "TbProjeto.cs",
               "DocumentMoniker": "C:\\Users\\53789144851\\source\\repos\\QoreAnalytics\\Qore-Analytics---Back-End\\QoreAnalytics\\Models\\TbProjeto.cs",
               "RelativeDocumentMoniker": "QoreAnalytics\\Models\\TbProjeto.cs",
@@ -349,12 +519,11 @@
               "RelativeToolTip": "QoreAnalytics\\Models\\TbProjeto.cs",
               "ViewState": "AgIAAA4AAAAAAAAAAAAgwBgAAABZAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
-              "WhenOpened": "2026-11-12T12:46:20.424Z",
-              "EditorCaption": ""
+              "WhenOpened": "2026-11-12T12:46:20.424Z"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 17,
+              "DocumentIndex": 28,
               "Title": "TbPerfi.cs",
               "DocumentMoniker": "C:\\Users\\53789144851\\source\\repos\\QoreAnalytics\\Qore-Analytics---Back-End\\QoreAnalytics\\Models\\TbPerfi.cs",
               "RelativeDocumentMoniker": "QoreAnalytics\\Models\\TbPerfi.cs",
@@ -362,12 +531,11 @@
               "RelativeToolTip": "QoreAnalytics\\Models\\TbPerfi.cs",
               "ViewState": "AgIAAAAAAAAAAAAAAAAAAAwAAAArAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
-              "WhenOpened": "2026-11-09T12:20:54.382Z",
-              "EditorCaption": ""
+              "WhenOpened": "2026-11-09T12:20:54.382Z"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 18,
+              "DocumentIndex": 29,
               "Title": "GeradorTokenJwt.cs",
               "DocumentMoniker": "C:\\Users\\53789144851\\source\\repos\\QoreAnalytics\\Qore-Analytics---Back-End\\QoreAnalytics\\Applications\\Autentication\\GeradorTokenJwt.cs",
               "RelativeDocumentMoniker": "QoreAnalytics\\Applications\\Autentication\\GeradorTokenJwt.cs",
@@ -375,12 +543,11 @@
               "RelativeToolTip": "QoreAnalytics\\Applications\\Autentication\\GeradorTokenJwt.cs",
               "ViewState": "AgIAAB4AAAAAAAAAAAAowCwAAABCAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
-              "WhenOpened": "2026-11-04T12:42:40.145Z",
-              "EditorCaption": ""
+              "WhenOpened": "2026-11-04T12:42:40.145Z"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 19,
+              "DocumentIndex": 30,
               "Title": "PostgresEnumMappings.cs",
               "DocumentMoniker": "C:\\Users\\53789144851\\source\\repos\\QoreAnalytics\\Qore-Analytics---Back-End\\QoreAnalytics\\Models\\PostgresEnumMappings.cs",
               "RelativeDocumentMoniker": "QoreAnalytics\\Models\\PostgresEnumMappings.cs",
@@ -388,12 +555,11 @@
               "RelativeToolTip": "QoreAnalytics\\Models\\PostgresEnumMappings.cs",
               "ViewState": "AgIAABkAAAAAAAAAAAAQwBEAAAA7AAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
-              "WhenOpened": "2026-11-12T13:13:09.22Z",
-              "EditorCaption": ""
+              "WhenOpened": "2026-11-12T13:13:09.22Z"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 20,
+              "DocumentIndex": 31,
               "Title": "ProjetoParaDTO.cs",
               "DocumentMoniker": "C:\\Users\\53789144851\\source\\repos\\QoreAnalytics\\Qore-Analytics---Back-End\\QoreAnalytics\\Applications\\Conversoes\\ProjetoParaDTO.cs",
               "RelativeDocumentMoniker": "QoreAnalytics\\Applications\\Conversoes\\ProjetoParaDTO.cs",
@@ -401,12 +567,11 @@
               "RelativeToolTip": "QoreAnalytics\\Applications\\Conversoes\\ProjetoParaDTO.cs",
               "ViewState": "AgIAAAQAAAAAAAAAAAAgwBAAAAAjAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
-              "WhenOpened": "2026-11-10T13:28:24.409Z",
-              "EditorCaption": ""
+              "WhenOpened": "2026-11-10T13:28:24.409Z"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 21,
+              "DocumentIndex": 32,
               "Title": "ProjetoService.cs",
               "DocumentMoniker": "C:\\Users\\53789144851\\source\\repos\\QoreAnalytics\\Qore-Analytics---Back-End\\QoreAnalytics\\Applications\\Services\\ProjetoService.cs",
               "RelativeDocumentMoniker": "QoreAnalytics\\Applications\\Services\\ProjetoService.cs",
@@ -414,12 +579,11 @@
               "RelativeToolTip": "QoreAnalytics\\Applications\\Services\\ProjetoService.cs",
               "ViewState": "AgIAAB8AAAAAAAAAAAAowCcAAAAVAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
-              "WhenOpened": "2026-11-10T13:33:43.828Z",
-              "EditorCaption": ""
+              "WhenOpened": "2026-11-10T13:33:43.828Z"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 22,
+              "DocumentIndex": 33,
               "Title": "LoginDto.cs",
               "DocumentMoniker": "C:\\Users\\53789144851\\source\\repos\\QoreAnalytics\\Qore-Analytics---Back-End\\QoreAnalytics\\DTOs\\AutenticacaoDto\\LoginDto.cs",
               "RelativeDocumentMoniker": "QoreAnalytics\\DTOs\\AutenticacaoDto\\LoginDto.cs",
@@ -427,12 +591,11 @@
               "RelativeToolTip": "QoreAnalytics\\DTOs\\AutenticacaoDto\\LoginDto.cs",
               "ViewState": "AgIAAAAAAAAAAAAAAAAuwAcAAAABAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
-              "WhenOpened": "2026-11-12T12:29:56.882Z",
-              "EditorCaption": ""
+              "WhenOpened": "2026-11-12T12:29:56.882Z"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 24,
+              "DocumentIndex": 35,
               "Title": "ProjetoController.cs",
               "DocumentMoniker": "C:\\Users\\53789144851\\source\\repos\\QoreAnalytics\\Qore-Analytics---Back-End\\QoreAnalytics\\Controllers\\ProjetoController.cs",
               "RelativeDocumentMoniker": "QoreAnalytics\\Controllers\\ProjetoController.cs",
@@ -440,12 +603,11 @@
               "RelativeToolTip": "QoreAnalytics\\Controllers\\ProjetoController.cs",
               "ViewState": "AgIAAB0AAAAAAAAAAAAgwAAAAAAAAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
-              "WhenOpened": "2026-11-10T13:43:58.565Z",
-              "EditorCaption": ""
+              "WhenOpened": "2026-11-10T13:43:58.565Z"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 23,
+              "DocumentIndex": 34,
               "Title": "AutenticacaoController.cs",
               "DocumentMoniker": "C:\\Users\\53789144851\\source\\repos\\QoreAnalytics\\Qore-Analytics---Back-End\\QoreAnalytics\\Controllers\\AutenticacaoController.cs",
               "RelativeDocumentMoniker": "QoreAnalytics\\Controllers\\AutenticacaoController.cs",
@@ -453,12 +615,11 @@
               "RelativeToolTip": "QoreAnalytics\\Controllers\\AutenticacaoController.cs",
               "ViewState": "AgIAAB4AAAAAAAAAAAAYwC8AAAAAAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
-              "WhenOpened": "2026-11-10T11:16:05.968Z",
-              "EditorCaption": ""
+              "WhenOpened": "2026-11-10T11:16:05.968Z"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 25,
+              "DocumentIndex": 36,
               "Title": "DatabaseExtensions.cs",
               "DocumentMoniker": "C:\\Users\\53789144851\\source\\repos\\QoreAnalytics\\Qore-Analytics---Back-End\\QoreAnalytics\\Extensions\\DatabaseExtensions.cs",
               "RelativeDocumentMoniker": "QoreAnalytics\\Extensions\\DatabaseExtensions.cs",
@@ -466,12 +627,11 @@
               "RelativeToolTip": "QoreAnalytics\\Extensions\\DatabaseExtensions.cs",
               "ViewState": "AgIAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
-              "WhenOpened": "2026-11-10T12:10:49.654Z",
-              "EditorCaption": ""
+              "WhenOpened": "2026-11-10T12:10:49.654Z"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 26,
+              "DocumentIndex": 37,
               "Title": "Microsoft.NET.Sdk.StaticWebAssets.targets",
               "DocumentMoniker": "C:\\Program Files\\dotnet\\sdk\\10.0.302\\Sdks\\Microsoft.NET.Sdk.StaticWebAssets\\targets\\Microsoft.NET.Sdk.StaticWebAssets.targets",
               "RelativeDocumentMoniker": "..\\..\\..\\..\\..\\..\\Program Files\\dotnet\\sdk\\10.0.302\\Sdks\\Microsoft.NET.Sdk.StaticWebAssets\\targets\\Microsoft.NET.Sdk.StaticWebAssets.targets",
@@ -479,12 +639,11 @@
               "RelativeToolTip": "..\\..\\..\\..\\..\\..\\Program Files\\dotnet\\sdk\\10.0.302\\Sdks\\Microsoft.NET.Sdk.StaticWebAssets\\targets\\Microsoft.NET.Sdk.StaticWebAssets.targets",
               "ViewState": "AgIAAMwCAAAAAAAAAABRwMECAAAEAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.003801|",
-              "WhenOpened": "2026-11-10T12:07:00.575Z",
-              "EditorCaption": ""
+              "WhenOpened": "2026-11-10T12:07:00.575Z"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 27,
+              "DocumentIndex": 38,
               "Title": "CriarUsuarioDto.cs",
               "DocumentMoniker": "C:\\Users\\53789144851\\source\\repos\\QoreAnalytics\\Qore-Analytics---Back-End\\QoreAnalytics\\DTOs\\UserDto\\CriarUsuarioDto.cs",
               "RelativeDocumentMoniker": "QoreAnalytics\\DTOs\\UserDto\\CriarUsuarioDto.cs",
@@ -492,12 +651,11 @@
               "RelativeToolTip": "QoreAnalytics\\DTOs\\UserDto\\CriarUsuarioDto.cs",
               "ViewState": "AgIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
-              "WhenOpened": "2026-11-09T13:16:37.422Z",
-              "EditorCaption": ""
+              "WhenOpened": "2026-11-09T13:16:37.422Z"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 28,
+              "DocumentIndex": 39,
               "Title": "DomainException.cs",
               "DocumentMoniker": "C:\\Users\\53789144851\\source\\repos\\QoreAnalytics\\Qore-Analytics---Back-End\\QoreAnalytics\\Exceptions\\DomainException.cs",
               "RelativeDocumentMoniker": "QoreAnalytics\\Exceptions\\DomainException.cs",
@@ -505,12 +663,11 @@
               "RelativeToolTip": "QoreAnalytics\\Exceptions\\DomainException.cs",
               "ViewState": "AgIAAAAAAAAAAAAAAAAAAAcAAAAAAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
-              "WhenOpened": "2026-11-04T12:26:48.645Z",
-              "EditorCaption": ""
+              "WhenOpened": "2026-11-04T12:26:48.645Z"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 29,
+              "DocumentIndex": 40,
               "Title": "QoreAnalytics.csproj",
               "DocumentMoniker": "C:\\Users\\53789144851\\source\\repos\\QoreAnalytics\\Qore-Analytics---Back-End\\QoreAnalytics\\QoreAnalytics.csproj",
               "RelativeDocumentMoniker": "QoreAnalytics\\QoreAnalytics.csproj",
@@ -518,8 +675,7 @@
               "RelativeToolTip": "QoreAnalytics\\QoreAnalytics.csproj",
               "ViewState": "AgIAAAAAAAAAAAAAAAAAABwAAAAAAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000758|",
-              "WhenOpened": "2026-11-04T12:06:07.802Z",
-              "EditorCaption": ""
+              "WhenOpened": "2026-11-04T12:06:07.802Z"
             }
           ]
         }
