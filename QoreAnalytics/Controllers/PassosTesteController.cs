@@ -93,5 +93,30 @@ namespace QoreAnalytics.Controllers
                     : BadRequest(new { mensagem = ex.Message });
             }
         }
+
+        [HttpPost("gerar")]
+        public async Task<IActionResult> Gerar(
+            [FromBody] string request)
+        {
+            try
+            {
+                if (string.IsNullOrWhiteSpace(request))
+                    return BadRequest("O prompt é obrigatório.");
+
+                var resposta = await _service.GerarPlanoAsync(
+                    request
+                );
+
+                return Ok(new
+                {
+                    Resposta = resposta
+                });
+            }
+            catch (Exception e)
+            {
+                return BadRequest(e.Message);
+            }
+        }
+
     }
 }

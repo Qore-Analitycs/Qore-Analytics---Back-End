@@ -32,7 +32,7 @@ namespace QoreAnalytics.Applications.Services
                 Email = usuario.Email,
                 Ativo = usuario.EstaAtivo,
                 Cargo = usuario.Perfil.Nome.ToString(),
-                Imagem = $"https://localhost:7268{usuario.FotoCaminho}" ?? null
+                Imagem = usuario.FotoCaminho != null ? $"https://localhost:7268{usuario.FotoCaminho}" : null
             }).ToList();
 
             return usuariosDto;

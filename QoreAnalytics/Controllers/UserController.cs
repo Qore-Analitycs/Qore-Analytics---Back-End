@@ -6,6 +6,7 @@ using System.Security.Claims;
 
 namespace QoreAnalytics.Controllers
 {
+    [Route("api/")]
     public class UserController : Controller
     {
         private readonly UserService _userService;
@@ -112,7 +113,7 @@ namespace QoreAnalytics.Controllers
         [RequestSizeLimit(3 * 1024 * 1024)]
         public async Task<IActionResult> Atualizar(Guid id, IFormFile arquivo)
         {
-            //if (!PodeAlterar(id)) return Forbid(); 
+            //if (!PodeAlterar(id)) return Forbid();
 
             var fotoUrl = await _userService.AtualizarAsync(id, arquivo);
             return Ok(new { fotoUrl });
