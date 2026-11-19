@@ -21,17 +21,6 @@ namespace QoreAnalytics.Repositories
                 .ExecuteUpdate(s => s.SetProperty(u => u.FotoCaminho, caminho));
         }
 
-        public void AlterarSenha(TbUsuario usuario)
-        {
-            TbUsuario? usuarioExistente = _context.Find<TbUsuario>(usuario.Id);
-
-            if(usuarioExistente != null)
-            {
-                usuarioExistente.HashSenha = usuario.HashSenha;
-                _context.SaveChanges();
-            }
-        }
-
         public void AlterarUsuario(TbUsuario usuario)
         {
             TbUsuario? usuarioExistente = _context.Find<TbUsuario>(usuario.Id);
@@ -39,6 +28,8 @@ namespace QoreAnalytics.Repositories
             {
                 usuarioExistente.Nome = usuario.Nome;
                 usuarioExistente.Email = usuario.Email;
+                usuarioExistente.HashSenha = usuario.HashSenha;
+
                 _context.SaveChanges();
             }
         }
