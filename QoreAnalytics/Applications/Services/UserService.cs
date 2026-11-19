@@ -32,7 +32,7 @@ namespace QoreAnalytics.Applications.Services
                 Email = usuario.Email,
                 Ativo = usuario.EstaAtivo,
                 Cargo = usuario.Perfil.Nome.ToString(),
-                Imagem = $"https://localhost:7268{usuario.FotoCaminho}" ?? null
+                Imagem = usuario.FotoCaminho != null ? $"https://localhost:7268{usuario.FotoCaminho}" : null
             }).ToList();
 
             return usuariosDto;
@@ -97,37 +97,44 @@ namespace QoreAnalytics.Applications.Services
             _userRepository.AtivarUsuario(usuario.Id);
         }
 
-        public void AlterarSenha(AlterarSenhaDto alterarSenhaDto, Guid id)
+        //public void AlterarSenha(AlterarSenhaDto alterarSenhaDto, Guid id)
+        //{
+        //    TbUsuario? usuario = _userRepository.ObterUsuarioPorId(id);
+        //    if (usuario == null)
+        //    {
+        //        throw new DomainException("Usuário não encontrado.");
+        //    }
+
+
+        //}
+
+        public void AlterarUsuario(AlterarUsuarioDto dto, Guid id)
         {
-            TbUsuario? usuario = _userRepository.ObterUsuarioPorId(id);
-            if (usuario == null)
+            var usuario = _userRepository.ObterUsuarioPorId(id)
+                ?? throw new DomainException("Usuário não encontrado.");
+
+            if (!string.IsNullOrWhiteSpace(dto.Nome))
+                usuario.Nome = dto.Nome;
+
+            if (!string.IsNullOrWhiteSpace(dto.Email))
+                usuario.Email = dto.Email;
+
+            if (!string.IsNullOrEmpty(dto.NovaSenha))
             {
-                throw new DomainException("Usuário não encontrado.");
+                if (string.IsNullOrEmpty(dto.SenhaAtual))
+                    throw new DomainException("Informe a senha atual para alterá-la.");
+
+                if (dto.NovaSenha != dto.ConfirmarNovaSenha)
+                    throw new DomainException("A nova senha e a confirmação não coincidem.");
+
+                if (!CryptographicOperations.FixedTimeEquals(
+                        usuario.HashSenha,
+                        CriptografiaUsuario.CriptografarSenha(dto.SenhaAtual)))
+                    throw new DomainException("Senha atual incorreta.");
+
+                usuario.HashSenha = CriptografiaUsuario.CriptografarSenha(dto.NovaSenha);
             }
 
-            if (alterarSenhaDto.NovaSenha != alterarSenhaDto.ConfirmarNovaSenha)
-            {
-                throw new DomainException("A nova senha e a confirmação da nova senha não coincidem.");
-            }
-
-            if (!CryptographicOperations.FixedTimeEquals(usuario.HashSenha, CriptografiaUsuario.CriptografarSenha(alterarSenhaDto.SenhaAtual)))
-            {
-                throw new DomainException("Senha atual incorreta.");
-            }
-
-            usuario.HashSenha = CriptografiaUsuario.CriptografarSenha(alterarSenhaDto.NovaSenha);
-            _userRepository.AlterarSenha(usuario);
-        }
-
-        public void AlterarUsuario(AlterarUsuarioDto alterarUsuarioDto, Guid id)
-        {
-            TbUsuario? usuario = _userRepository.ObterUsuarioPorId(id);
-            if (usuario == null)
-            {
-                throw new DomainException("Usuário não encontrado.");
-            }
-            usuario.Nome = alterarUsuarioDto.Nome ?? usuario.Nome;
-            usuario.Email = alterarUsuarioDto.Email ?? usuario.Email;
             _userRepository.AlterarUsuario(usuario);
         }
 

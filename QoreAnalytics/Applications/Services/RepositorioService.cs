@@ -22,6 +22,7 @@ namespace QoreAnalytics.Applications.Services
                 SegredoWebhookCriptografado = repositorio.Webhook,
                 BranchPadrao = repositorio.BranchPadrao,
                 ProjetoId = repositorio.ProjetoId,
+                HashCommit = repositorio.HashCommit
             };
 
             _repositorioRepository.criarRepositorio(repositoriosGit);

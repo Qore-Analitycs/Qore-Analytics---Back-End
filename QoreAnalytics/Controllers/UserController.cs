@@ -6,6 +6,7 @@ using System.Security.Claims;
 
 namespace QoreAnalytics.Controllers
 {
+    [Route("api/")]
     public class UserController : Controller
     {
         private readonly UserService _userService;
@@ -78,21 +79,7 @@ namespace QoreAnalytics.Controllers
             }
         }
 
-        [HttpPatch("usuarios/redefinir-senha/{id}")]
-        public ActionResult RedefinirSenha(Guid id, [FromBody] AlterarSenhaDto alterarSenhaDto)
-        {
-            try
-            {
-                _userService.AlterarSenha(alterarSenhaDto, id);
-                return Ok();
-            }
-            catch (Exception e)
-            {
-                return NotFound(e.Message);
-            }
-        }
-
-        [HttpPut("usuarios/alterar/{id}")]
+        [HttpPatch("usuarios/alterar/{id}")]
         public ActionResult AlterarUsuario(Guid id, [FromForm] AlterarUsuarioDto alterarUsuarioDto)
         {
             try
@@ -112,7 +99,7 @@ namespace QoreAnalytics.Controllers
         [RequestSizeLimit(3 * 1024 * 1024)]
         public async Task<IActionResult> Atualizar(Guid id, IFormFile arquivo)
         {
-            //if (!PodeAlterar(id)) return Forbid(); 
+            //if (!PodeAlterar(id)) return Forbid();
 
             var fotoUrl = await _userService.AtualizarAsync(id, arquivo);
             return Ok(new { fotoUrl });

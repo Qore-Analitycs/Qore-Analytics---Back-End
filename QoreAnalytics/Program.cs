@@ -5,6 +5,7 @@ using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
 using Npgsql;
 using QoreAnalytics.Applications.Autentication;
+using QoreAnalytics.Applications.Configurations;
 using QoreAnalytics.Applications.Services;
 using QoreAnalytics.Context;
 using QoreAnalytics.Enums;
@@ -48,6 +49,19 @@ builder.Services.AddScoped<ProjetoService>();
 //PlanosTeste
 builder.Services.AddScoped<IPlanosTesteRepository, PlanosTesteRepository>();
 builder.Services.AddScoped<PlanosTesteService>();
+
+// PassosTeste
+builder.Services.AddScoped<IPassosTesteRepository, PassosTesteRepository>();
+builder.Services.Configure<GeminiSettings>(
+    builder.Configuration.GetSection("Gemini")
+);
+
+builder.Services.AddHttpClient<PassosTesteService>(client =>
+{
+    client.BaseAddress = new Uri("https://generativelanguage.googleapis.com/v1beta/");
+    client.Timeout = TimeSpan.FromSeconds(60);
+});
+
 
 // Usuários & Autenticação
 builder.Services.AddScoped<IUserRepository, UserRepository>();
@@ -99,7 +113,7 @@ if (app.Environment.IsDevelopment())
     app.MapOpenApi();   
 }
 
-app.UseHttpsRedirection();
+//app.UseHttpsRedirection();
 
 var pastaUploads = Path.Combine(builder.Environment.ContentRootPath, "uploads");
 Directory.CreateDirectory(pastaUploads);

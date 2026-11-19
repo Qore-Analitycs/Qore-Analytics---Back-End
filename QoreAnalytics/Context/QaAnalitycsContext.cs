@@ -334,6 +334,7 @@ public partial class QaAnalitycsContext : DbContext
             entity.Property(e => e.NumeroPasso).HasColumnName("numero_passo");
             entity.Property(e => e.PlanoTesteId).HasColumnName("plano_teste_id");
             entity.Property(e => e.ResultadoEsperado).HasColumnName("resultado_esperado");
+            entity.Property(e => e.TipoTeste).HasColumnName("tipo_teste");
             entity.Property(e => e.TituloPasso).HasColumnName("titulo_passo");
 
             entity.HasOne(d => d.PlanoTeste).WithMany(p => p.TbPassosTestes)
@@ -440,6 +441,7 @@ public partial class QaAnalitycsContext : DbContext
             entity.Property(e => e.ProjetoId).HasColumnName("projeto_id");
             entity.Property(e => e.SegredoWebhookCriptografado).HasColumnName("segredo_webhook_criptografado");
             entity.Property(e => e.UrlRepositorio).HasColumnName("url_repositorio");
+            entity.Property(e => e.HashCommit).HasColumnName("hash_commit");
 
             entity.HasOne(d => d.Projeto).WithMany(p => p.TbRepositoriosGits)
                 .HasForeignKey(d => d.ProjetoId)
