@@ -79,21 +79,7 @@ namespace QoreAnalytics.Controllers
             }
         }
 
-        [HttpPatch("usuarios/redefinir-senha/{id}")]
-        public ActionResult RedefinirSenha(Guid id, [FromBody] AlterarSenhaDto alterarSenhaDto)
-        {
-            try
-            {
-                _userService.AlterarSenha(alterarSenhaDto, id);
-                return Ok();
-            }
-            catch (Exception e)
-            {
-                return NotFound(e.Message);
-            }
-        }
-
-        [HttpPut("usuarios/alterar/{id}")]
+        [HttpPatch("usuarios/alterar/{id}")]
         public ActionResult AlterarUsuario(Guid id, [FromForm] AlterarUsuarioDto alterarUsuarioDto)
         {
             try
