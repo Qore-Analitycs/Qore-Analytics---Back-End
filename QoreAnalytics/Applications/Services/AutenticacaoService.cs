@@ -47,14 +47,7 @@ namespace QoreAnalytics.Applications.Services
 
             string token = _geradorTokenJwt.GerarToken(usuario);
 
-            return new TokenDto
-            {
-                Token = token,
-                UsuarioId = usuario.Id,
-                Nome = usuario.Nome,
-                Email = usuario.Email,
-                Cargo = usuario.Perfil?.Nome.ToString() ?? string.Empty
-            };
+            return new TokenDto { Token = token };
         }
 
         public MeDto? ObterMe(Guid usuarioId)
@@ -66,7 +59,9 @@ namespace QoreAnalytics.Applications.Services
             {
                 Nome = usuario.Nome,
                 Email = usuario.Email,
-                Cargo = usuario.Perfil.Nome.ToString()
+                Cargo = usuario.Perfil.Nome.ToString(),
+                id = usuario.Id,
+                pathFoto = usuario.FotoCaminho != null ? $"https://localhost:7268{usuario.FotoCaminho}" : null
             };
         }
     }

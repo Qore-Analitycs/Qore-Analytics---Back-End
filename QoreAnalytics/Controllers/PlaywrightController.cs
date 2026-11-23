@@ -152,9 +152,9 @@ namespace QoreAnalytics.Controllers
         }
 
         // POST: api/Playwright/execucoes/{id}/avaliar-dod
-        // Homologação/reprovação DoD restrita a usuários com perfil QA ou ADMIN no JWT
+        // Homologação/reprovação DoD restrita a usuários com perfil QA ou ADMIN (validado via JWT NameIdentifier no banco)
         [HttpPost("execucoes/{id}/avaliar-dod")]
-        [Authorize(Roles = "QA,ADMIN")]
+        [Authorize]
         public async Task<ActionResult<AvaliacaoDodDto>> AvaliarDod(
             int id,
             [FromBody] AvaliarDodRequest request,
