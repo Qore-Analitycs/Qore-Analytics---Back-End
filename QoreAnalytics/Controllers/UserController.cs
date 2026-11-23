@@ -17,9 +17,14 @@ namespace QoreAnalytics.Controllers
         }
 
         [HttpGet("usuarios")]
-        public ActionResult<List<ListarUsuarioDto>> ObterUsuarios()
+        public ActionResult<List<ListarUsuarioDto>> ObterUsuarios(
+            [FromQuery] string? nome,
+            [FromQuery] int? pagina,
+            [FromQuery] int? cargo,
+            [FromQuery] bool? status,
+            [FromQuery] int? tamanhoPagina)
         {
-            List<ListarUsuarioDto> usuarios = _userService.ObterUsuarios();
+            List<ListarUsuarioDto> usuarios = _userService.ObterUsuarios(pagina, nome, cargo, status, tamanhoPagina);
             return Ok(usuarios);
         }
 
