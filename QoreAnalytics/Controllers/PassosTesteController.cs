@@ -20,79 +20,79 @@ namespace QoreAnalytics.Controllers
         }
 
         // GET: api/PassosTeste
-        [HttpGet]
-        public ActionResult<List<LerPassosTesteDto>> Listar()
-        {
-            var passos = _service.Listar();
-            return Ok(passos);
-        }
+        //[HttpGet]
+        //public ActionResult<List<LerPassosTesteDto>> Listar()
+        //{
+        //    var passos = _service.Listar();
+        //    return Ok(passos);
+        //}
 
-        // GET: api/PassosTeste/plano/{planoTesteId}
-        [HttpGet("plano/{planoTesteId}")]
-        public ActionResult<List<LerPassosTesteDto>> ListarPorPlano(int planoTesteId)
-        {
-            return ExecutarAcao(() => Ok(_service.ListarPorPlanoId(planoTesteId)));
-        }
+        //// GET: api/PassosTeste/plano/{planoTesteId}
+        //[HttpGet("plano/{planoTesteId}")]
+        //public ActionResult<List<LerPassosTesteDto>> ListarPorPlano(int planoTesteId)
+        //{
+        //    return ExecutarAcao(() => Ok(_service.ListarPorPlanoId(planoTesteId)));
+        //}
 
-        // GET: api/PassosTeste/{id}
-        [HttpGet("{id}")]
-        public ActionResult<LerPassosTesteDto> ObterPorId(int id)
-        {
-            return ExecutarAcao(() => Ok(_service.ObterPorId(id)));
-        }
+        //// GET: api/PassosTeste/{id}
+        //[HttpGet("{id}")]
+        //public ActionResult<LerPassosTesteDto> ObterPorId(int id)
+        //{
+        //    return ExecutarAcao(() => Ok(_service.ObterPorId(id)));
+        //}
 
-        // POST: api/PassosTeste
-        [HttpPost]
-        public ActionResult<LerPassosTesteDto> Criar([FromBody] CriarPassosTesteDto dto)
-        {
-            if (!ModelState.IsValid)
-            {
-                return BadRequest(ModelState);
-            }
+        //// POST: api/PassosTeste
+        //[HttpPost]
+        //public ActionResult<LerPassosTesteDto> Criar([FromBody] CriarPassosTesteDto dto)
+        //{
+        //    if (!ModelState.IsValid)
+        //    {
+        //        return BadRequest(ModelState);
+        //    }
 
-            return ExecutarAcao(() =>
-            {
-                var novoPasso = _service.Adicionar(dto);
-                return CreatedAtAction(nameof(ObterPorId), new { id = novoPasso.Id }, novoPasso);
-            });
-        }
+        //    return ExecutarAcao(() =>
+        //    {
+        //        var novoPasso = _service.Adicionar(dto);
+        //        return CreatedAtAction(nameof(ObterPorId), new { id = novoPasso.Id }, novoPasso);
+        //    });
+        //}
 
-        // PUT: api/PassosTeste/{id}
-        [HttpPut("{id}")]
-        public ActionResult<LerPassosTesteDto> Atualizar(int id, [FromBody] AtualizarPassosTesteDto dto)
-        {
-            if (!ModelState.IsValid)
-            {
-                return BadRequest(ModelState);
-            }
+        //// PUT: api/PassosTeste/{id}
+        //[HttpPut("{id}")]
+        //public ActionResult<LerPassosTesteDto> Atualizar(int id, [FromBody] AtualizarPassosTesteDto dto)
+        //{
+        //    if (!ModelState.IsValid)
+        //    {
+        //        return BadRequest(ModelState);
+        //    }
 
-            return ExecutarAcao(() => Ok(_service.Atualizar(id, dto)));
-        }
+        //    return ExecutarAcao(() => Ok(_service.Atualizar(id, dto)));
+        //}
 
-        // DELETE: api/PassosTeste/{id}
-        [HttpDelete("{id}")]
-        public IActionResult Remover(int id)
-        {
-            return ExecutarAcao(() =>
-            {
-                _service.Remover(id);
-                return NoContent();
-            });
-        }
+        //// DELETE: api/PassosTeste/{id}
+        //[HttpDelete("{id}")]
+        //public IActionResult Remover(int id)
+        //{
+        //    return ExecutarAcao(() =>
+        //    {
+        //        _service.Remover(id);
+        //        return NoContent();
+        //    });
+        //}
 
-        private ActionResult ExecutarAcao(Func<ActionResult> acao)
-        {
-            try
-            {
-                return acao();
-            }
-            catch (Exception ex) when (ex is KeyNotFoundException or DomainException)
-            {
-                return ex is KeyNotFoundException
-                    ? NotFound(new { mensagem = ex.Message })
-                    : BadRequest(new { mensagem = ex.Message });
-            }
-        }
+        //private ActionResult ExecutarAcao(Func<ActionResult> acao)
+        //{
+        //    try
+        //    {
+        //        return acao();
+        //    }
+        //    catch (Exception ex) when (ex is KeyNotFoundException or DomainException)
+        //    {
+        //        return ex is KeyNotFoundException
+        //            ? NotFound(new { mensagem = ex.Message })
+        //            : BadRequest(new { mensagem = ex.Message });
+        //    }
+        //}
 
         [HttpPost("gerar")]
         public async Task<IActionResult> Gerar(

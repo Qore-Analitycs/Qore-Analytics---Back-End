@@ -2,7 +2,10 @@
 {
     public class AlterarUsuarioDto
     {
-        public string Email { get; set; } = string.Empty;
-        public string Nome { get; set; } = string.Empty;
+        public string? Email { get; set; }
+        public string? Nome { get; set; }
+        public string? SenhaAtual { get; set; }
+        public string? NovaSenha { get; set; }
+        public string? ConfirmarNovaSenha { get; set; }
     }
 }

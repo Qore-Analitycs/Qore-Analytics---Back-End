@@ -19,13 +19,13 @@ namespace QoreAnalytics.Applications.Services
 
         public LerPlanosTesteDto ObterPorId(int id)
         {
-            TbPlanosTeste? projeto = _planosTesteRepository.ObterPorId(id);
-            if (projeto == null)
+            TbPlanosTeste? plano = _planosTesteRepository.ObterPorId(id);
+            if (plano == null)
             {
-                throw new KeyNotFoundException($"Projeto com ID {id} não foi encontrado.");
+                throw new KeyNotFoundException($"Plano de teste com ID {id} não foi encontrado.");
             }
 
-            return PlanosTesteParaDTO.ConverterParaDto(projeto);
+            return PlanosTesteParaDTO.ConverterParaDto(plano);
         }
 
         public List<LerPlanosTesteDto> Listar()
@@ -38,7 +38,7 @@ namespace QoreAnalytics.Applications.Services
             TbPlanosTeste? planosTesteBanco = _planosTesteRepository.ObterPorId(id);
             if (planosTesteBanco == null)
             {
-                throw new KeyNotFoundException($"Projeto com ID {id} não foi encontrado.");
+                throw new KeyNotFoundException($"Plano de teste com ID {id} não foi encontrado.");
             }
             _planosTesteRepository.Remover(planosTesteBanco);
         }
@@ -50,12 +50,11 @@ namespace QoreAnalytics.Applications.Services
                                     criarPlanosTesteDto.ProjetoId,
                                     criarPlanosTesteDto.ModeloIaUtilizado,
                                     criarPlanosTesteDto.PromptOrigem);
-            ValidarUrl(criarPlanosTesteDto.UrlAlvo);
 
             TbPlanosTeste novoPLanoTestes = new TbPlanosTeste
             {
-                Titulo = criarPlanosTesteDto.TituloTeste,
-                UrlAlvo = criarPlanosTesteDto.UrlAlvo,
+                Titulo = criarPlanosTesteDto.TituloTeste.Trim(),
+                UrlAlvo = criarPlanosTesteDto.UrlAlvo.Trim(),
                 ModeloIaUtilizado = criarPlanosTesteDto.ModeloIaUtilizado,
                 CriadoEm = DateTime.UtcNow,
                 PromptOrigem = criarPlanosTesteDto.PromptOrigem,
@@ -73,8 +72,14 @@ namespace QoreAnalytics.Applications.Services
                 throw new KeyNotFoundException($"Plano de teste com ID {id} não foi encontrado.");
             }
 
-            planoBanco.Titulo = dto.Titulo;
-            planoBanco.UrlAlvo = dto.UrlAlvo;
+            ValidarDadosPlanoTeste(dto.Titulo,
+                                    dto.UrlAlvo,
+                                    dto.ProjetoId,
+                                    dto.ModeloIaUtilizado,
+                                    dto.PromptOrigem);
+
+            planoBanco.Titulo = dto.Titulo.Trim();
+            planoBanco.UrlAlvo = dto.UrlAlvo.Trim();
             planoBanco.ModeloIaUtilizado = dto.ModeloIaUtilizado;
             planoBanco.PromptOrigem = dto.PromptOrigem;
             planoBanco.ProjetoId = dto.ProjetoId;
@@ -94,6 +99,11 @@ namespace QoreAnalytics.Applications.Services
             if (projetoId <= 0)
             {
                 throw new DomainException("É obrigatório vincular o plano de teste a um projeto válido.");
+            }
+
+            if (_planosTesteRepository.ObterProjetoPorId(projetoId) == null)
+            {
+                throw new KeyNotFoundException($"Projeto com ID {projetoId} não foi encontrado.");
             }
             if (string.IsNullOrWhiteSpace(titulo) || titulo.Trim().Length < 3 || titulo.Trim().Length > 150)
             {

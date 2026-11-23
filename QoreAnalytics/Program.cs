@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.IdentityModel.Tokens;
@@ -50,18 +51,26 @@ builder.Services.AddScoped<ProjetoService>();
 builder.Services.AddScoped<IPlanosTesteRepository, PlanosTesteRepository>();
 builder.Services.AddScoped<PlanosTesteService>();
 
-// PassosTeste
-builder.Services.AddScoped<IPassosTesteRepository, PassosTesteRepository>();
+// Gemini (compartilhado para geração de plano e agente Playwright)
 builder.Services.Configure<GeminiSettings>(
     builder.Configuration.GetSection("Gemini")
 );
-
-builder.Services.AddHttpClient<PassosTesteService>(client =>
+builder.Services.AddHttpClient<GeminiClientService>(client =>
 {
     client.BaseAddress = new Uri("https://generativelanguage.googleapis.com/v1beta/");
     client.Timeout = TimeSpan.FromSeconds(60);
 });
 
+// PassosTeste
+builder.Services.AddScoped<IPassosTesteRepository, PassosTesteRepository>();
+builder.Services.AddScoped<PassosTesteService>();
+
+// Playwright MCP
+builder.Services.Configure<PlaywrightMcpSettings>(
+    builder.Configuration.GetSection("PlaywrightMcp"));
+builder.Services.AddSingleton<ExecucaoAoVivoStore>();
+builder.Services.AddScoped<PlaywrightService>();
+builder.Services.AddScoped<PlaywrightAgenteService>();
 
 // Usuários & Autenticação
 builder.Services.AddScoped<IUserRepository, UserRepository>();
@@ -114,6 +123,25 @@ if (app.Environment.IsDevelopment())
 }
 
 //app.UseHttpsRedirection();
+
+var pastaEvidencias = Path.Combine(builder.Environment.ContentRootPath, "wwwroot", "evidencias");
+Directory.CreateDirectory(pastaEvidencias);
+
+var contentTypeProvider = new FileExtensionContentTypeProvider();
+contentTypeProvider.Mappings[".webm"] = "video/webm";
+contentTypeProvider.Mappings[".png"] = "image/png";
+
+app.UseStaticFiles(new StaticFileOptions
+{
+    ContentTypeProvider = contentTypeProvider,
+    OnPrepareResponse = ctx =>
+    {
+        if (ctx.File.Name.StartsWith("live", StringComparison.OrdinalIgnoreCase))
+        {
+            ctx.Context.Response.Headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0";
+        }
+    }
+});
 
 var pastaUploads = Path.Combine(builder.Environment.ContentRootPath, "uploads");
 Directory.CreateDirectory(pastaUploads);

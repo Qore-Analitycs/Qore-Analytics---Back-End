@@ -1,0 +1,148 @@
+using System.Collections.Concurrent;
+using QoreAnalytics.DTOs.PlaywrightDto;
+
+namespace QoreAnalytics.Applications.Services
+{
+    /// <summary>
+    /// Armazena o estado em tempo real das execuções Playwright MCP para acompanhamento ao vivo via polling.
+    /// </summary>
+    public class ExecucaoAoVivoStore
+    {
+        private readonly ConcurrentDictionary<int, RelatorioExecucaoMcpDto> _execucoes = new();
+        private readonly ConcurrentDictionary<int, object> _locks = new();
+        private int _sequenciaId;
+
+        public ExecucaoAoVivoStore(IWebHostEnvironment env)
+        {
+            var pastaEvidencias = Path.Combine(env.ContentRootPath, "wwwroot", "evidencias");
+            var maiorExistente = 0;
+
+            if (Directory.Exists(pastaEvidencias))
+            {
+                foreach (var dir in Directory.GetDirectories(pastaEvidencias))
+                {
+                    if (int.TryParse(Path.GetFileName(dir), out var id) && id > maiorExistente)
+                    {
+                        maiorExistente = id;
+                    }
+                }
+            }
+
+            _sequenciaId = maiorExistente;
+        }
+
+        public int ProximoId()
+        {
+            return Interlocked.Increment(ref _sequenciaId);
+        }
+
+        public int ReservarId(int solicitado)
+        {
+            if (solicitado <= 0)
+            {
+                return ProximoId();
+            }
+
+            int atual;
+            do
+            {
+                atual = Volatile.Read(ref _sequenciaId);
+                if (solicitado <= atual) break;
+            }
+            while (Interlocked.CompareExchange(ref _sequenciaId, solicitado, atual) != atual);
+
+            return solicitado;
+        }
+
+        public void Registrar(RelatorioExecucaoMcpDto relatorio)
+        {
+            _locks.GetOrAdd(relatorio.ExecucaoId, _ => new object());
+            _execucoes[relatorio.ExecucaoId] = relatorio;
+        }
+
+        public void Atualizar(int execucaoId, Action<RelatorioExecucaoMcpDto> acao)
+        {
+            if (!_execucoes.TryGetValue(execucaoId, out var relatorio)) return;
+
+            var gate = _locks.GetOrAdd(execucaoId, _ => new object());
+            lock (gate)
+            {
+                acao(relatorio);
+            }
+        }
+
+        public void AdicionarLog(int execucaoId, string mensagem)
+        {
+            Atualizar(execucaoId, r => r.Logs.Add($"[{DateTime.Now:HH:mm:ss}] {mensagem}"));
+        }
+
+        public RelatorioExecucaoMcpDto? ObterSnapshot(int execucaoId)
+        {
+            if (!_execucoes.TryGetValue(execucaoId, out var relatorio)) return null;
+
+            var gate = _locks.GetOrAdd(execucaoId, _ => new object());
+            lock (gate)
+            {
+                return Clonar(relatorio);
+            }
+        }
+
+        public List<RelatorioExecucaoMcpDto> ListarSnapshots()
+        {
+            return _execucoes.Keys
+                .Select(ObterSnapshot)
+                .Where(r => r != null)
+                .Cast<RelatorioExecucaoMcpDto>()
+                .OrderByDescending(r => r.IniciadoEm)
+                .ToList();
+        }
+
+        private static RelatorioExecucaoMcpDto Clonar(RelatorioExecucaoMcpDto r)
+        {
+            return new RelatorioExecucaoMcpDto
+            {
+                ExecucaoId = r.ExecucaoId,
+                Titulo = r.Titulo,
+                UrlAlvo = r.UrlAlvo,
+                StatusGeral = r.StatusGeral,
+                CriteriosMinimosAtingidos = r.CriteriosMinimosAtingidos,
+                IniciadoEm = r.IniciadoEm,
+                FinalizadoEm = r.FinalizadoEm,
+                DuracaoTotalMs = r.DuracaoTotalMs,
+                TotalPassos = r.TotalPassos,
+                PassosAprovados = r.PassosAprovados,
+                PassosFalhos = r.PassosFalhos,
+                PassosCriterioMinimoTotal = r.PassosCriterioMinimoTotal,
+                PassosCriterioMinimoAprovados = r.PassosCriterioMinimoAprovados,
+                VideoUrl = r.VideoUrl,
+                LiveUrl = r.LiveUrl,
+                ResumoExecucao = r.ResumoExecucao,
+                Logs = r.Logs.ToList(),
+                Passos = r.Passos.Select(p => new ResultadoPassoMcpDto
+                {
+                    Id = p.Id,
+                    Codigo = p.Codigo,
+                    Titulo = p.Titulo,
+                    Tipo = p.Tipo,
+                    CriterioMinimo = p.CriterioMinimo,
+                    Status = p.Status,
+                    DuracaoMs = p.DuracaoMs,
+                    Diagnostico = p.Diagnostico,
+                    Erro = p.Erro,
+                    ScreenshotAntesUrl = p.ScreenshotAntesUrl,
+                    ScreenshotDepoisUrl = p.ScreenshotDepoisUrl,
+                    Acoes = p.Acoes.Select(a => new RegistroAcaoMcpDto
+                    {
+                        Iteracao = a.Iteracao,
+                        Acao = a.Acao,
+                        Target = a.Target,
+                        Valor = a.Valor,
+                        Motivo = a.Motivo,
+                        Sucesso = a.Sucesso,
+                        Erro = a.Erro
+                    }).ToList()
+                }).ToList()
+            };
+        }
+    }
+}

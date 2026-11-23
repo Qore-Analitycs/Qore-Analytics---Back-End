@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using OpenTelemetry.Trace;
 using QoreAnalytics.Context;
 using QoreAnalytics.Interfaces;
 using QoreAnalytics.Models;
@@ -21,17 +22,6 @@ namespace QoreAnalytics.Repositories
                 .ExecuteUpdate(s => s.SetProperty(u => u.FotoCaminho, caminho));
         }
 
-        public void AlterarSenha(TbUsuario usuario)
-        {
-            TbUsuario? usuarioExistente = _context.Find<TbUsuario>(usuario.Id);
-
-            if(usuarioExistente != null)
-            {
-                usuarioExistente.HashSenha = usuario.HashSenha;
-                _context.SaveChanges();
-            }
-        }
-
         public void AlterarUsuario(TbUsuario usuario)
         {
             TbUsuario? usuarioExistente = _context.Find<TbUsuario>(usuario.Id);
@@ -39,6 +29,8 @@ namespace QoreAnalytics.Repositories
             {
                 usuarioExistente.Nome = usuario.Nome;
                 usuarioExistente.Email = usuario.Email;
+                usuarioExistente.HashSenha = usuario.HashSenha;
+
                 _context.SaveChanges();
             }
         }
@@ -76,12 +68,32 @@ namespace QoreAnalytics.Repositories
             return _context.TbUsuarios.Include(u => u.Perfil).FirstOrDefault(u => u.Id == id);
         }
 
-        public List<TbUsuario> ObterUsuarios()
+        public List<TbUsuario> ObterUsuarios(int pagina, int tamanhoPagina, string? nome, int? cargo, bool? status)
         {
-            return _context.TbUsuarios
-            .Include(u => u.Perfil)
-            .AsNoTracking()
-            .ToList();
+            var query = _context.TbUsuarios
+       .Include(u => u.Perfil)
+       .AsNoTracking()
+       .AsQueryable();
+
+            if (status.HasValue)
+                query = query.Where(u => u.EstaAtivo == status.Value);
+
+            if (cargo.HasValue)
+                query = query.Where(u => u.PerfilId == cargo.Value);
+
+            if (!string.IsNullOrWhiteSpace(nome))
+                query = query.Where(u => EF.Functions.ILike(u.Nome, $"%{nome}%"));
+
+            var total = query.Count(); // conta ANTES do Skip/Take
+
+            var itens = query
+                .OrderBy(u => u.Nome)          // ordenação é obrigatória
+                .ThenBy(u => u.Id)             // desempate para a ordem ser estável
+                .Skip((pagina - 1) * tamanhoPagina)
+                .Take(tamanhoPagina)
+                .ToList();
+
+            return (itens);
         }
     }
 }

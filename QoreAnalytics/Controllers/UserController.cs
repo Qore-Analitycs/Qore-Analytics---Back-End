@@ -17,9 +17,14 @@ namespace QoreAnalytics.Controllers
         }
 
         [HttpGet("usuarios")]
-        public ActionResult<List<ListarUsuarioDto>> ObterUsuarios()
+        public ActionResult<List<ListarUsuarioDto>> ObterUsuarios(
+            [FromQuery] string? nome,
+            [FromQuery] int? pagina,
+            [FromQuery] int? cargo,
+            [FromQuery] bool? status,
+            [FromQuery] int? tamanhoPagina)
         {
-            List<ListarUsuarioDto> usuarios = _userService.ObterUsuarios();
+            List<ListarUsuarioDto> usuarios = _userService.ObterUsuarios(pagina, nome, cargo, status, tamanhoPagina);
             return Ok(usuarios);
         }
 
@@ -79,21 +84,7 @@ namespace QoreAnalytics.Controllers
             }
         }
 
-        [HttpPatch("usuarios/redefinir-senha/{id}")]
-        public ActionResult RedefinirSenha(Guid id, [FromBody] AlterarSenhaDto alterarSenhaDto)
-        {
-            try
-            {
-                _userService.AlterarSenha(alterarSenhaDto, id);
-                return Ok();
-            }
-            catch (Exception e)
-            {
-                return NotFound(e.Message);
-            }
-        }
-
-        [HttpPut("usuarios/alterar/{id}")]
+        [HttpPatch("usuarios/alterar/{id}")]
         public ActionResult AlterarUsuario(Guid id, [FromForm] AlterarUsuarioDto alterarUsuarioDto)
         {
             try

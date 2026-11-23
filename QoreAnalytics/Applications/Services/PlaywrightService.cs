@@ -1,0 +1,461 @@
+using Microsoft.Extensions.Options;
+using ModelContextProtocol.Client;
+using ModelContextProtocol.Protocol;
+using QoreAnalytics.Applications.Configurations;
+using QoreAnalytics.Exceptions;
+
+namespace QoreAnalytics.Applications.Services
+{
+    /// <summary>
+    /// Gerencia sessões do navegador via servidor @playwright/mcp usando o SDK oficial MCP.
+    /// </summary>
+    public class PlaywrightService
+    {
+        private readonly PlaywrightMcpSettings _settings;
+        private readonly IWebHostEnvironment _env;
+
+        public PlaywrightService(
+            IOptions<PlaywrightMcpSettings> settings,
+            IWebHostEnvironment env)
+        {
+            _settings = settings.Value;
+            _env = env;
+        }
+
+        public string ObterPastaEvidencias(int execucaoId)
+        {
+            return Path.Combine(
+                _env.ContentRootPath,
+                _settings.EvidenciasFolder,
+                execucaoId.ToString());
+        }
+
+        /// <summary>
+        /// Sobe uma sessão isolada do @playwright/mcp e retorna o cliente MCP conectado.
+        /// Use com "await using" para encerrar o navegador ao final da execução.
+        /// </summary>
+        public async Task<McpClient> IniciarSessaoAsync(int execucaoId, CancellationToken ct = default)
+        {
+            var pastaEvidencias = ObterPastaEvidencias(execucaoId);
+            Directory.CreateDirectory(pastaEvidencias);
+
+            var argumentos = new List<string>
+            {
+                "-y",
+                _settings.Package,
+                "--output-dir",
+                pastaEvidencias,
+                "--ignore-https-errors"
+            };
+
+            if (!string.IsNullOrWhiteSpace(_settings.ViewportSize))
+            {
+                argumentos.Add("--viewport-size");
+                argumentos.Add(_settings.ViewportSize.Trim());
+            }
+
+            if (!string.IsNullOrWhiteSpace(_settings.Capabilities))
+            {
+                argumentos.Add("--caps");
+                argumentos.Add(_settings.Capabilities.Trim());
+            }
+
+            if (_settings.Headless)
+            {
+                argumentos.Add("--headless");
+            }
+
+            if (_settings.Isolated)
+            {
+                argumentos.Add("--isolated");
+            }
+
+            var transportOptions = new StdioClientTransportOptions
+            {
+                Name = "playwright-mcp",
+                Command = OperatingSystem.IsWindows() ? "npx.cmd" : "npx",
+                Arguments = argumentos,
+                WorkingDirectory = _env.ContentRootPath,
+                ShutdownTimeout = TimeSpan.FromSeconds(10)
+            };
+
+            var transport = new StdioClientTransport(transportOptions);
+            return await McpClient.CreateAsync(transport, cancellationToken: ct);
+        }
+
+        /// <summary>
+        /// Lista todas as ferramentas disponíveis no servidor @playwright/mcp conectado.
+        /// </summary>
+        public async Task<IList<McpClientTool>> ListarToolsAsync(McpClient client, CancellationToken ct = default)
+        {
+            return await client.ListToolsAsync(cancellationToken: ct);
+        }
+
+        /// <summary>
+        /// Executa uma ferramenta do Playwright MCP e retorna o conteúdo textual da resposta.
+        /// </summary>
+        public async Task<string> ExecutarToolAsync(
+            McpClient client,
+            string nomeTool,
+            IReadOnlyDictionary<string, object?>? argumentos = null,
+            CancellationToken ct = default)
+        {
+            if (string.IsNullOrWhiteSpace(nomeTool))
+            {
+                throw new DomainException("O nome da ferramenta MCP é obrigatório.");
+            }
+
+            var result = await client.CallToolAsync(
+                nomeTool,
+                argumentos ?? new Dictionary<string, object?>(),
+                cancellationToken: ct);
+
+            var texto = string.Join(
+                Environment.NewLine,
+                result.Content.OfType<TextContentBlock>().Select(b => b.Text));
+
+            if (result.IsError == true)
+            {
+                throw new DomainException(
+                    string.IsNullOrWhiteSpace(texto)
+                        ? $"Erro ao executar ferramenta '{nomeTool}' no Playwright MCP."
+                        : texto);
+            }
+
+            return texto;
+        }
+
+        /// <summary>
+        /// Navega o navegador da sessão MCP até a URL informada.
+        /// </summary>
+        public Task<string> NavegarAsync(McpClient client, string url, CancellationToken ct = default)
+        {
+            if (string.IsNullOrWhiteSpace(url) ||
+                !Uri.TryCreate(url.Trim(), UriKind.Absolute, out var uri) ||
+                (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+            {
+                throw new DomainException("Informe uma URL válida (http:// ou https://) para navegar.");
+            }
+
+            return ExecutarToolAsync(
+                client,
+                "browser_navigate",
+                new Dictionary<string, object?> { ["url"] = uri.ToString() },
+                ct);
+        }
+
+        /// <summary>
+        /// Captura a Árvore de Acessibilidade atual da página com as referências ([ref=...]).
+        /// </summary>
+        public Task<string> CapturarSnapshotAsync(McpClient client, CancellationToken ct = default)
+        {
+            return ExecutarToolAsync(client, "browser_snapshot", null, ct);
+        }
+
+        /// <summary>
+        /// Clica em um elemento identificado por ref do snapshot (ex.: "e12") ou seletor único.
+        /// </summary>
+        public Task<string> ClicarAsync(
+            McpClient client,
+            string target,
+            string? element = null,
+            CancellationToken ct = default)
+        {
+            var args = CriarArgsAlvo(target, element);
+            return ExecutarToolAsync(client, "browser_click", args, ct);
+        }
+
+        /// <summary>
+        /// Preenche texto em um campo identificado por ref/seletor e opcionalmente envia Enter.
+        /// </summary>
+        public Task<string> DigitarAsync(
+            McpClient client,
+            string target,
+            string texto,
+            bool submit = false,
+            string? element = null,
+            CancellationToken ct = default)
+        {
+            var args = CriarArgsAlvo(target, element);
+            args["text"] = texto;
+            if (submit)
+            {
+                args["submit"] = true;
+            }
+
+            return ExecutarToolAsync(client, "browser_type", args, ct);
+        }
+
+        /// <summary>
+        /// Seleciona uma opção em um dropdown/select identificado por ref/seletor.
+        /// </summary>
+        public Task<string> SelecionarOpcaoAsync(
+            McpClient client,
+            string target,
+            string valor,
+            string? element = null,
+            CancellationToken ct = default)
+        {
+            if (string.IsNullOrWhiteSpace(valor))
+            {
+                throw new DomainException("Informe o valor a selecionar no campo.");
+            }
+
+            var args = CriarArgsAlvo(target, element);
+            args["values"] = new[] { valor };
+            return ExecutarToolAsync(client, "browser_select_option", args, ct);
+        }
+
+        /// <summary>
+        /// Pressiona uma tecla do teclado (ex.: "Enter", "Tab", "Escape").
+        /// </summary>
+        public Task<string> PressionarTeclaAsync(McpClient client, string tecla, CancellationToken ct = default)
+        {
+            if (string.IsNullOrWhiteSpace(tecla))
+            {
+                throw new DomainException("Informe o nome da tecla a pressionar.");
+            }
+
+            return ExecutarToolAsync(
+                client,
+                "browser_press_key",
+                new Dictionary<string, object?> { ["key"] = tecla.Trim() },
+                ct);
+        }
+
+        /// <summary>
+        /// Aguarda um tempo em segundos ou até determinado texto aparecer na página.
+        /// </summary>
+        public Task<string> AguardarAsync(
+            McpClient client,
+            double? segundos = null,
+            string? texto = null,
+            CancellationToken ct = default)
+        {
+            var args = new Dictionary<string, object?>();
+            if (segundos.HasValue && segundos.Value > 0)
+            {
+                args["time"] = Math.Min(segundos.Value, 15);
+            }
+            if (!string.IsNullOrWhiteSpace(texto))
+            {
+                args["text"] = texto.Trim();
+            }
+            if (args.Count == 0)
+            {
+                args["time"] = 1;
+            }
+
+            return ExecutarToolAsync(client, "browser_wait_for", args, ct);
+        }
+
+        /// <summary>
+        /// Salva um screenshot na pasta de evidências (--output-dir) ou no caminho relativo informado.
+        /// </summary>
+        public Task<string> TirarScreenshotAsync(
+            McpClient client,
+            string? caminhoRelativo = null,
+            bool fullPage = false,
+            CancellationToken ct = default)
+        {
+            var args = new Dictionary<string, object?>
+            {
+                ["fullPage"] = fullPage
+            };
+
+            if (!string.IsNullOrWhiteSpace(caminhoRelativo))
+            {
+                args["filename"] = caminhoRelativo.Trim();
+            }
+
+            return ExecutarToolAsync(client, "browser_take_screenshot", args, ct);
+        }
+
+        /// <summary>
+        /// Tira um print nomeado na pasta de evidências da execução e devolve a URL pública (/evidencias/...).
+        /// </summary>
+        public async Task<string?> CapturarEvidenciaPassoAsync(
+            McpClient client,
+            int execucaoId,
+            string nomeArquivo,
+            bool atualizarLive = true,
+            CancellationToken ct = default)
+        {
+            try
+            {
+                var pastaEvidencias = ObterPastaEvidencias(execucaoId);
+                Directory.CreateDirectory(pastaEvidencias);
+
+                var caminhoRelativo = Path.Combine(_settings.EvidenciasFolder, execucaoId.ToString(), nomeArquivo)
+                    .Replace('\\', '/');
+
+                await TirarScreenshotAsync(client, caminhoRelativo, false, ct);
+
+                var destino = Path.Combine(pastaEvidencias, nomeArquivo);
+                if (!File.Exists(destino)) return null;
+
+                if (atualizarLive)
+                {
+                    var liveTmp = Path.Combine(pastaEvidencias, "live.tmp.png");
+                    var livePath = Path.Combine(pastaEvidencias, "live.png");
+                    File.Copy(destino, liveTmp, overwrite: true);
+                    File.Move(liveTmp, livePath, overwrite: true);
+                }
+
+                return $"/evidencias/{execucaoId}/{nomeArquivo}";
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Atualiza o frame ao vivo (live.png) atomicamente para exibição em tempo real durante a execução.
+        /// </summary>
+        public async Task AtualizarFrameAoVivoAsync(McpClient client, int execucaoId, CancellationToken ct = default)
+        {
+            try
+            {
+                var pastaEvidencias = ObterPastaEvidencias(execucaoId);
+                Directory.CreateDirectory(pastaEvidencias);
+
+                var relTmp = Path.Combine(_settings.EvidenciasFolder, execucaoId.ToString(), "live.tmp.png")
+                    .Replace('\\', '/');
+
+                await TirarScreenshotAsync(client, relTmp, false, ct);
+
+                var absTmp = Path.Combine(pastaEvidencias, "live.tmp.png");
+                var absLive = Path.Combine(pastaEvidencias, "live.png");
+                if (File.Exists(absTmp))
+                {
+                    File.Move(absTmp, absLive, overwrite: true);
+                }
+            }
+            catch
+            {
+                // Falha momentânea de captura ao vivo não interrompe o teste
+            }
+        }
+
+        /// <summary>
+        /// Inicia gravação de vídeo WebM com cursor animado e destaque visual de ações (requer --caps devtools e FFmpeg).
+        /// </summary>
+        public async Task<(bool Sucesso, string? Erro)> IniciarGravacaoVideoAsync(
+            McpClient client,
+            int execucaoId,
+            CancellationToken ct = default)
+        {
+            try
+            {
+                var relVideo = Path.Combine(_settings.EvidenciasFolder, execucaoId.ToString(), "video.webm")
+                    .Replace('\\', '/');
+
+                await ExecutarToolAsync(client, "browser_start_video", new Dictionary<string, object?>
+                {
+                    ["filename"] = relVideo,
+                    ["size"] = new Dictionary<string, object?> { ["width"] = 1280, ["height"] = 720 },
+                    ["fps"] = 25,
+                    ["cursor"] = true
+                }, ct);
+
+                try
+                {
+                    await ExecutarToolAsync(client, "browser_video_show_actions", new Dictionary<string, object?>
+                    {
+                        ["duration"] = 600,
+                        ["position"] = "top-right",
+                        ["cursor"] = "pointer"
+                    }, ct);
+                }
+                catch { }
+
+                return (true, null);
+            }
+            catch (Exception ex)
+            {
+                return (false, ex.Message);
+            }
+        }
+
+        /// <summary>
+        /// Adiciona um marcador de capítulo no vídeo gravado antes de um caso de teste.
+        /// </summary>
+        public async Task MarcarCapituloVideoAsync(
+            McpClient client,
+            string titulo,
+            string? descricao = null,
+            CancellationToken ct = default)
+        {
+            try
+            {
+                var args = new Dictionary<string, object?>
+                {
+                    ["title"] = titulo,
+                    ["duration"] = 850
+                };
+                if (!string.IsNullOrWhiteSpace(descricao))
+                {
+                    args["description"] = descricao;
+                }
+
+                await ExecutarToolAsync(client, "browser_video_chapter", args, ct);
+            }
+            catch { }
+        }
+
+        /// <summary>
+        /// Finaliza a gravação do vídeo WebM e garante que video.webm esteja salvo e disponível em /evidencias/{id}/video.webm.
+        /// </summary>
+        public async Task<string?> FinalizarVideoAsync(McpClient client, int execucaoId, CancellationToken ct = default)
+        {
+            try
+            {
+                await ExecutarToolAsync(client, "browser_stop_video", null, ct);
+            }
+            catch { }
+
+            var pastaEvidencias = ObterPastaEvidencias(execucaoId);
+            var destino = Path.Combine(pastaEvidencias, "video.webm");
+
+            if (!File.Exists(destino) && Directory.Exists(pastaEvidencias))
+            {
+                var gerado = Directory.GetFiles(pastaEvidencias, "*.webm")
+                    .OrderByDescending(f => new FileInfo(f).Length)
+                    .FirstOrDefault();
+
+                if (!string.IsNullOrWhiteSpace(gerado))
+                {
+                    File.Move(gerado, destino, overwrite: true);
+                }
+            }
+
+            if (File.Exists(destino) && new FileInfo(destino).Length > 0)
+            {
+                return $"/evidencias/{execucaoId}/video.webm";
+            }
+
+            return null;
+        }
+
+        private static Dictionary<string, object?> CriarArgsAlvo(string target, string? element)
+        {
+            if (string.IsNullOrWhiteSpace(target))
+            {
+                throw new DomainException("O alvo (ref ou seletor) da ação é obrigatório.");
+            }
+
+            var args = new Dictionary<string, object?>
+            {
+                ["target"] = target.Trim()
+            };
+
+            if (!string.IsNullOrWhiteSpace(element))
+            {
+                args["element"] = element.Trim();
+            }
+
+            return args;
+        }
+    }
+}
