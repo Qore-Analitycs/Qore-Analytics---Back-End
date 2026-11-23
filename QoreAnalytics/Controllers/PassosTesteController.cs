@@ -1,122 +1,74 @@
 using Microsoft.AspNetCore.Mvc;
-using QoreAnalytics.Applications.Services;
-using QoreAnalytics.DTOs.PassosTesteDto;
+using QoreAnalytics.DTOs.PlanosTesteDto.GerarPlanoTesteDto;
 using QoreAnalytics.Exceptions;
+using QoreAnalytics.Interfaces;
+using System.Text.Json;
 
 namespace QoreAnalytics.Controllers
 {
     /// <summary>
-    /// Endpoints REST para gerenciamento dos passos de teste vinculados aos planos de teste.
+    /// Endpoint de geração de roteiro e casos de teste via IA (em memória, para preenchimento e edição no frontend antes de salvar/executar).
     /// </summary>
     [Route("api/[controller]")]
     [ApiController]
     public class PassosTesteController : ControllerBase
     {
-        private readonly PassosTesteService _service;
-
-        public PassosTesteController(PassosTesteService service)
+        private static readonly JsonSerializerOptions JsonOpts = new()
         {
-            _service = service;
+            PropertyNameCaseInsensitive = true
+        };
+
+        private readonly IGeradorPlanoTeste _gerador;
+
+        public PassosTesteController(IGeradorPlanoTeste gerador)
+        {
+            _gerador = gerador;
         }
 
-        // GET: api/PassosTeste
-        //[HttpGet]
-        //public ActionResult<List<LerPassosTesteDto>> Listar()
-        //{
-        //    var passos = _service.Listar();
-        //    return Ok(passos);
-        //}
-
-        //// GET: api/PassosTeste/plano/{planoTesteId}
-        //[HttpGet("plano/{planoTesteId}")]
-        //public ActionResult<List<LerPassosTesteDto>> ListarPorPlano(int planoTesteId)
-        //{
-        //    return ExecutarAcao(() => Ok(_service.ListarPorPlanoId(planoTesteId)));
-        //}
-
-        //// GET: api/PassosTeste/{id}
-        //[HttpGet("{id}")]
-        //public ActionResult<LerPassosTesteDto> ObterPorId(int id)
-        //{
-        //    return ExecutarAcao(() => Ok(_service.ObterPorId(id)));
-        //}
-
-        //// POST: api/PassosTeste
-        //[HttpPost]
-        //public ActionResult<LerPassosTesteDto> Criar([FromBody] CriarPassosTesteDto dto)
-        //{
-        //    if (!ModelState.IsValid)
-        //    {
-        //        return BadRequest(ModelState);
-        //    }
-
-        //    return ExecutarAcao(() =>
-        //    {
-        //        var novoPasso = _service.Adicionar(dto);
-        //        return CreatedAtAction(nameof(ObterPorId), new { id = novoPasso.Id }, novoPasso);
-        //    });
-        //}
-
-        //// PUT: api/PassosTeste/{id}
-        //[HttpPut("{id}")]
-        //public ActionResult<LerPassosTesteDto> Atualizar(int id, [FromBody] AtualizarPassosTesteDto dto)
-        //{
-        //    if (!ModelState.IsValid)
-        //    {
-        //        return BadRequest(ModelState);
-        //    }
-
-        //    return ExecutarAcao(() => Ok(_service.Atualizar(id, dto)));
-        //}
-
-        //// DELETE: api/PassosTeste/{id}
-        //[HttpDelete("{id}")]
-        //public IActionResult Remover(int id)
-        //{
-        //    return ExecutarAcao(() =>
-        //    {
-        //        _service.Remover(id);
-        //        return NoContent();
-        //    });
-        //}
-
-        //private ActionResult ExecutarAcao(Func<ActionResult> acao)
-        //{
-        //    try
-        //    {
-        //        return acao();
-        //    }
-        //    catch (Exception ex) when (ex is KeyNotFoundException or DomainException)
-        //    {
-        //        return ex is KeyNotFoundException
-        //            ? NotFound(new { mensagem = ex.Message })
-        //            : BadRequest(new { mensagem = ex.Message });
-        //    }
-        //}
-
+        // POST: api/PassosTeste/gerar
+        // Aceita tanto um objeto { "urlPullRequest", "urlAlvo", "prompt", "githubToken" } quanto uma string simples
         [HttpPost("gerar")]
-        public async Task<IActionResult> Gerar(
-            [FromBody] string request)
+        public async Task<IActionResult> Gerar([FromBody] JsonElement request, CancellationToken ct)
         {
             try
             {
-                if (string.IsNullOrWhiteSpace(request))
-                    return BadRequest("O prompt é obrigatório.");
-
-                var resposta = await _service.GerarPlanoAsync(
-                    request
-                );
-
-                return Ok(new
+                var roteiroRequest = ExtrairRequisicao(request);
+                if (string.IsNullOrWhiteSpace(roteiroRequest.Prompt) &&
+                    string.IsNullOrWhiteSpace(roteiroRequest.UrlPullRequest))
                 {
-                    Resposta = resposta
-                });
+                    return BadRequest(new { mensagem = "Informe o prompt do fluxo ou a URL do Pull Request / Commit." });
+                }
+
+                GerarPlanoTesteDto resposta = await _gerador.GerarRoteiroAsync(roteiroRequest, ct);
+                return Ok(new { Resposta = resposta });
+            }
+            catch (DomainException ex)
+            {
+                return BadRequest(new { mensagem = ex.Message });
             }
             catch (Exception e)
             {
-                return BadRequest(e.Message);
+                return BadRequest(new { mensagem = e.Message });
             }
         }
 
+        private static GerarRoteiroRequest ExtrairRequisicao(JsonElement body)
+        {
+            if (body.ValueKind == JsonValueKind.String)
+            {
+                return new GerarRoteiroRequest
+                {
+                    Prompt = body.GetString() ?? string.Empty
+                };
+            }
+
+            if (body.ValueKind == JsonValueKind.Object)
+            {
+                return JsonSerializer.Deserialize<GerarRoteiroRequest>(body.GetRawText(), JsonOpts)
+                    ?? new GerarRoteiroRequest();
+            }
+
+            return new GerarRoteiroRequest();
+        }
     }
 }

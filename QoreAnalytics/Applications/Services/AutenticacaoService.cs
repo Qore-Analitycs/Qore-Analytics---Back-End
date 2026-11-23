@@ -47,7 +47,14 @@ namespace QoreAnalytics.Applications.Services
 
             string token = _geradorTokenJwt.GerarToken(usuario);
 
-            return new TokenDto { Token = token };
+            return new TokenDto
+            {
+                Token = token,
+                UsuarioId = usuario.Id,
+                Nome = usuario.Nome,
+                Email = usuario.Email,
+                Cargo = usuario.Perfil?.Nome.ToString() ?? string.Empty
+            };
         }
 
         public MeDto? ObterMe(Guid usuarioId)

@@ -102,10 +102,29 @@ namespace QoreAnalytics.Applications.Services
             return new RelatorioExecucaoMcpDto
             {
                 ExecucaoId = r.ExecucaoId,
+                PlanoTesteId = r.PlanoTesteId,
+                ProjetoId = r.ProjetoId,
+                ProjetoNome = r.ProjetoNome,
                 Titulo = r.Titulo,
                 UrlAlvo = r.UrlAlvo,
                 StatusGeral = r.StatusGeral,
+                StatusDod = r.StatusDod,
                 CriteriosMinimosAtingidos = r.CriteriosMinimosAtingidos,
+                ConformidadePercentual = r.ConformidadePercentual,
+                FocoTeste = r.FocoTeste,
+                Impacto = r.Impacto,
+                ArquivosAlterados = r.ArquivosAlterados.ToList(),
+                PreCondicoes = r.PreCondicoes.ToList(),
+                CriteriosMinimosAceitacao = r.CriteriosMinimosAceitacao.ToList(),
+                MatrizRastreabilidade = r.MatrizRastreabilidade.ToList(),
+                CommitInfo = r.CommitInfo == null ? null : new DTOs.PlanosTesteDto.GerarPlanoTesteDto.GitHubCommitInfoDto
+                {
+                    UrlRepositorio = r.CommitInfo.UrlRepositorio,
+                    HashCommit = r.CommitInfo.HashCommit,
+                    NomeBranch = r.CommitInfo.NomeBranch,
+                    NomeAutor = r.CommitInfo.NomeAutor,
+                    Mensagem = r.CommitInfo.Mensagem
+                },
                 IniciadoEm = r.IniciadoEm,
                 FinalizadoEm = r.FinalizadoEm,
                 DuracaoTotalMs = r.DuracaoTotalMs,
@@ -117,6 +136,28 @@ namespace QoreAnalytics.Applications.Services
                 VideoUrl = r.VideoUrl,
                 LiveUrl = r.LiveUrl,
                 ResumoExecucao = r.ResumoExecucao,
+                ExecutadoPor = r.ExecutadoPor == null ? null : new AutorExecucaoDto
+                {
+                    Id = r.ExecutadoPor.Id,
+                    Nome = r.ExecutadoPor.Nome,
+                    Email = r.ExecutadoPor.Email,
+                    Cargo = r.ExecutadoPor.Cargo
+                },
+                AvaliacaoDod = r.AvaliacaoDod == null ? null : new AvaliacaoDodDto
+                {
+                    Id = r.AvaliacaoDod.Id,
+                    Decisao = r.AvaliacaoDod.Decisao,
+                    JustificativaTecnica = r.AvaliacaoDod.JustificativaTecnica,
+                    HashAssinatura = r.AvaliacaoDod.HashAssinatura,
+                    AssinadoEm = r.AvaliacaoDod.AssinadoEm,
+                    AvaliadoPor = r.AvaliacaoDod.AvaliadoPor == null ? null : new AutorExecucaoDto
+                    {
+                        Id = r.AvaliacaoDod.AvaliadoPor.Id,
+                        Nome = r.AvaliacaoDod.AvaliadoPor.Nome,
+                        Email = r.AvaliacaoDod.AvaliadoPor.Email,
+                        Cargo = r.AvaliacaoDod.AvaliadoPor.Cargo
+                    }
+                },
                 Logs = r.Logs.ToList(),
                 Passos = r.Passos.Select(p => new ResultadoPassoMcpDto
                 {

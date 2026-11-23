@@ -18,7 +18,8 @@ namespace QoreAnalytics.Applications.Conversoes
                 {
                     Id = u.Id,
                     Nome = u.Nome,
-                    Email = u.Email
+                    Email = u.Email,
+                    Cargo = u.Perfil?.Nome.ToString() ?? string.Empty
                 }).ToList()
             };
         }

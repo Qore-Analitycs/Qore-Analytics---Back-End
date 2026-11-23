@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using Microsoft.EntityFrameworkCore;
+using QoreAnalytics.Enums;
 using QoreAnalytics.Models;
 
 namespace QoreAnalytics.Context;
@@ -76,6 +77,7 @@ public partial class QaAnalitycsContext : DbContext
                 .HasDefaultValueSql("now()")
                 .HasColumnName("assinado_em");
             entity.Property(e => e.AvaliadoPorUsuarioId).HasColumnName("avaliado_por_usuario_id");
+            entity.Property(e => e.DecisaoParecer).HasColumnName("decisao_parecer");
             entity.Property(e => e.ExecucaoTesteId).HasColumnName("execucao_teste_id");
             entity.Property(e => e.HashAssinatura).HasColumnName("hash_assinatura");
             entity.Property(e => e.JustificativaTecnica).HasColumnName("justificativa_tecnica");
@@ -143,6 +145,12 @@ public partial class QaAnalitycsContext : DbContext
             entity.Property(e => e.PassosFalhos).HasColumnName("passos_falhos");
             entity.Property(e => e.PassosIgnorados).HasColumnName("passos_ignorados");
             entity.Property(e => e.PlanoTesteId).HasColumnName("plano_teste_id");
+            entity.Property(e => e.StatusDod)
+                .HasDefaultValue(TpStatusDod.PENDENTE)
+                .HasColumnName("status_dod");
+            entity.Property(e => e.StatusExecucao)
+                .HasDefaultValue(TpStatusExecucao.PENDENTE)
+                .HasColumnName("status_execucao");
             entity.Property(e => e.TotalPassos)
                 .HasComputedColumnSql("(((passos_aprovados + passos_falhos) + passos_auto_curados) + passos_ignorados)", true)
                 .HasColumnName("total_passos");
@@ -277,6 +285,7 @@ public partial class QaAnalitycsContext : DbContext
             entity.Property(e => e.ExecucaoTesteId).HasColumnName("execucao_teste_id");
             entity.Property(e => e.ExpiraEm).HasColumnName("expira_em");
             entity.Property(e => e.TamanhoBytes).HasColumnName("tamanho_bytes");
+            entity.Property(e => e.TipoMidia).HasColumnName("tipo_midia");
 
             entity.HasOne(d => d.ExecucaoTeste).WithMany(p => p.TbMidiasExecucaos)
                 .HasForeignKey(d => d.ExecucaoTesteId)
@@ -302,6 +311,9 @@ public partial class QaAnalitycsContext : DbContext
             entity.Property(e => e.ExecucaoTesteId).HasColumnName("execucao_teste_id");
             entity.Property(e => e.NumeroPasso).HasColumnName("numero_passo");
             entity.Property(e => e.PassoTesteId).HasColumnName("passo_teste_id");
+            entity.Property(e => e.StatusPasso)
+                .HasDefaultValue(TpStatusPasso.PENDENTE)
+                .HasColumnName("status_passo");
             entity.Property(e => e.TimestampRelativoMs).HasColumnName("timestamp_relativo_ms");
 
             entity.HasOne(d => d.ExecucaoTeste).WithMany(p => p.TbPassosExecucaos)

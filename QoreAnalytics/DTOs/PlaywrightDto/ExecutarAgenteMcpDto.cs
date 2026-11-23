@@ -23,21 +23,45 @@ namespace QoreAnalytics.DTOs.PlaywrightDto
 
     public class ExecutarPassosMcpRequest
     {
+        public int? PlanoTesteId { get; set; }
+        public int? ProjetoId { get; set; }
         public string? Titulo { get; set; }
         public string UrlAlvo { get; set; } = string.Empty;
+        public string? FocoTeste { get; set; }
+        public string? Impacto { get; set; }
+        public List<string> ArquivosAlterados { get; set; } = new();
+        public List<string> PreCondicoes { get; set; } = new();
+        public List<string> CriteriosMinimosAceitacao { get; set; } = new();
+        public List<RequisitoDto> MatrizRastreabilidade { get; set; } = new();
+        public string? PromptOrigem { get; set; }
+        public string? UrlPullRequest { get; set; }
+        public GitHubCommitInfoDto? CommitInfo { get; set; }
         public List<PassoTesteDto> Passos { get; set; } = new();
         public int MaxIteracoesPorPasso { get; set; } = 6;
         public int ExecucaoId { get; set; } = 0;
         public bool GravarVideo { get; set; } = true;
+        public Guid? UsuarioId { get; set; }
     }
 
     public class RelatorioExecucaoMcpDto
     {
         public int ExecucaoId { get; set; }
+        public int? PlanoTesteId { get; set; }
+        public int? ProjetoId { get; set; }
+        public string? ProjetoNome { get; set; }
         public string Titulo { get; set; } = string.Empty;
         public string UrlAlvo { get; set; } = string.Empty;
         public string StatusGeral { get; set; } = "Executando";
+        public string StatusDod { get; set; } = "PENDENTE";
         public bool CriteriosMinimosAtingidos { get; set; }
+        public int ConformidadePercentual { get; set; }
+        public string FocoTeste { get; set; } = "Caminho Feliz";
+        public string Impacto { get; set; } = "Médio";
+        public List<string> ArquivosAlterados { get; set; } = new();
+        public List<string> PreCondicoes { get; set; } = new();
+        public List<string> CriteriosMinimosAceitacao { get; set; } = new();
+        public List<RequisitoDto> MatrizRastreabilidade { get; set; } = new();
+        public GitHubCommitInfoDto? CommitInfo { get; set; }
         public DateTime IniciadoEm { get; set; } = DateTime.UtcNow;
         public DateTime? FinalizadoEm { get; set; }
         public long DuracaoTotalMs { get; set; }
@@ -49,6 +73,8 @@ namespace QoreAnalytics.DTOs.PlaywrightDto
         public string? VideoUrl { get; set; }
         public string LiveUrl { get; set; } = string.Empty;
         public string ResumoExecucao { get; set; } = string.Empty;
+        public AutorExecucaoDto? ExecutadoPor { get; set; }
+        public AvaliacaoDodDto? AvaliacaoDod { get; set; }
         public List<string> Logs { get; set; } = new();
         public List<ResultadoPassoMcpDto> Passos { get; set; } = new();
     }

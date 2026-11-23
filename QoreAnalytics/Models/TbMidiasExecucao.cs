@@ -1,4 +1,5 @@
-﻿using System;
+﻿using QoreAnalytics.Enums;
+using System;
 using System.Collections.Generic;
 
 namespace QoreAnalytics.Models;
@@ -12,6 +13,8 @@ public partial class TbMidiasExecucao
     public int Id { get; set; }
 
     public int ExecucaoTesteId { get; set; }
+
+    public TpTipoMidia TipoMidia { get; set; }
 
     public bool EstaExpurgado { get; set; }
 

@@ -33,23 +33,39 @@ builder.Services.AddSwaggerGen(options =>
         In = ParameterLocation.Header,
         Description = "Cole apenas o token JWT (sem a palavra Bearer)."
     });
+    options.AddSecurityRequirement(document => new OpenApiSecurityRequirement
+    {
+        [new OpenApiSecuritySchemeReference("Bearer", document)] = []
+    });
 });
 
-var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
-var dataSourceBuilder = new NpgsqlDataSourceBuilder(connectionString);
+var connectionStringBuilder = new NpgsqlConnectionStringBuilder(
+    builder.Configuration.GetConnectionString("DefaultConnection"))
+{
+    KeepAlive = 20,
+    TcpKeepAlive = true,
+    ConnectionIdleLifetime = 30,
+    ConnectionPruningInterval = 10,
+    Timeout = 15,
+    CommandTimeout = 30
+};
+var dataSourceBuilder = new NpgsqlDataSourceBuilder(connectionStringBuilder.ConnectionString);
 dataSourceBuilder.MapearEnumsPostgres();
 var dataSource = dataSourceBuilder.Build();
 
 builder.Services.AddDbContext<QaAnalitycsContext>(options =>
-    options.UseNpgsql(dataSource, o => o.MapearEnumsPostgres()));
+    options.UseNpgsql(dataSource, o =>
+    {
+        o.MapearEnumsPostgres();
+        o.EnableRetryOnFailure(
+            maxRetryCount: 3,
+            maxRetryDelay: TimeSpan.FromSeconds(2),
+            errorCodesToAdd: null);
+    }));
 
 // Projetos
 builder.Services.AddScoped<IProjetoRepository, ProjetoRepository>();
 builder.Services.AddScoped<ProjetoService>();
-
-//PlanosTeste
-builder.Services.AddScoped<IPlanosTesteRepository, PlanosTesteRepository>();
-builder.Services.AddScoped<PlanosTesteService>();
 
 // Gemini (compartilhado para geração de plano e agente Playwright)
 builder.Services.Configure<GeminiSettings>(
@@ -61,16 +77,26 @@ builder.Services.AddHttpClient<GeminiClientService>(client =>
     client.Timeout = TimeSpan.FromSeconds(60);
 });
 
-// PassosTeste
+// PassosTeste, GitHub Diff & Geração IA
+builder.Services.AddHttpClient<IGitHubDiffPort, GitHubRestAdapter>(client =>
+{
+    client.BaseAddress = new Uri("https://api.github.com/");
+    client.Timeout = TimeSpan.FromSeconds(20);
+});
 builder.Services.AddScoped<IPassosTesteRepository, PassosTesteRepository>();
 builder.Services.AddScoped<PassosTesteService>();
+builder.Services.AddScoped<IGeradorPlanoTeste>(sp => sp.GetRequiredService<PassosTesteService>());
 
-// Playwright MCP
+// Playwright MCP & Orquestração de Execuções
 builder.Services.Configure<PlaywrightMcpSettings>(
     builder.Configuration.GetSection("PlaywrightMcp"));
 builder.Services.AddSingleton<ExecucaoAoVivoStore>();
 builder.Services.AddScoped<PlaywrightService>();
 builder.Services.AddScoped<PlaywrightAgenteService>();
+builder.Services.AddScoped<IExecutorPlaywright>(sp => sp.GetRequiredService<PlaywrightAgenteService>());
+builder.Services.AddScoped<IExecucaoRepositorio, ExecucaoRepositorio>();
+builder.Services.AddScoped<ExecucaoOrquestradorService>();
+builder.Services.AddHostedService<RecuperacaoExecucoesStartupService>();
 
 // Usuários & Autenticação
 builder.Services.AddScoped<IUserRepository, UserRepository>();

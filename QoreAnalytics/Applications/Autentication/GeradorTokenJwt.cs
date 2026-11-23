@@ -44,6 +44,8 @@ namespace QoreAnalytics.Applications.Autentication
             // Define o altoritmo de assinatura do token
             var credentials = new SigningCredentials(securityKey, SecurityAlgorithms.HmacSha256);
 
+            var cargo = usuario.Perfil?.Nome.ToString() ?? string.Empty;
+
             // Claims -> Informações do usuário que vão dentro do Token
             // essas informações podem ser recuperadas na API para identificar quem está logado
             var claims = new List<Claim>
@@ -53,11 +55,17 @@ namespace QoreAnalytics.Applications.Autentication
                 new Claim(ClaimTypes.Email, usuario.Email),
             };
 
+            if (!string.IsNullOrWhiteSpace(cargo))
+            {
+                claims.Add(new Claim(ClaimTypes.Role, cargo));
+                claims.Add(new Claim("cargo", cargo));
+            }
+
             var token = new JwtSecurityToken(
                 issuer: issuer,
                 audience: audience,
                 claims: claims,
-                expires: DateTime.Now.AddMinutes(expiraEmMinutos),
+                expires: DateTime.UtcNow.AddMinutes(expiraEmMinutos),
                 signingCredentials: credentials // assinatura de segurança
             );
 

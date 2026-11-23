@@ -1,7 +1,11 @@
-﻿using Microsoft.AspNetCore.Mvc;
+﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
 using QoreAnalytics.Applications.Services;
 using QoreAnalytics.DTOs.PlaywrightDto;
 using QoreAnalytics.Exceptions;
+using QoreAnalytics.Interfaces;
+using System.Net;
+using System.Security.Claims;
 
 namespace QoreAnalytics.Controllers
 {
@@ -10,141 +14,164 @@ namespace QoreAnalytics.Controllers
     public class PlaywrightController : ControllerBase
     {
         private readonly PlaywrightService _playwrightService;
-        private readonly PlaywrightAgenteService _agenteService;
-        private readonly ExecucaoAoVivoStore _store;
-        private readonly IServiceScopeFactory _scopeFactory;
+        private readonly ExecucaoOrquestradorService _orquestrador;
 
         public PlaywrightController(
             PlaywrightService playwrightService,
-            PlaywrightAgenteService agenteService,
-            ExecucaoAoVivoStore store,
-            IServiceScopeFactory scopeFactory)
+            ExecucaoOrquestradorService orquestrador)
         {
             _playwrightService = playwrightService;
-            _agenteService = agenteService;
-            _store = store;
-            _scopeFactory = scopeFactory;
+            _orquestrador = orquestrador;
         }
 
-        // GET: api/Playwright/tools
-        // Lista todas as ferramentas disponíveis no @playwright/mcp
-        [HttpGet("tools")]
-        public async Task<IActionResult> ListarTools(CancellationToken ct)
-        {
-            return await ExecutarSeguroAsync(async () =>
-            {
-                await using var client = await _playwrightService.IniciarSessaoAsync(0, ct);
-                var tools = await _playwrightService.ListarToolsAsync(client, ct);
+        // Endpoints legados de diagnóstico/POC (não usados no fluxo atual):
+        //// GET: api/Playwright/tools
+        //[HttpGet("tools")]
+        //public async Task<IActionResult> ListarTools(CancellationToken ct)
+        //{
+        //    return await ExecutarSeguroAsync(async () =>
+        //    {
+        //        await using var client = await _playwrightService.IniciarSessaoAsync(0, ct);
+        //        var tools = await _playwrightService.ListarToolsAsync(client, ct);
 
-                var resposta = tools.Select(t => new
-                {
-                    nome = t.Name,
-                    descricao = t.Description,
-                    parametros = t.JsonSchema
-                });
+        //        var resposta = tools.Select(t => new
+        //        {
+        //            nome = t.Name,
+        //            descricao = t.Description,
+        //            parametros = t.JsonSchema
+        //        });
 
-                return Ok(new { total = tools.Count, tools = resposta });
-            });
-        }
+        //        return Ok(new { total = tools.Count, tools = resposta });
+        //    });
+        //}
 
-        // POST: api/Playwright/testar-navegacao
-        // Abre a URL no navegador MCP e devolve a Árvore de Acessibilidade (snapshot)
-        [HttpPost("testar-navegacao")]
-        public async Task<IActionResult> TestarNavegacao([FromBody] TestarNavegacaoRequest request, CancellationToken ct)
-        {
-            return await ExecutarSeguroAsync(async () =>
-            {
-                await using var client = await _playwrightService.IniciarSessaoAsync(0, ct);
+        //// POST: api/Playwright/testar-navegacao
+        //[HttpPost("testar-navegacao")]
+        //public async Task<IActionResult> TestarNavegacao([FromBody] TestarNavegacaoRequest request, CancellationToken ct)
+        //{
+        //    return await ExecutarSeguroAsync(async () =>
+        //    {
+        //        await using var client = await _playwrightService.IniciarSessaoAsync(0, ct);
 
-                var resultadoNavegacao = await _playwrightService.NavegarAsync(client, request.Url, ct);
-                var snapshot = await _playwrightService.CapturarSnapshotAsync(client, ct);
+        //        var resultadoNavegacao = await _playwrightService.NavegarAsync(client, request.Url, ct);
+        //        var snapshot = await _playwrightService.CapturarSnapshotAsync(client, ct);
 
-                return Ok(new
-                {
-                    url = request.Url,
-                    resultadoNavegacao,
-                    snapshot
-                });
-            });
-        }
+        //        return Ok(new
+        //        {
+        //            url = request.Url,
+        //            resultadoNavegacao,
+        //            snapshot
+        //        });
+        //    });
+        //}
 
-        // POST: api/Playwright/executar-agente
-        // Executa o loop Gemini + @playwright/mcp para um objetivo livre em texto
-        [HttpPost("executar-agente")]
-        public async Task<ActionResult<ResultadoAgenteMcpDto>> ExecutarAgente(
-            [FromBody] ExecutarAgenteMcpRequest request,
+        //// POST: api/Playwright/executar-agente
+        //[HttpPost("executar-agente")]
+        //public async Task<ActionResult<ResultadoAgenteMcpDto>> ExecutarAgente(
+        //    [FromBody] ExecutarAgenteMcpRequest request,
+        //    CancellationToken ct)
+        //{
+        //    return await ExecutarSeguroAsync(async () =>
+        //    {
+        //        var resultado = await _agenteService.ExecutarObjetivoAsync(request, ct);
+        //        return Ok(resultado);
+        //    });
+        //}
+
+        // POST: api/Playwright/executar-completo
+        // Fluxo em 1 requisição: gera plano/passos com Gemini, persiste no banco (com autoria/perfil) e executa ao vivo
+        [HttpPost("executar-completo")]
+        public async Task<ActionResult<ExecucaoIniciadaDto>> ExecutarCompleto(
+            [FromBody] ExecutarCompletoRequest request,
             CancellationToken ct)
         {
             return await ExecutarSeguroAsync(async () =>
             {
-                var resultado = await _agenteService.ExecutarObjetivoAsync(request, ct);
-                return Ok(resultado);
+                var iniciado = await _orquestrador.IniciarExecucaoCompletaAsync(
+                    request,
+                    ExtrairContextoCaller(),
+                    ct);
+                return Accepted(iniciado);
             });
         }
 
-        // POST: api/Playwright/executar-passos
-        // Executa de forma síncrona todos os PassoTesteDto gerados (com prints antes/depois + vídeo WebM) e devolve o relatório final
-        [HttpPost("executar-passos")]
-        public async Task<ActionResult<RelatorioExecucaoMcpDto>> ExecutarPassos(
+        //// POST: api/Playwright/executar-passos
+        //// Versão síncrona bloqueante comentada; usar executar-completo ou executar-passos/iniciar (assíncronos ao vivo)
+        //[HttpPost("executar-passos")]
+        //public async Task<ActionResult<RelatorioExecucaoMcpDto>> ExecutarPassos(
+        //    [FromBody] ExecutarPassosMcpRequest request,
+        //    CancellationToken ct)
+        //{
+        //    return await ExecutarSeguroAsync(async () =>
+        //    {
+        //        var relatorio = await _orquestrador.ExecutarPassosSincronoAsync(
+        //            request,
+        //            ExtrairContextoCaller(),
+        //            ct);
+        //        return Ok(relatorio);
+        //    });
+        //}
+
+        // POST: api/Playwright/executar-passos/iniciar
+        // Persiste os passos e inicia a execução em background para acompanhamento AO VIVO
+        [HttpPost("executar-passos/iniciar")]
+        public async Task<ActionResult<ExecucaoIniciadaDto>> IniciarExecucaoPassos(
             [FromBody] ExecutarPassosMcpRequest request,
             CancellationToken ct)
         {
             return await ExecutarSeguroAsync(async () =>
             {
-                var relatorio = await _agenteService.ExecutarPassosAsync(request, ct);
-                return Ok(relatorio);
+                var iniciado = await _orquestrador.IniciarExecucaoPassosAsync(
+                    request,
+                    ExtrairContextoCaller(),
+                    ct);
+                return Accepted(iniciado);
             });
         }
 
-        // POST: api/Playwright/executar-passos/iniciar
-        // Inicia a execução em background para acompanhamento AO VIVO via /execucoes/{id} e /execucoes/{id}/live
-        [HttpPost("executar-passos/iniciar")]
-        public ActionResult IniciarExecucaoPassos([FromBody] ExecutarPassosMcpRequest request)
-        {
-            try
-            {
-                var execucaoId = _agenteService.PrepararExecucaoPassos(request);
-
-                _ = Task.Run(async () =>
-                {
-                    await using var scope = _scopeFactory.CreateAsyncScope();
-                    var agente = scope.ServiceProvider.GetRequiredService<PlaywrightAgenteService>();
-                    await agente.ExecutarPassosCoreAsync(execucaoId, request, CancellationToken.None);
-                });
-
-                return Accepted(new
-                {
-                    execucaoId,
-                    statusUrl = $"/api/Playwright/execucoes/{execucaoId}",
-                    liveUrl = $"/api/Playwright/execucoes/{execucaoId}/live",
-                    videoUrl = $"/api/Playwright/execucoes/{execucaoId}/video"
-                });
-            }
-            catch (DomainException ex)
-            {
-                return BadRequest(new { mensagem = ex.Message });
-            }
-        }
-
-        // GET: api/Playwright/execucoes
+        // GET: api/Playwright/execucoes?projetoId=&usuarioId=
+        // ListAll básico de execuções (ao vivo + histórico do PostgreSQL), incluindo projeto, plano, status e quem executou + cargo
         [HttpGet("execucoes")]
-        public ActionResult<List<RelatorioExecucaoMcpDto>> ListarExecucoes()
+        public async Task<ActionResult<List<ExecucaoResumoDto>>> ListarExecucoes(
+            [FromQuery] int? projetoId = null,
+            [FromQuery] Guid? usuarioId = null,
+            CancellationToken ct = default)
         {
-            return Ok(_store.ListarSnapshots());
+            var execucoes = await _orquestrador.ListarExecucoesAsync(projetoId, usuarioId, ct);
+            return Ok(execucoes);
         }
 
         // GET: api/Playwright/execucoes/{id}
         [HttpGet("execucoes/{id}")]
-        public ActionResult<RelatorioExecucaoMcpDto> ObterExecucao(int id)
+        public async Task<ActionResult<RelatorioExecucaoMcpDto>> ObterExecucao(int id, CancellationToken ct)
         {
-            var relatorio = _store.ObterSnapshot(id);
+            var relatorio = await _orquestrador.ObterExecucaoAsync(id, ct);
             return relatorio == null
                 ? NotFound(new { mensagem = $"Execução #{id} não encontrada." })
                 : Ok(relatorio);
         }
 
+        // POST: api/Playwright/execucoes/{id}/avaliar-dod
+        // Homologação/reprovação DoD restrita a usuários com perfil QA ou ADMIN no JWT
+        [HttpPost("execucoes/{id}/avaliar-dod")]
+        [Authorize(Roles = "QA,ADMIN")]
+        public async Task<ActionResult<AvaliacaoDodDto>> AvaliarDod(
+            int id,
+            [FromBody] AvaliarDodRequest request,
+            CancellationToken ct)
+        {
+            return await ExecutarSeguroAsync(async () =>
+            {
+                var resultado = await _orquestrador.AvaliarDodAsync(
+                    id,
+                    request,
+                    ExtrairContextoCaller(),
+                    ct);
+                return Ok(resultado);
+            });
+        }
+
         // GET: api/Playwright/execucoes/{id}/live
-        // Retorna o frame atual (live.png) enquanto a execução roda ao vivo
         [HttpGet("execucoes/{id}/live")]
         public IActionResult ObterFrameAoVivo(int id)
         {
@@ -159,7 +186,6 @@ namespace QoreAnalytics.Controllers
         }
 
         // GET: api/Playwright/execucoes/{id}/video
-        // Faz streaming do vídeo .webm gravado após o término da execução
         [HttpGet("execucoes/{id}/video")]
         public IActionResult ObterVideo(int id)
         {
@@ -172,6 +198,26 @@ namespace QoreAnalytics.Controllers
             return PhysicalFile(videoPath, "video/webm", enableRangeProcessing: true);
         }
 
+        private ContextoCallerExecucao ExtrairContextoCaller()
+        {
+            Guid? usuarioId = null;
+            var claimId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (Guid.TryParse(claimId, out var parsed))
+            {
+                usuarioId = parsed;
+            }
+
+            var ip = HttpContext.Connection.RemoteIpAddress ?? IPAddress.Loopback;
+            var ua = Request.Headers.UserAgent.ToString();
+
+            return new ContextoCallerExecucao
+            {
+                UsuarioId = usuarioId,
+                EnderecoIp = ip,
+                AgenteUsuario = string.IsNullOrWhiteSpace(ua) ? null : ua
+            };
+        }
+
         private async Task<ActionResult> ExecutarSeguroAsync(Func<Task<ActionResult>> acao)
         {
             try
@@ -182,6 +228,14 @@ namespace QoreAnalytics.Controllers
             {
                 return BadRequest(new { mensagem = ex.Message });
             }
+            catch (KeyNotFoundException ex)
+            {
+                return NotFound(new { mensagem = ex.Message });
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new { mensagem = ex.Message });
+            }
             catch (Exception ex)
             {
                 return StatusCode(500, new { mensagem = $"Falha no Playwright MCP: {ex.Message}" });
@@ -189,8 +243,8 @@ namespace QoreAnalytics.Controllers
         }
     }
 
-    public class TestarNavegacaoRequest
-    {
-        public string Url { get; set; } = string.Empty;
-    }
+    //public class TestarNavegacaoRequest
+    //{
+    //    public string Url { get; set; } = string.Empty;
+    //}
 }
