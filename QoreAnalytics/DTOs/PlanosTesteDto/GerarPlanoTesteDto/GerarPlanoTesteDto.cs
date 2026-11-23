@@ -5,6 +5,7 @@ namespace QoreAnalytics.DTOs.PlanosTesteDto.GerarPlanoTesteDto
     /// </summary>
     public class GerarRoteiroRequest
     {
+        public int? ProjetoId { get; set; }
         public string? UrlPullRequest { get; set; }
         public string? UrlAlvo { get; set; }
         public string Prompt { get; set; } = string.Empty;
@@ -22,7 +23,9 @@ namespace QoreAnalytics.DTOs.PlanosTesteDto.GerarPlanoTesteDto
 
     public class GerarPlanoTesteDto
     {
+        public int? ProjetoId { get; set; }
         public string Titulo { get; set; } = "";
+        public string UrlAlvo { get; set; } = "";
         public string Resumo { get; set; } = "";
         public string FocoTeste { get; set; } = "Caminho Feliz e Validação";
         public string Impacto { get; set; } = "Médio";

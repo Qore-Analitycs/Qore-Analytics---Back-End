@@ -33,8 +33,6 @@ namespace QoreAnalytics.DTOs.PlaywrightDto
         public List<string> PreCondicoes { get; set; } = new();
         public List<string> CriteriosMinimosAceitacao { get; set; } = new();
         public List<RequisitoDto> MatrizRastreabilidade { get; set; } = new();
-        public string? PromptOrigem { get; set; }
-        public string? UrlPullRequest { get; set; }
         public GitHubCommitInfoDto? CommitInfo { get; set; }
         public List<PassoTesteDto> Passos { get; set; } = new();
         public int MaxIteracoesPorPasso { get; set; } = 6;

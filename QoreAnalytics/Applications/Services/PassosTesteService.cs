@@ -211,6 +211,11 @@ namespace QoreAnalytics.Applications.Services
                 var texto = await _geminiClient.GerarJsonAsync(prePrompt, promptEnriquecido, ct);
                 if (TryConverterPlano(texto, out var plano))
                 {
+                    plano.ProjetoId = request.ProjetoId is > 0 ? request.ProjetoId : null;
+                    if (!string.IsNullOrWhiteSpace(request.UrlAlvo))
+                    {
+                        plano.UrlAlvo = request.UrlAlvo.Trim();
+                    }
                     EnriquecerPlanoComFallbacks(plano, gitCtx);
                     return plano;
                 }

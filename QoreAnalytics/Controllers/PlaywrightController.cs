@@ -78,22 +78,22 @@ namespace QoreAnalytics.Controllers
         //    });
         //}
 
-        // POST: api/Playwright/executar-completo
-        // Fluxo em 1 requisição: gera plano/passos com Gemini, persiste no banco (com autoria/perfil) e executa ao vivo
-        [HttpPost("executar-completo")]
-        public async Task<ActionResult<ExecucaoIniciadaDto>> ExecutarCompleto(
-            [FromBody] ExecutarCompletoRequest request,
-            CancellationToken ct)
-        {
-            return await ExecutarSeguroAsync(async () =>
-            {
-                var iniciado = await _orquestrador.IniciarExecucaoCompletaAsync(
-                    request,
-                    ExtrairContextoCaller(),
-                    ct);
-                return Accepted(iniciado);
-            });
-        }
+        //// POST: api/Playwright/executar-completo
+        //// Comentado para manter o prompt exclusivo em POST /api/PassosTeste/gerar e a execução em POST /api/Playwright/executar-passos/iniciar
+        //[HttpPost("executar-completo")]
+        //public async Task<ActionResult<ExecucaoIniciadaDto>> ExecutarCompleto(
+        //    [FromBody] ExecutarCompletoRequest request,
+        //    CancellationToken ct)
+        //{
+        //    return await ExecutarSeguroAsync(async () =>
+        //    {
+        //        var iniciado = await _orquestrador.IniciarExecucaoCompletaAsync(
+        //            request,
+        //            ExtrairContextoCaller(),
+        //            ct);
+        //        return Accepted(iniciado);
+        //    });
+        //}
 
         //// POST: api/Playwright/executar-passos
         //// Versão síncrona bloqueante comentada; usar executar-completo ou executar-passos/iniciar (assíncronos ao vivo)
