@@ -37,125 +37,6 @@
   },
   {
     "ContainingType": "QoreAnalytics.Controllers.PassosTesteController",
-    "Method": "Listar",
-    "RelativePath": "api/PassosTeste",
-    "HttpMethod": "GET",
-    "IsController": true,
-    "Order": 0,
-    "Parameters": [],
-    "ReturnTypes": [
-      {
-        "Type": "System.Collections.Generic.List\u00601[[QoreAnalytics.DTOs.PassosTesteDto.LerPassosTesteDto, QoreAnalytics, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]]",
-        "MediaTypes": [
-          "text/plain",
-          "application/json",
-          "text/json"
-        ],
-        "StatusCode": 200
-      }
-    ]
-  },
-  {
-    "ContainingType": "QoreAnalytics.Controllers.PassosTesteController",
-    "Method": "Criar",
-    "RelativePath": "api/PassosTeste",
-    "HttpMethod": "POST",
-    "IsController": true,
-    "Order": 0,
-    "Parameters": [
-      {
-        "Name": "dto",
-        "Type": "QoreAnalytics.DTOs.PassosTesteDto.CriarPassosTesteDto",
-        "IsRequired": true
-      }
-    ],
-    "ReturnTypes": [
-      {
-        "Type": "QoreAnalytics.DTOs.PassosTesteDto.LerPassosTesteDto",
-        "MediaTypes": [
-          "text/plain",
-          "application/json",
-          "text/json"
-        ],
-        "StatusCode": 200
-      }
-    ]
-  },
-  {
-    "ContainingType": "QoreAnalytics.Controllers.PassosTesteController",
-    "Method": "ObterPorId",
-    "RelativePath": "api/PassosTeste/{id}",
-    "HttpMethod": "GET",
-    "IsController": true,
-    "Order": 0,
-    "Parameters": [
-      {
-        "Name": "id",
-        "Type": "System.Int32",
-        "IsRequired": true
-      }
-    ],
-    "ReturnTypes": [
-      {
-        "Type": "QoreAnalytics.DTOs.PassosTesteDto.LerPassosTesteDto",
-        "MediaTypes": [
-          "text/plain",
-          "application/json",
-          "text/json"
-        ],
-        "StatusCode": 200
-      }
-    ]
-  },
-  {
-    "ContainingType": "QoreAnalytics.Controllers.PassosTesteController",
-    "Method": "Atualizar",
-    "RelativePath": "api/PassosTeste/{id}",
-    "HttpMethod": "PUT",
-    "IsController": true,
-    "Order": 0,
-    "Parameters": [
-      {
-        "Name": "id",
-        "Type": "System.Int32",
-        "IsRequired": true
-      },
-      {
-        "Name": "dto",
-        "Type": "QoreAnalytics.DTOs.PassosTesteDto.AtualizarPassosTesteDto",
-        "IsRequired": true
-      }
-    ],
-    "ReturnTypes": [
-      {
-        "Type": "QoreAnalytics.DTOs.PassosTesteDto.LerPassosTesteDto",
-        "MediaTypes": [
-          "text/plain",
-          "application/json",
-          "text/json"
-        ],
-        "StatusCode": 200
-      }
-    ]
-  },
-  {
-    "ContainingType": "QoreAnalytics.Controllers.PassosTesteController",
-    "Method": "Remover",
-    "RelativePath": "api/PassosTeste/{id}",
-    "HttpMethod": "DELETE",
-    "IsController": true,
-    "Order": 0,
-    "Parameters": [
-      {
-        "Name": "id",
-        "Type": "System.Int32",
-        "IsRequired": true
-      }
-    ],
-    "ReturnTypes": []
-  },
-  {
-    "ContainingType": "QoreAnalytics.Controllers.PassosTesteController",
     "Method": "Gerar",
     "RelativePath": "api/PassosTeste/gerar",
     "HttpMethod": "POST",
@@ -171,42 +52,16 @@
     "ReturnTypes": []
   },
   {
-    "ContainingType": "QoreAnalytics.Controllers.PassosTesteController",
-    "Method": "ListarPorPlano",
-    "RelativePath": "api/PassosTeste/plano/{planoTesteId}",
-    "HttpMethod": "GET",
-    "IsController": true,
-    "Order": 0,
-    "Parameters": [
-      {
-        "Name": "planoTesteId",
-        "Type": "System.Int32",
-        "IsRequired": true
-      }
-    ],
-    "ReturnTypes": [
-      {
-        "Type": "System.Collections.Generic.List\u00601[[QoreAnalytics.DTOs.PassosTesteDto.LerPassosTesteDto, QoreAnalytics, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]]",
-        "MediaTypes": [
-          "text/plain",
-          "application/json",
-          "text/json"
-        ],
-        "StatusCode": 200
-      }
-    ]
-  },
-  {
-    "ContainingType": "QoreAnalytics.Controllers.PlanosTesteController",
-    "Method": "Listar",
-    "RelativePath": "api/PlanosTeste",
+    "ContainingType": "QoreAnalytics.Controllers.PlaywrightController",
+    "Method": "ListarExecucoes",
+    "RelativePath": "api/Playwright/execucoes",
     "HttpMethod": "GET",
     "IsController": true,
     "Order": 0,
     "Parameters": [],
     "ReturnTypes": [
       {
-        "Type": "System.Collections.Generic.List\u00601[[QoreAnalytics.DTOs.PlanosTesteDto.LerPlanosTesteDto, QoreAnalytics, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]]",
+        "Type": "System.Collections.Generic.List\u00601[[QoreAnalytics.DTOs.PlaywrightDto.RelatorioExecucaoMcpDto, QoreAnalytics, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]]",
         "MediaTypes": [
           "text/plain",
           "application/json",
@@ -217,35 +72,9 @@
     ]
   },
   {
-    "ContainingType": "QoreAnalytics.Controllers.PlanosTesteController",
-    "Method": "Criar",
-    "RelativePath": "api/PlanosTeste",
-    "HttpMethod": "POST",
-    "IsController": true,
-    "Order": 0,
-    "Parameters": [
-      {
-        "Name": "dto",
-        "Type": "QoreAnalytics.DTOs.PlanosTesteDto.CriarPlanosTesteDto",
-        "IsRequired": true
-      }
-    ],
-    "ReturnTypes": [
-      {
-        "Type": "QoreAnalytics.DTOs.PlanosTesteDto.LerPlanosTesteDto",
-        "MediaTypes": [
-          "text/plain",
-          "application/json",
-          "text/json"
-        ],
-        "StatusCode": 200
-      }
-    ]
-  },
-  {
-    "ContainingType": "QoreAnalytics.Controllers.PlanosTesteController",
-    "Method": "ObterPorId",
-    "RelativePath": "api/PlanosTeste/{id}",
+    "ContainingType": "QoreAnalytics.Controllers.PlaywrightController",
+    "Method": "ObterExecucao",
+    "RelativePath": "api/Playwright/execucoes/{id}",
     "HttpMethod": "GET",
     "IsController": true,
     "Order": 0,
@@ -258,7 +87,7 @@
     ],
     "ReturnTypes": [
       {
-        "Type": "QoreAnalytics.DTOs.PlanosTesteDto.LerPlanosTesteDto",
+        "Type": "QoreAnalytics.DTOs.PlaywrightDto.RelatorioExecucaoMcpDto",
         "MediaTypes": [
           "text/plain",
           "application/json",
@@ -269,10 +98,10 @@
     ]
   },
   {
-    "ContainingType": "QoreAnalytics.Controllers.PlanosTesteController",
-    "Method": "Atualizar",
-    "RelativePath": "api/PlanosTeste/{id}",
-    "HttpMethod": "PUT",
+    "ContainingType": "QoreAnalytics.Controllers.PlaywrightController",
+    "Method": "ObterFrameAoVivo",
+    "RelativePath": "api/Playwright/execucoes/{id}/live",
+    "HttpMethod": "GET",
     "IsController": true,
     "Order": 0,
     "Parameters": [
@@ -280,16 +109,43 @@
         "Name": "id",
         "Type": "System.Int32",
         "IsRequired": true
-      },
+      }
+    ],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "QoreAnalytics.Controllers.PlaywrightController",
+    "Method": "ObterVideo",
+    "RelativePath": "api/Playwright/execucoes/{id}/video",
+    "HttpMethod": "GET",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
       {
-        "Name": "dto",
-        "Type": "QoreAnalytics.DTOs.PlanosTesteDto.AtuaizarPlanosTesteDto",
+        "Name": "id",
+        "Type": "System.Int32",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "QoreAnalytics.Controllers.PlaywrightController",
+    "Method": "ExecutarAgente",
+    "RelativePath": "api/Playwright/executar-agente",
+    "HttpMethod": "POST",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "request",
+        "Type": "QoreAnalytics.DTOs.PlaywrightDto.ExecutarAgenteMcpRequest",
         "IsRequired": true
       }
     ],
     "ReturnTypes": [
       {
-        "Type": "QoreAnalytics.DTOs.PlanosTesteDto.LerPlanosTesteDto",
+        "Type": "QoreAnalytics.DTOs.PlaywrightDto.ResultadoAgenteMcpDto",
         "MediaTypes": [
           "text/plain",
           "application/json",
@@ -300,19 +156,71 @@
     ]
   },
   {
-    "ContainingType": "QoreAnalytics.Controllers.PlanosTesteController",
-    "Method": "Remover",
-    "RelativePath": "api/PlanosTeste/{id}",
-    "HttpMethod": "DELETE",
+    "ContainingType": "QoreAnalytics.Controllers.PlaywrightController",
+    "Method": "ExecutarPassos",
+    "RelativePath": "api/Playwright/executar-passos",
+    "HttpMethod": "POST",
     "IsController": true,
     "Order": 0,
     "Parameters": [
       {
-        "Name": "id",
-        "Type": "System.Int32",
+        "Name": "request",
+        "Type": "QoreAnalytics.DTOs.PlaywrightDto.ExecutarPassosMcpRequest",
         "IsRequired": true
       }
     ],
+    "ReturnTypes": [
+      {
+        "Type": "QoreAnalytics.DTOs.PlaywrightDto.RelatorioExecucaoMcpDto",
+        "MediaTypes": [
+          "text/plain",
+          "application/json",
+          "text/json"
+        ],
+        "StatusCode": 200
+      }
+    ]
+  },
+  {
+    "ContainingType": "QoreAnalytics.Controllers.PlaywrightController",
+    "Method": "IniciarExecucaoPassos",
+    "RelativePath": "api/Playwright/executar-passos/iniciar",
+    "HttpMethod": "POST",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "request",
+        "Type": "QoreAnalytics.DTOs.PlaywrightDto.ExecutarPassosMcpRequest",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "QoreAnalytics.Controllers.PlaywrightController",
+    "Method": "TestarNavegacao",
+    "RelativePath": "api/Playwright/testar-navegacao",
+    "HttpMethod": "POST",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "request",
+        "Type": "QoreAnalytics.Controllers.TestarNavegacaoRequest",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "QoreAnalytics.Controllers.PlaywrightController",
+    "Method": "ListarTools",
+    "RelativePath": "api/Playwright/tools",
+    "HttpMethod": "GET",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [],
     "ReturnTypes": []
   },
   {
