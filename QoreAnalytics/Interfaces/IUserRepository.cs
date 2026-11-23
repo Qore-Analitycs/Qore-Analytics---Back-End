@@ -5,7 +5,7 @@ namespace QoreAnalytics.Interfaces
 {
     public interface IUserRepository
     {
-        List<TbUsuario> ObterUsuarios();
+        List<TbUsuario> ObterUsuarios(int pagina, int tamanhoPagina, string? nome, int? cargo, bool? status);
         TbUsuario? ObterUsuarioPorId(Guid id);
         TbUsuario? ObterUsuarioPorEmail(string email);
         void DesativarUsuario(Guid id);

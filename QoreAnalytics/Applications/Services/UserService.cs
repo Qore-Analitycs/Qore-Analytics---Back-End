@@ -21,17 +21,22 @@ namespace QoreAnalytics.Applications.Services
             _armazenamento = armazenamento;
         }
 
-        public List<ListarUsuarioDto> ObterUsuarios()
+        public List<ListarUsuarioDto> ObterUsuarios(int? pagina, string? nome, int? cargo, bool? status, int? tamanhoPagina)
         {
-            List<TbUsuario> usuarios = _userRepository.ObterUsuarios();
+            List<TbUsuario> usuarios = _userRepository.ObterUsuarios(pagina ?? 1, tamanhoPagina ?? 10, nome, cargo, status);
 
-            List<ListarUsuarioDto> usuariosDto = usuarios.Select(usuario => new ListarUsuarioDto
+            List<ListarUsuarioDto> usuariosDto = usuarios
+                .Select(usuario => new ListarUsuarioDto
             {
                 Id = usuario.Id,
                 Nome = usuario.Nome,
                 Email = usuario.Email,
                 Ativo = usuario.EstaAtivo,
-                Cargo = usuario.Perfil.Nome.ToString(),
+                Cargo = new CargoDto
+                {
+                    Id = usuario.Perfil.Id,
+                    Nome = usuario.Perfil.Nome.ToString()
+                },
                 Imagem = usuario.FotoCaminho != null ? $"https://localhost:7268{usuario.FotoCaminho}" : null
             }).ToList();
 
@@ -51,7 +56,11 @@ namespace QoreAnalytics.Applications.Services
                 Nome = usuario.Nome,
                 Email = usuario.Email,
                 Ativo = usuario.EstaAtivo,
-                Cargo = usuario.Perfil.Nome.ToString(),
+                Cargo = new CargoDto
+                {
+                    Id = usuario.Perfil.Id,
+                    Nome = usuario.Perfil.Nome.ToString()
+                },
                 Imagem = usuario.FotoCaminho ?? null
             };
         }
@@ -96,17 +105,6 @@ namespace QoreAnalytics.Applications.Services
 
             _userRepository.AtivarUsuario(usuario.Id);
         }
-
-        //public void AlterarSenha(AlterarSenhaDto alterarSenhaDto, Guid id)
-        //{
-        //    TbUsuario? usuario = _userRepository.ObterUsuarioPorId(id);
-        //    if (usuario == null)
-        //    {
-        //        throw new DomainException("Usuário não encontrado.");
-        //    }
-
-
-        //}
 
         public void AlterarUsuario(AlterarUsuarioDto dto, Guid id)
         {
