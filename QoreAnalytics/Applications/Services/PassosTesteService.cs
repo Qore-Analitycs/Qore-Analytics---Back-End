@@ -17,15 +17,18 @@ namespace QoreAnalytics.Applications.Services
         private readonly IPassosTesteRepository _passosTesteRepository;
         private readonly GeminiClientService _geminiClient;
         private readonly IGitHubDiffPort? _gitHubDiff;
+        private readonly IRepositorioRepository? _repositorioRepository;
 
         public PassosTesteService(
             IPassosTesteRepository passosTesteRepository,
             GeminiClientService geminiClient,
-            IGitHubDiffPort? gitHubDiff = null)
+            IGitHubDiffPort? gitHubDiff = null,
+            IRepositorioRepository? repositorioRepository = null)
         {
             _passosTesteRepository = passosTesteRepository;
             _geminiClient = geminiClient;
             _gitHubDiff = gitHubDiff;
+            _repositorioRepository = repositorioRepository;
         }
 
         public List<LerPassosTesteDto> Listar()
@@ -194,16 +197,28 @@ namespace QoreAnalytics.Applications.Services
             GerarRoteiroRequest request,
             CancellationToken ct = default)
         {
+            var (urlGit, branchGit, shaGit) = ResolverEntradaGitHub(request);
+            var urlAlvoLimpa = NormalizarCampoOpcional(request.UrlAlvo);
+            var promptLimpo = NormalizarOpcional(request.Prompt);
+
+            if (string.IsNullOrWhiteSpace(promptLimpo) && string.IsNullOrWhiteSpace(urlGit))
+            {
+                throw new DomainException(
+                    "Informe o prompt do fluxo, a URL do Pull Request / Commit ou vincule um repositório Git ativo ao projeto.");
+            }
+
             GitHubDiffContextoDto? gitCtx = null;
-            if (!string.IsNullOrWhiteSpace(request.UrlPullRequest) && _gitHubDiff != null)
+            if (!string.IsNullOrWhiteSpace(urlGit) && _gitHubDiff != null)
             {
                 gitCtx = await _gitHubDiff.ExtrairContextoAsync(
-                    request.UrlPullRequest,
+                    urlGit,
+                    branchGit,
+                    shaGit,
                     request.GithubToken,
                     ct);
             }
 
-            var promptEnriquecido = MontarPromptComContexto(request, gitCtx);
+            var promptEnriquecido = MontarPromptComContexto(urlAlvoLimpa, promptLimpo, gitCtx);
             const int maxTentativas = 2;
 
             for (var tentativa = 1; tentativa <= maxTentativas; tentativa++)
@@ -212,9 +227,9 @@ namespace QoreAnalytics.Applications.Services
                 if (TryConverterPlano(texto, out var plano))
                 {
                     plano.ProjetoId = request.ProjetoId is > 0 ? request.ProjetoId : null;
-                    if (!string.IsNullOrWhiteSpace(request.UrlAlvo))
+                    if (!string.IsNullOrWhiteSpace(urlAlvoLimpa))
                     {
-                        plano.UrlAlvo = request.UrlAlvo.Trim();
+                        plano.UrlAlvo = urlAlvoLimpa;
                     }
                     EnriquecerPlanoComFallbacks(plano, gitCtx);
                     return plano;
@@ -224,20 +239,74 @@ namespace QoreAnalytics.Applications.Services
             throw new DomainException("A IA retornou um formato inválido. Tente novamente.");
         }
 
+        private (string? Url, string? Branch, string? CommitSha) ResolverEntradaGitHub(GerarRoteiroRequest request)
+        {
+            var urlPr = NormalizarCampoOpcional(request.UrlPullRequest);
+            var branch = NormalizarCampoOpcional(request.Branch);
+            var commitSha = NormalizarCampoOpcional(request.CommitSha);
+
+            if (!string.IsNullOrWhiteSpace(urlPr))
+            {
+                return (urlPr, branch, commitSha);
+            }
+
+            if (request.ProjetoId is > 0 && _repositorioRepository != null)
+            {
+                try
+                {
+                    var urlAlvo = NormalizarCampoOpcional(request.UrlAlvo);
+                    var prompt = NormalizarOpcional(request.Prompt);
+
+                    var repo = _repositorioRepository
+                        .listarRepositorios()
+                        .FirstOrDefault(r => r.ProjetoId == request.ProjetoId.Value && r.EstaAtivo);
+
+                    if (repo != null && !string.IsNullOrWhiteSpace(repo.UrlRepositorio) &&
+                        (!string.IsNullOrWhiteSpace(branch) ||
+                         !string.IsNullOrWhiteSpace(commitSha) ||
+                         string.IsNullOrWhiteSpace(urlAlvo) ||
+                         string.IsNullOrWhiteSpace(prompt)))
+                    {
+                        return (
+                            repo.UrlRepositorio.Trim(),
+                            branch ?? NormalizarOpcional(repo.BranchPadrao),
+                            commitSha ?? NormalizarOpcional(repo.HashCommit));
+                    }
+                }
+                catch
+                {
+                    // Ignora falha na leitura opcional de tb_repositorios_git (ex.: colunas legadas nulas)
+                }
+            }
+
+            return (null, branch, commitSha);
+        }
+
+        private static string? NormalizarCampoOpcional(string? valor)
+        {
+            if (string.IsNullOrWhiteSpace(valor)) return null;
+            var v = valor.Trim();
+            return v.Equals("null", StringComparison.OrdinalIgnoreCase) ||
+                   v.Equals("string", StringComparison.OrdinalIgnoreCase)
+                ? null
+                : v;
+        }
+
         private static string MontarPromptComContexto(
-            GerarRoteiroRequest request,
+            string? urlAlvo,
+            string? prompt,
             GitHubDiffContextoDto? gitCtx)
         {
             var partes = new List<string>();
 
-            if (!string.IsNullOrWhiteSpace(request.UrlAlvo))
+            if (!string.IsNullOrWhiteSpace(urlAlvo))
             {
-                partes.Add($"URL Alvo da aplicação: {request.UrlAlvo.Trim()}");
+                partes.Add($"URL Alvo da aplicação: {urlAlvo}");
             }
 
-            if (!string.IsNullOrWhiteSpace(request.Prompt))
+            if (!string.IsNullOrWhiteSpace(prompt))
             {
-                partes.Add($"Objetivo / Regra de negócio solicitada:\n{request.Prompt.Trim()}");
+                partes.Add($"Objetivo / Regra de negócio solicitada:\n{prompt}");
             }
 
             if (gitCtx != null)
@@ -250,6 +319,10 @@ namespace QoreAnalytics.Applications.Services
                 if (!string.IsNullOrWhiteSpace(gitCtx.ResumoDiff))
                 {
                     partes.Add($"Diff / Alterações:\n{gitCtx.ResumoDiff}");
+                }
+                if (string.IsNullOrWhiteSpace(prompt))
+                {
+                    partes.Add("Analise o commit/PR e os arquivos alterados acima para gerar casos de teste E2E e a matriz de rastreabilidade correspondentes.");
                 }
             }
 

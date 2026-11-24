@@ -29,9 +29,11 @@ namespace QoreAnalytics.Controllers
             {
                 if (request == null ||
                     (string.IsNullOrWhiteSpace(request.Prompt) &&
-                     string.IsNullOrWhiteSpace(request.UrlPullRequest)))
+                     string.IsNullOrWhiteSpace(request.UrlPullRequest) &&
+                     string.IsNullOrWhiteSpace(request.CommitSha) &&
+                     request.ProjetoId is not > 0))
                 {
-                    return BadRequest(new { mensagem = "Informe o prompt do fluxo ou a URL do Pull Request / Commit." });
+                    return BadRequest(new { mensagem = "Informe o prompt do fluxo, a URL do Pull Request / Commit ou um projetoId com repositório vinculado." });
                 }
 
                 GerarPlanoTesteDto resposta = await _gerador.GerarRoteiroAsync(request, ct);
@@ -39,7 +41,7 @@ namespace QoreAnalytics.Controllers
             }
             catch (DomainException ex)
             {
-                return BadRequest(new { mensagem = ex.Message });
+                return BadRequest(new { valido = false, mensagem = ex.Message });
             }
             catch (Exception e)
             {

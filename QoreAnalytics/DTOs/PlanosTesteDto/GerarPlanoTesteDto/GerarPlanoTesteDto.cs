@@ -7,6 +7,8 @@ namespace QoreAnalytics.DTOs.PlanosTesteDto.GerarPlanoTesteDto
     {
         public int? ProjetoId { get; set; }
         public string? UrlPullRequest { get; set; }
+        public string? Branch { get; set; }
+        public string? CommitSha { get; set; }
         public string? UrlAlvo { get; set; }
         public string Prompt { get; set; } = string.Empty;
         public string? GithubToken { get; set; }

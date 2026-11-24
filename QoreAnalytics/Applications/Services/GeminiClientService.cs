@@ -2,6 +2,7 @@ using Microsoft.Extensions.Options;
 using QoreAnalytics.Applications.Configurations;
 using QoreAnalytics.Exceptions;
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Text.Json;
 
 namespace QoreAnalytics.Applications.Services
@@ -11,19 +12,29 @@ namespace QoreAnalytics.Applications.Services
     /// </summary>
     public class GeminiClientService
     {
-        private static readonly TimeSpan CooldownDuracao = TimeSpan.FromSeconds(40);
+        private static readonly TimeSpan CooldownRateLimit = TimeSpan.FromSeconds(40);
+        private static readonly TimeSpan CooldownIndisponivel = TimeSpan.FromSeconds(20);
+        private static readonly TimeSpan TimeoutPorTentativa = TimeSpan.FromSeconds(12);
+        private static readonly TimeSpan OrcamentoTotalChamada = TimeSpan.FromSeconds(28);
         private static readonly ConcurrentDictionary<string, DateTimeOffset> CooldownPorModelo = new(StringComparer.OrdinalIgnoreCase);
 
         private static readonly string[] CadeiaFallbackPadrao =
         [
             "gemini-3.5-flash-lite",
-            "gemini-3.5-flash",
+            "gemini-flash-lite-latest",
+            "gemini-3.1-flash-lite",
+            "gemini-3-flash-preview",
+            "gemini-3.1-flash-lite-preview",
+            "gemini-3.8-flash",
+            "gemini-3.5-flash"
+        ];
+
+        private static readonly HashSet<string> ModelosDescontinuados = new(StringComparer.OrdinalIgnoreCase)
+        {
             "gemini-2.5-flash",
             "gemini-2.5-flash-lite",
-            "gemini-3.1-flash-lite",
-            "gemini-flash-lite-latest",
             "gemini-2.0-flash"
-        ];
+        };
 
         private readonly HttpClient _httpClient;
         private readonly IOptions<GeminiSettings> _geminiOptions;
@@ -51,6 +62,7 @@ namespace QoreAnalytics.Applications.Services
                 .Concat(CadeiaFallbackPadrao)
                 .Where(m => !string.IsNullOrWhiteSpace(m))
                 .Select(m => m.Replace("models/", "").Trim())
+                .Where(m => !ModelosDescontinuados.Contains(m))
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToList();
 
@@ -74,21 +86,32 @@ namespace QoreAnalytics.Applications.Services
                 generationConfig = new { responseMimeType = "application/json" }
             };
 
-            const int tentativasPorModelo = 2;
+            var swTotal = Stopwatch.StartNew();
 
-            foreach (var modelo in modelosDisponiveis)
+            for (var idx = 0; idx < modelosDisponiveis.Count; idx++)
             {
-                for (var tentativa = 1; tentativa <= tentativasPorModelo; tentativa++)
+                if (swTotal.Elapsed >= OrcamentoTotalChamada) break;
+
+                var modelo = modelosDisponiveis[idx];
+                // Faz 1 retry rápido apenas no modelo principal se der 503 momentâneo; demais fallbacks fazem 1 tentativa direta
+                var maxTentativas = idx == 0 ? 2 : 1;
+
+                for (var tentativa = 1; tentativa <= maxTentativas; tentativa++)
                 {
+                    if (swTotal.Elapsed >= OrcamentoTotalChamada) break;
+
                     try
                     {
+                        using var ctsTentativa = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                        ctsTentativa.CancelAfter(TimeoutPorTentativa);
+
                         using var req = new HttpRequestMessage(
                             HttpMethod.Post, $"models/{modelo}:generateContent");
                         req.Headers.Add("x-goog-api-key", cfg.ApiKey);
                         req.Content = JsonContent.Create(payload);
 
-                        using var response = await _httpClient.SendAsync(req, ct);
-                        var corpo = await response.Content.ReadAsStringAsync(ct);
+                        using var response = await _httpClient.SendAsync(req, ctsTentativa.Token);
+                        var corpo = await response.Content.ReadAsStringAsync(ctsTentativa.Token);
 
                         if (response.IsSuccessStatusCode)
                         {
@@ -100,13 +123,25 @@ namespace QoreAnalytics.Applications.Services
 
                         if (status == 404)
                         {
-                            CooldownPorModelo[modelo] = DateTimeOffset.UtcNow.AddMinutes(5);
+                            CooldownPorModelo[modelo] = DateTimeOffset.UtcNow.AddMinutes(30);
                             break;
                         }
 
-                        if (status is 429 or 503)
+                        if (status == 429)
                         {
-                            CooldownPorModelo[modelo] = DateTimeOffset.UtcNow.Add(CooldownDuracao);
+                            CooldownPorModelo[modelo] = DateTimeOffset.UtcNow.Add(CooldownRateLimit);
+                            break;
+                        }
+
+                        if (status == 503)
+                        {
+                            if (tentativa < maxTentativas)
+                            {
+                                await Task.Delay(700, ct);
+                                continue;
+                            }
+
+                            CooldownPorModelo[modelo] = DateTimeOffset.UtcNow.Add(CooldownIndisponivel);
                             break;
                         }
 
@@ -119,18 +154,25 @@ namespace QoreAnalytics.Applications.Services
                     {
                         throw;
                     }
-                    catch (TaskCanceledException)
+                    catch (OperationCanceledException)
                     {
-                        // Timeout transitório: tenta novamente ou avança para o próximo modelo
+                        // Timeout por tentativa: coloca em cooldown curto e avança para o próximo modelo
+                        CooldownPorModelo[modelo] = DateTimeOffset.UtcNow.Add(CooldownIndisponivel);
+                        break;
                     }
                     catch (HttpRequestException)
                     {
-                        // Falha transitória de rede: tenta novamente ou avança para o próximo modelo
+                        // Falha transitória de rede
+                        if (tentativa >= maxTentativas)
+                        {
+                            CooldownPorModelo[modelo] = DateTimeOffset.UtcNow.Add(CooldownIndisponivel);
+                            break;
+                        }
                     }
 
-                    if (tentativa < tentativasPorModelo)
+                    if (tentativa < maxTentativas)
                     {
-                        await Task.Delay(TimeSpan.FromSeconds(2 * tentativa), ct);
+                        await Task.Delay(700, ct);
                     }
                 }
             }
