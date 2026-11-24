@@ -473,7 +473,7 @@ public partial class QaAnalitycsContext : DbContext
                 .HasForeignKey(d => d.UsuarioId)
                 .HasConstraintName("fk_tokens_atualizacao_usuario");
         });
-
+        
         modelBuilder.Entity<TbUsuario>(entity =>
         {
             entity.HasKey(e => e.Id).HasName("pk_usuarios");
@@ -493,6 +493,9 @@ public partial class QaAnalitycsContext : DbContext
                 .HasDefaultValueSql("now()")
                 .HasColumnName("criado_em");
             entity.Property(e => e.Email).HasColumnName("email");
+            entity.Property(e => e.Empresa)
+                .HasMaxLength(100)
+                .HasColumnName("empresa");
             entity.Property(e => e.EstaAtivo)
                 .HasDefaultValue(true)
                 .HasColumnName("esta_ativo");

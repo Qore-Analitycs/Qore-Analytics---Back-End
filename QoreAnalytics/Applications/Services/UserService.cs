@@ -53,7 +53,8 @@ namespace QoreAnalytics.Applications.Services
                     Id = usuario.Perfil.Id,
                     Nome = usuario.Perfil.Nome.ToString()
                 },
-                Imagem = usuario.FotoCaminho ?? null
+                Imagem = usuario.FotoCaminho ?? null,
+                Empresa = usuario.Empresa
             };
         }
 
@@ -70,7 +71,8 @@ namespace QoreAnalytics.Applications.Services
                 Email = criarUsuarioDto.Email,
                 EstaAtivo = true,
                 HashSenha = CriptografiaUsuario.CriptografarSenha(criarUsuarioDto.Senha),
-                PerfilId = criarUsuarioDto.PerfilId
+                PerfilId = criarUsuarioDto.PerfilId,
+                Empresa = criarUsuarioDto.Empresa
 
             };
             _userRepository.CriarUsuario(novoUsuario);

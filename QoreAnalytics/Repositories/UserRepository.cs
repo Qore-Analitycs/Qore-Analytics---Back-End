@@ -108,6 +108,7 @@ namespace QoreAnalytics.Repositories
                     Email = u.Email,
                     Ativo = u.EstaAtivo,
                     Cargo = new CargoDto { Id = u.PerfilId, Nome = u.Perfil.Nome.ToString() },
+                    Empresa = u.Empresa,
                     Imagem = u.FotoCaminho != null ? $"https://localhost:7268{u.FotoCaminho}" : null
                 }).ToList()
             };
