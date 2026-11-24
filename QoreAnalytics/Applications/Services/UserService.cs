@@ -24,12 +24,12 @@ namespace QoreAnalytics.Applications.Services
         }
 
         public UsuarioPaginadoDto ObterUsuarios(
-    int? pagina, int? tamanhoPagina, string? nome, int? cargo, bool? status)
+    int? pagina, int? tamanhoPagina, string? nome, int? cargo, bool? status, string? empresa)
         {
             int paginaAtual = Math.Max(pagina ?? 1, 1);
             int tamanho = Math.Clamp(tamanhoPagina ?? 10, 1, 100);
 
-            UsuarioPaginadoDto resultado = _userRepository.ObterUsuarios(paginaAtual, tamanho, nome, cargo, status);
+            UsuarioPaginadoDto resultado = _userRepository.ObterUsuarios(paginaAtual, tamanho, nome, cargo, status, empresa);
             
             resultado.PorCargo = _userRepository.ContarPorCargo();
             return resultado;

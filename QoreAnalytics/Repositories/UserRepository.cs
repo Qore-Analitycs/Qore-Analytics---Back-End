@@ -71,7 +71,7 @@ namespace QoreAnalytics.Repositories
         }
 
         public UsuarioPaginadoDto ObterUsuarios(
-    int pagina, int tamanhoPagina, string? nome, int? cargo, bool? status)
+    int pagina, int tamanhoPagina, string? nome, int? cargo, bool? status, string? empresa)
         {
             var query = _context.TbUsuarios
                 .Include(u => u.Perfil)
@@ -87,6 +87,9 @@ namespace QoreAnalytics.Repositories
             if (!string.IsNullOrWhiteSpace(nome))
                 query = query.Where(u => EF.Functions.ILike(u.Nome, $"%{nome}%"));
 
+            if (!string.IsNullOrWhiteSpace(empresa))
+                query = query.Where(u => EF.Functions.ILike(u.Empresa, $"%{empresa}%"));
+
             var total = query.Count();
 
             var itens = query
@@ -98,8 +101,6 @@ namespace QoreAnalytics.Repositories
 
             return new UsuarioPaginadoDto
             {
-                //Pagina = pagina,
-                //TamanhoPagina = tamanhoPagina,
                 TotalItens = total,
                 Itens = itens.Select(u => new ListarUsuarioDto
                 {

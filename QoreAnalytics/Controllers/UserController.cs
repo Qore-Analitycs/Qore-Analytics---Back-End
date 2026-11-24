@@ -23,9 +23,10 @@ namespace QoreAnalytics.Controllers
             [FromQuery] int? pagina,
             [FromQuery] int? cargo,
             [FromQuery] bool? status,
+            [FromQuery] string? empresa,
             [FromQuery] int? tamanhoPagina)
         {
-            PaginadoDto<ListarUsuarioDto> usuarios = _userService.ObterUsuarios(pagina, tamanhoPagina, nome, cargo, status);
+            PaginadoDto<ListarUsuarioDto> usuarios = _userService.ObterUsuarios(pagina, tamanhoPagina, nome, cargo, status, empresa);
             return Ok(usuarios);
         }
 

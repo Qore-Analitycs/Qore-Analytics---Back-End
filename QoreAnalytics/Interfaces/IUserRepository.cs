@@ -6,7 +6,7 @@ namespace QoreAnalytics.Interfaces
 {
     public interface IUserRepository
     {
-        UsuarioPaginadoDto ObterUsuarios(int pagina, int tamanhoPagina, string? nome, int? cargo, bool? status);
+        UsuarioPaginadoDto ObterUsuarios(int pagina, int tamanhoPagina, string? nome, int? cargo, bool? status, string? empresa);
         List<ContagemPorCargoDto> ContarPorCargo();
         TbUsuario? ObterUsuarioPorId(Guid id);
         TbUsuario? ObterUsuarioPorEmail(string email);
