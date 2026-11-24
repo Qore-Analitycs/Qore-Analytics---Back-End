@@ -1,6 +1,8 @@
 using QoreAnalytics.Applications.Autenticacao;
 using QoreAnalytics.Applications.Autentication;
 using QoreAnalytics.DTOs.AutenticacaoDto;
+using QoreAnalytics.DTOs.PaginadoDto;
+using QoreAnalytics.DTOs.PaginadoDto.UsuarioPaginadoDto;
 using QoreAnalytics.DTOs.UserDto;
 using QoreAnalytics.Exceptions;
 using QoreAnalytics.Interfaces;
@@ -21,26 +23,16 @@ namespace QoreAnalytics.Applications.Services
             _armazenamento = armazenamento;
         }
 
-        public List<ListarUsuarioDto> ObterUsuarios(int? pagina, string? nome, int? cargo, bool? status, int? tamanhoPagina)
+        public UsuarioPaginadoDto ObterUsuarios(
+    int? pagina, int? tamanhoPagina, string? nome, int? cargo, bool? status)
         {
-            List<TbUsuario> usuarios = _userRepository.ObterUsuarios(pagina ?? 1, tamanhoPagina ?? 10, nome, cargo, status);
+            int paginaAtual = Math.Max(pagina ?? 1, 1);
+            int tamanho = Math.Clamp(tamanhoPagina ?? 10, 1, 100);
 
-            List<ListarUsuarioDto> usuariosDto = usuarios
-                .Select(usuario => new ListarUsuarioDto
-            {
-                Id = usuario.Id,
-                Nome = usuario.Nome,
-                Email = usuario.Email,
-                Ativo = usuario.EstaAtivo,
-                Cargo = new CargoDto
-                {
-                    Id = usuario.Perfil.Id,
-                    Nome = usuario.Perfil.Nome.ToString()
-                },
-                Imagem = usuario.FotoCaminho != null ? $"https://localhost:7268{usuario.FotoCaminho}" : null
-            }).ToList();
-
-            return usuariosDto;
+            UsuarioPaginadoDto resultado = _userRepository.ObterUsuarios(paginaAtual, tamanho, nome, cargo, status);
+            
+            resultado.PorCargo = _userRepository.ContarPorCargo();
+            return resultado;
         }
 
         public ListarUsuarioDto ObterUsuarioPorId(Guid id)

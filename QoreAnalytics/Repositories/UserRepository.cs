@@ -1,6 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 using OpenTelemetry.Trace;
 using QoreAnalytics.Context;
+using QoreAnalytics.DTOs.PaginadoDto.UsuarioPaginadoDto;
+using QoreAnalytics.DTOs.UserDto;
 using QoreAnalytics.Interfaces;
 using QoreAnalytics.Models;
 
@@ -68,12 +70,13 @@ namespace QoreAnalytics.Repositories
             return _context.TbUsuarios.Include(u => u.Perfil).FirstOrDefault(u => u.Id == id);
         }
 
-        public List<TbUsuario> ObterUsuarios(int pagina, int tamanhoPagina, string? nome, int? cargo, bool? status)
+        public UsuarioPaginadoDto ObterUsuarios(
+    int pagina, int tamanhoPagina, string? nome, int? cargo, bool? status)
         {
             var query = _context.TbUsuarios
-       .Include(u => u.Perfil)
-       .AsNoTracking()
-       .AsQueryable();
+                .Include(u => u.Perfil)
+                .AsNoTracking()
+                .AsQueryable();
 
             if (status.HasValue)
                 query = query.Where(u => u.EstaAtivo == status.Value);
@@ -84,16 +87,46 @@ namespace QoreAnalytics.Repositories
             if (!string.IsNullOrWhiteSpace(nome))
                 query = query.Where(u => EF.Functions.ILike(u.Nome, $"%{nome}%"));
 
-            var total = query.Count(); // conta ANTES do Skip/Take
+            var total = query.Count();
 
             var itens = query
-                .OrderBy(u => u.Nome)          // ordenação é obrigatória
-                .ThenBy(u => u.Id)             // desempate para a ordem ser estável
+                .OrderBy(u => u.Nome)
+                .ThenBy(u => u.Id)
                 .Skip((pagina - 1) * tamanhoPagina)
                 .Take(tamanhoPagina)
                 .ToList();
 
-            return (itens);
+            return new UsuarioPaginadoDto
+            {
+                //Pagina = pagina,
+                //TamanhoPagina = tamanhoPagina,
+                TotalItens = total,
+                Itens = itens.Select(u => new ListarUsuarioDto
+                {
+                    Id = u.Id,
+                    Nome = u.Nome,
+                    Email = u.Email,
+                    Ativo = u.EstaAtivo,
+                    Cargo = new CargoDto { Id = u.PerfilId, Nome = u.Perfil.Nome.ToString() },
+                    Imagem = u.FotoCaminho != null ? $"https://localhost:7268{u.FotoCaminho}" : null
+                }).ToList()
+            };
+        }
+
+        public List<ContagemPorCargoDto> ContarPorCargo()
+        {
+            return _context.TbUsuarios
+                .AsNoTracking()
+                .GroupBy(u => new { u.PerfilId, u.Perfil.Nome })
+                .Select(g => new { g.Key.PerfilId, g.Key.Nome, Quantidade = g.Count() })
+                .AsEnumerable() // o ToString() do enum roda em memória
+                .Select(x => new ContagemPorCargoDto
+                {
+                    CargoId = x.PerfilId,
+                    Nome = x.Nome.ToString(),
+                    Quantidade = x.Quantidade
+                })
+                .ToList();
         }
     }
 }

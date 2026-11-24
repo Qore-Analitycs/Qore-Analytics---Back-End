@@ -1,5 +1,6 @@
 ﻿using Microsoft.AspNetCore.Mvc;
 using QoreAnalytics.Applications.Services;
+using QoreAnalytics.DTOs.PaginadoDto;
 using QoreAnalytics.DTOs.UserDto;
 using QoreAnalytics.Models;
 using System.Security.Claims;
@@ -17,14 +18,14 @@ namespace QoreAnalytics.Controllers
         }
 
         [HttpGet("usuarios")]
-        public ActionResult<List<ListarUsuarioDto>> ObterUsuarios(
+        public ActionResult<PaginadoDto<ListarUsuarioDto>> ObterUsuarios(
             [FromQuery] string? nome,
             [FromQuery] int? pagina,
             [FromQuery] int? cargo,
             [FromQuery] bool? status,
             [FromQuery] int? tamanhoPagina)
         {
-            List<ListarUsuarioDto> usuarios = _userService.ObterUsuarios(pagina, nome, cargo, status, tamanhoPagina);
+            PaginadoDto<ListarUsuarioDto> usuarios = _userService.ObterUsuarios(pagina, tamanhoPagina, nome, cargo, status);
             return Ok(usuarios);
         }
 
