@@ -1,15 +1,41 @@
 using Microsoft.Extensions.Options;
 using QoreAnalytics.Applications.Configurations;
 using QoreAnalytics.Exceptions;
+using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Text.Json;
 
 namespace QoreAnalytics.Applications.Services
 {
     /// <summary>
-    /// Cliente HTTP compartilhado para chamadas à API do Google Gemini com fallback de modelos e retry.
+    /// Cliente HTTP compartilhado para chamadas à API do Google Gemini com cadeia de fallback multi-modelo e cooldown automático.
     /// </summary>
     public class GeminiClientService
     {
+        private static readonly TimeSpan CooldownRateLimit = TimeSpan.FromSeconds(40);
+        private static readonly TimeSpan CooldownIndisponivel = TimeSpan.FromSeconds(20);
+        private static readonly TimeSpan TimeoutPorTentativa = TimeSpan.FromSeconds(12);
+        private static readonly TimeSpan OrcamentoTotalChamada = TimeSpan.FromSeconds(28);
+        private static readonly ConcurrentDictionary<string, DateTimeOffset> CooldownPorModelo = new(StringComparer.OrdinalIgnoreCase);
+
+        private static readonly string[] CadeiaFallbackPadrao =
+        [
+            "gemini-3.5-flash-lite",
+            "gemini-flash-lite-latest",
+            "gemini-3.1-flash-lite",
+            "gemini-3-flash-preview",
+            "gemini-3.1-flash-lite-preview",
+            "gemini-3.8-flash",
+            "gemini-3.5-flash"
+        ];
+
+        private static readonly HashSet<string> ModelosDescontinuados = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "gemini-2.5-flash",
+            "gemini-2.5-flash-lite",
+            "gemini-2.0-flash"
+        };
+
         private readonly HttpClient _httpClient;
         private readonly IOptions<GeminiSettings> _geminiOptions;
 
@@ -31,17 +57,27 @@ namespace QoreAnalytics.Applications.Services
                 throw new DomainException("A chave da API do Gemini não está configurada.");
             }
 
-            var modelos = new[] { cfg.Model }
+            var modelosConfigurados = new[] { cfg.Model }
                 .Concat(cfg.ModelosReserva ?? [])
+                .Concat(CadeiaFallbackPadrao)
                 .Where(m => !string.IsNullOrWhiteSpace(m))
                 .Select(m => m.Replace("models/", "").Trim())
-                .Distinct()
+                .Where(m => !ModelosDescontinuados.Contains(m))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToList();
 
-            if (modelos.Count == 0)
+            if (modelosConfigurados.Count == 0)
             {
                 throw new DomainException("Nenhum modelo de IA configurado.");
             }
+
+            var agora = DateTimeOffset.UtcNow;
+            var modelosDisponiveis = modelosConfigurados
+                .Where(m => !EstaEmCooldown(m, agora))
+                .Concat(modelosConfigurados
+                    .Where(m => EstaEmCooldown(m, agora))
+                    .OrderBy(m => CooldownPorModelo.GetValueOrDefault(m)))
+                .ToList();
 
             var payload = new
             {
@@ -50,32 +86,66 @@ namespace QoreAnalytics.Applications.Services
                 generationConfig = new { responseMimeType = "application/json" }
             };
 
-            const int tentativasPorModelo = 2;
+            var swTotal = Stopwatch.StartNew();
 
-            foreach (var modelo in modelos)
+            for (var idx = 0; idx < modelosDisponiveis.Count; idx++)
             {
-                for (var tentativa = 1; tentativa <= tentativasPorModelo; tentativa++)
+                if (swTotal.Elapsed >= OrcamentoTotalChamada) break;
+
+                var modelo = modelosDisponiveis[idx];
+                // Faz 1 retry rápido apenas no modelo principal se der 503 momentâneo; demais fallbacks fazem 1 tentativa direta
+                var maxTentativas = idx == 0 ? 2 : 1;
+
+                for (var tentativa = 1; tentativa <= maxTentativas; tentativa++)
                 {
+                    if (swTotal.Elapsed >= OrcamentoTotalChamada) break;
+
                     try
                     {
+                        using var ctsTentativa = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                        ctsTentativa.CancelAfter(TimeoutPorTentativa);
+
                         using var req = new HttpRequestMessage(
                             HttpMethod.Post, $"models/{modelo}:generateContent");
                         req.Headers.Add("x-goog-api-key", cfg.ApiKey);
                         req.Content = JsonContent.Create(payload);
 
-                        using var response = await _httpClient.SendAsync(req, ct);
-                        var corpo = await response.Content.ReadAsStringAsync(ct);
+                        using var response = await _httpClient.SendAsync(req, ctsTentativa.Token);
+                        var corpo = await response.Content.ReadAsStringAsync(ctsTentativa.Token);
 
                         if (response.IsSuccessStatusCode)
                         {
+                            CooldownPorModelo.TryRemove(modelo, out _);
                             return LimparCercasMarkdown(ExtrairTexto(corpo));
                         }
 
                         var status = (int)response.StatusCode;
 
-                        if (status == 404) break;
+                        if (status == 404)
+                        {
+                            CooldownPorModelo[modelo] = DateTimeOffset.UtcNow.AddMinutes(30);
+                            break;
+                        }
 
-                        if (status is not (429 or 500 or 503 or 504))
+                        if (status == 429)
+                        {
+                            CooldownPorModelo[modelo] = DateTimeOffset.UtcNow.Add(CooldownRateLimit);
+                            break;
+                        }
+
+                        if (status == 503)
+                        {
+                            if (tentativa < maxTentativas)
+                            {
+                                await Task.Delay(700, ct);
+                                continue;
+                            }
+
+                            CooldownPorModelo[modelo] = DateTimeOffset.UtcNow.Add(CooldownIndisponivel);
+                            break;
+                        }
+
+                        if (status is not (500 or 504))
                         {
                             throw new DomainException("Não foi possível processar a solicitação na IA.");
                         }
@@ -84,18 +154,25 @@ namespace QoreAnalytics.Applications.Services
                     {
                         throw;
                     }
-                    catch (TaskCanceledException)
+                    catch (OperationCanceledException)
                     {
-                        // Timeout transitório: tenta novamente antes de passar ao próximo modelo
+                        // Timeout por tentativa: coloca em cooldown curto e avança para o próximo modelo
+                        CooldownPorModelo[modelo] = DateTimeOffset.UtcNow.Add(CooldownIndisponivel);
+                        break;
                     }
                     catch (HttpRequestException)
                     {
-                        // Falha transitória de rede: tenta novamente antes de passar ao próximo modelo
+                        // Falha transitória de rede
+                        if (tentativa >= maxTentativas)
+                        {
+                            CooldownPorModelo[modelo] = DateTimeOffset.UtcNow.Add(CooldownIndisponivel);
+                            break;
+                        }
                     }
 
-                    if (tentativa < tentativasPorModelo)
+                    if (tentativa < maxTentativas)
                     {
-                        await Task.Delay(TimeSpan.FromSeconds(2 * tentativa), ct);
+                        await Task.Delay(700, ct);
                     }
                 }
             }
@@ -103,6 +180,9 @@ namespace QoreAnalytics.Applications.Services
             throw new DomainException(
                 "A IA está sobrecarregada no momento. Tente novamente em instantes.");
         }
+
+        private static bool EstaEmCooldown(string modelo, DateTimeOffset agora) =>
+            CooldownPorModelo.TryGetValue(modelo, out var expiraEm) && expiraEm > agora;
 
         private static string ExtrairTexto(string corpo)
         {
@@ -129,21 +209,39 @@ namespace QoreAnalytics.Applications.Services
         private static string LimparCercasMarkdown(string texto)
         {
             var limpo = texto.Trim();
-            if (!limpo.StartsWith("```", StringComparison.Ordinal))
+            if (limpo.StartsWith("```", StringComparison.Ordinal))
             {
-                return limpo;
+                var quebra = limpo.IndexOf('\n');
+                var fim = limpo.LastIndexOf("```", StringComparison.Ordinal);
+                if (quebra >= 0 && fim > quebra + 1)
+                {
+                    limpo = limpo[(quebra + 1)..fim].Trim();
+                }
+                else
+                {
+                    limpo = limpo.Replace("```json", string.Empty, StringComparison.OrdinalIgnoreCase)
+                                 .Replace("```", string.Empty)
+                                 .Trim();
+                }
             }
 
-            var quebra = limpo.IndexOf('\n');
-            var fim = limpo.LastIndexOf("```", StringComparison.Ordinal);
-            if (quebra >= 0 && fim > quebra + 1)
+            // Se a IA colocar texto explicativo antes/depois do JSON, recorta apenas o bloco JSON principal
+            var ehArrayRaiz = limpo.TrimStart().StartsWith('[') && (limpo.IndexOf('{') < 0 || limpo.IndexOf('[') < limpo.IndexOf('{'));
+            var inicio = ehArrayRaiz ? limpo.IndexOf('[') : limpo.IndexOf('{');
+            var fechamento = ehArrayRaiz ? ']' : '}';
+
+            if (inicio < 0)
             {
-                return limpo[(quebra + 1)..fim].Trim();
+                inicio = limpo.IndexOf('[');
+                fechamento = ']';
             }
 
-            return limpo.Replace("```json", string.Empty, StringComparison.OrdinalIgnoreCase)
-                        .Replace("```", string.Empty)
-                        .Trim();
+            if (inicio < 0) return limpo;
+
+            var ultimoFechamento = limpo.LastIndexOf(fechamento);
+            return ultimoFechamento > inicio
+                ? limpo[inicio..(ultimoFechamento + 1)].Trim()
+                : limpo;
         }
     }
 }

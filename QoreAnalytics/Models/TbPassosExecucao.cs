@@ -1,4 +1,5 @@
-﻿using System;
+﻿using QoreAnalytics.Enums;
+using System;
 using System.Collections.Generic;
 
 namespace QoreAnalytics.Models;
@@ -14,6 +15,8 @@ public partial class TbPassosExecucao
     public int DuracaoMs { get; set; }
 
     public int TimestampRelativoMs { get; set; }
+
+    public TpStatusPasso StatusPasso { get; set; } = TpStatusPasso.PENDENTE;
 
     public short NumeroPasso { get; set; }
 

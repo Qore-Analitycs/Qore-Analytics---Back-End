@@ -1,4 +1,5 @@
-﻿using System;
+﻿using QoreAnalytics.Enums;
+using System;
 using System.Collections.Generic;
 
 namespace QoreAnalytics.Models;
@@ -14,6 +15,10 @@ public partial class TbExecucoesTeste
     public int? PlanoTesteId { get; set; }
 
     public int? CommitGitId { get; set; }
+
+    public TpStatusExecucao StatusExecucao { get; set; } = TpStatusExecucao.PENDENTE;
+
+    public TpStatusDod StatusDod { get; set; } = TpStatusDod.PENDENTE;
 
     public short PassosAprovados { get; set; }
 
