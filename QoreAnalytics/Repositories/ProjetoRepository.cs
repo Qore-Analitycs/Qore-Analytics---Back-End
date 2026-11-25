@@ -18,6 +18,7 @@ namespace QoreAnalytics.Repositories
         {
             return _context.TbProjetos
                 .Include(p => p.Usuarios)
+                    .ThenInclude(u => u.Perfil)
                 .AsNoTracking()
                 .OrderByDescending(p => p.CriadoEm)
                 .ToList();
@@ -27,6 +28,7 @@ namespace QoreAnalytics.Repositories
         {
             return _context.TbProjetos
                 .Include(p => p.Usuarios)
+                    .ThenInclude(u => u.Perfil)
                 .FirstOrDefault(p => p.Id == id);
         }
 

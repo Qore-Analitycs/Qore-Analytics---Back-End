@@ -1,4 +1,5 @@
-﻿using System;
+﻿using QoreAnalytics.Enums;
+using System;
 using System.Collections.Generic;
 
 namespace QoreAnalytics.Models;
@@ -12,6 +13,8 @@ public partial class TbAvaliacoesDod
     public int Id { get; set; }
 
     public int ExecucaoTesteId { get; set; }
+
+    public TpDecisaoDod DecisaoParecer { get; set; }
 
     public string HashAssinatura { get; set; } = null!;
 

@@ -2,6 +2,7 @@ using ModelContextProtocol.Client;
 using QoreAnalytics.DTOs.PlanosTesteDto.GerarPlanoTesteDto;
 using QoreAnalytics.DTOs.PlaywrightDto;
 using QoreAnalytics.Exceptions;
+using QoreAnalytics.Interfaces;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
@@ -12,7 +13,7 @@ namespace QoreAnalytics.Applications.Services
     /// <summary>
     /// Orquestra o loop entre Gemini (decisão) e PlaywrightService / @playwright/mcp (execução real no navegador).
     /// </summary>
-    public class PlaywrightAgenteService
+    public class PlaywrightAgenteService : IExecutorPlaywright
     {
         private const int MaxSnapshotChars = 25000;
 
@@ -127,11 +128,15 @@ Regras:
         /// <summary>
         /// Prepara o registro ao vivo da suíte antes de iniciar a execução (útil para resposta 202 ao vivo).
         /// </summary>
-        public int PrepararExecucaoPassos(ExecutarPassosMcpRequest request)
+        public int PrepararExecucaoPassos(
+            ExecutarPassosMcpRequest request,
+            ExecucaoContextoMetadados? metadados = null)
         {
             ValidarRequisicaoPassos(request);
 
             var execucaoId = _store.ReservarId(request.ExecucaoId);
+            LimparEvidenciasAntigasSeNovoId(execucaoId);
+
             var titulo = string.IsNullOrWhiteSpace(request.Titulo)
                 ? $"Execução E2E #{execucaoId}"
                 : request.Titulo.Trim();
@@ -142,6 +147,11 @@ Regras:
                 Codigo = string.IsNullOrWhiteSpace(p.Codigo) ? $"TC-{idx + 1:D2}" : p.Codigo,
                 Titulo = p.Titulo,
                 Tipo = string.IsNullOrWhiteSpace(p.Tipo) ? "Funcional" : p.Tipo,
+                Acao = p.Acao,
+                Alvo = p.Alvo,
+                DadosTeste = p.DadosTeste,
+                Descricao = p.Descricao,
+                ResultadoEsperado = p.ResultadoEsperado,
                 CriterioMinimo = p.CriterioMinimo,
                 Status = "Pendente"
             }).ToList();
@@ -149,13 +159,25 @@ Regras:
             var relatorio = new RelatorioExecucaoMcpDto
             {
                 ExecucaoId = execucaoId,
+                PlanoTesteId = metadados?.PlanoTesteId ?? request.PlanoTesteId,
+                ProjetoId = metadados?.ProjetoId ?? request.ProjetoId,
+                ProjetoNome = metadados?.ProjetoNome,
                 Titulo = titulo,
                 UrlAlvo = request.UrlAlvo.Trim(),
                 StatusGeral = "Executando",
+                StatusDod = "PENDENTE",
+                FocoTeste = string.IsNullOrWhiteSpace(request.FocoTeste) ? "Caminho Feliz" : request.FocoTeste.Trim(),
+                Impacto = string.IsNullOrWhiteSpace(request.Impacto) ? "Médio" : request.Impacto.Trim(),
+                ArquivosAlterados = request.ArquivosAlterados?.ToList() ?? new List<string>(),
+                PreCondicoes = request.PreCondicoes?.ToList() ?? new List<string>(),
+                CriteriosMinimosAceitacao = request.CriteriosMinimosAceitacao?.ToList() ?? new List<string>(),
+                MatrizRastreabilidade = request.MatrizRastreabilidade?.ToList() ?? new List<RequisitoDto>(),
+                CommitInfo = request.CommitInfo,
                 IniciadoEm = DateTime.UtcNow,
                 TotalPassos = passosIniciais.Count,
                 PassosCriterioMinimoTotal = passosIniciais.Count(p => p.CriterioMinimo),
                 LiveUrl = $"/api/Playwright/execucoes/{execucaoId}/live",
+                ExecutadoPor = metadados?.ExecutadoPor,
                 Logs = new List<string> { $"[{DateTime.Now:HH:mm:ss}] Execução #{execucaoId} iniciada ({passosIniciais.Count} casos de teste)." },
                 Passos = passosIniciais
             };
@@ -169,12 +191,13 @@ Regras:
             CancellationToken ct = default)
         {
             var execucaoId = PrepararExecucaoPassos(request);
-            return await ExecutarPassosCoreAsync(execucaoId, request, ct);
+            return await ExecutarPassosCoreAsync(execucaoId, request, null, ct);
         }
 
         public async Task<RelatorioExecucaoMcpDto> ExecutarPassosCoreAsync(
             int execucaoId,
             ExecutarPassosMcpRequest request,
+            Func<int, ResultadoPassoMcpDto, long, Task>? aoConcluirPassoAsync = null,
             CancellationToken ct = default)
         {
             var swTotal = Stopwatch.StartNew();
@@ -244,11 +267,32 @@ Regras:
                         item.Erro = erro;
                         item.ScreenshotDepoisUrl = printDepois;
                         item.Acoes = acoesPasso;
+                        r.PassosAprovados = r.Passos.Count(p => p.Status == "Aprovado");
+                        r.PassosFalhos = r.Passos.Count(p => p.Status == "Falho");
+                        r.ConformidadePercentual = r.TotalPassos > 0
+                            ? (int)Math.Round(r.PassosAprovados * 100.0 / r.TotalPassos)
+                            : 0;
                     });
 
                     _store.AdicionarLog(execucaoId, ok
                         ? $"[{codigo}] APROVADO ({swPasso.ElapsedMilliseconds} ms) — {diagnostico}"
                         : $"[{codigo}] FALHOU ({swPasso.ElapsedMilliseconds} ms) — {erro ?? diagnostico}");
+
+                    if (aoConcluirPassoAsync != null)
+                    {
+                        var passoAtualizado = _store.ObterSnapshot(execucaoId)?.Passos[idx];
+                        if (passoAtualizado != null)
+                        {
+                            try
+                            {
+                                await aoConcluirPassoAsync(numeroPasso, passoAtualizado, swTotal.ElapsedMilliseconds);
+                            }
+                            catch (Exception cbEx)
+                            {
+                                _store.AdicionarLog(execucaoId, $"Aviso ao persistir passo {codigo}: {cbEx.Message}");
+                            }
+                        }
+                    }
                 }
 
                 var snap = _store.ObterSnapshot(execucaoId)!;
@@ -278,6 +322,14 @@ Regras:
             {
                 statusFinal = "Falho";
                 resumoFinal = $"Erro durante a execução: {ex.Message}";
+                _store.Atualizar(execucaoId, r =>
+                {
+                    foreach (var p in r.Passos.Where(x => x.Status is "Pendente" or "Executando"))
+                    {
+                        p.Status = "Falho";
+                        p.Erro ??= ex.Message;
+                    }
+                });
                 _store.AdicionarLog(execucaoId, $"ERRO FATAL: {ex.Message}");
             }
             finally
@@ -307,6 +359,9 @@ Regras:
                     r.PassosCriterioMinimoTotal = r.Passos.Count(p => p.CriterioMinimo);
                     r.PassosCriterioMinimoAprovados = r.Passos.Count(p => p.CriterioMinimo && p.Status == "Aprovado");
                     r.CriteriosMinimosAtingidos = r.PassosCriterioMinimoTotal == 0 || r.PassosCriterioMinimoAprovados == r.PassosCriterioMinimoTotal;
+                    r.ConformidadePercentual = r.TotalPassos > 0
+                        ? (int)Math.Round(r.PassosAprovados * 100.0 / r.TotalPassos)
+                        : 0;
                     r.VideoUrl = videoUrl;
                     r.FinalizadoEm = DateTime.UtcNow;
                     r.DuracaoTotalMs = swTotal.ElapsedMilliseconds;
@@ -468,6 +523,30 @@ Regras:
             }
         }
 
+        public string ObterPastaEvidencias(int execucaoId) =>
+            _playwright.ObterPastaEvidencias(execucaoId);
+
+        private void LimparEvidenciasAntigasSeNovoId(int execucaoId)
+        {
+            if (execucaoId <= 0) return;
+
+            var pasta = _playwright.ObterPastaEvidencias(execucaoId);
+            if (!Directory.Exists(pasta)) return;
+
+            foreach (var arquivo in Directory.GetFiles(pasta))
+            {
+                var nome = Path.GetFileName(arquivo);
+                if (nome.Equals("live.png", StringComparison.OrdinalIgnoreCase) ||
+                    nome.Equals("live.tmp.png", StringComparison.OrdinalIgnoreCase) ||
+                    nome.EndsWith(".webm", StringComparison.OrdinalIgnoreCase) ||
+                    (nome.StartsWith("tc_", StringComparison.OrdinalIgnoreCase) &&
+                     nome.EndsWith(".png", StringComparison.OrdinalIgnoreCase)))
+                {
+                    try { File.Delete(arquivo); } catch { }
+                }
+            }
+        }
+
         private static void ValidarRequisicaoPassos(ExecutarPassosMcpRequest request)
         {
             if (string.IsNullOrWhiteSpace(request.UrlAlvo))
@@ -510,6 +589,7 @@ Regras:
         {
             var sb = new StringBuilder();
             sb.AppendLine($"OBJETIVO DO TESTE:\n{objetivo}\n");
+            sb.AppendLine(TestDataGerador.GerarBlocoPrompt(historico.Count + 1));
 
             if (historico.Count > 0)
             {

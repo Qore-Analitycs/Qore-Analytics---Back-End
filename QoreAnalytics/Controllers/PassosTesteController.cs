@@ -1,122 +1,52 @@
 using Microsoft.AspNetCore.Mvc;
-using QoreAnalytics.Applications.Services;
-using QoreAnalytics.DTOs.PassosTesteDto;
+using QoreAnalytics.DTOs.PlanosTesteDto.GerarPlanoTesteDto;
 using QoreAnalytics.Exceptions;
+using QoreAnalytics.Interfaces;
 
 namespace QoreAnalytics.Controllers
 {
     /// <summary>
-    /// Endpoints REST para gerenciamento dos passos de teste vinculados aos planos de teste.
+    /// Endpoint único que recebe o prompt (e PR opcional) para gerar o roteiro e preencher a tela antes da execução.
     /// </summary>
     [Route("api/[controller]")]
     [ApiController]
     public class PassosTesteController : ControllerBase
     {
-        private readonly PassosTesteService _service;
+        private readonly IGeradorPlanoTeste _gerador;
 
-        public PassosTesteController(PassosTesteService service)
+        public PassosTesteController(IGeradorPlanoTeste gerador)
         {
-            _service = service;
+            _gerador = gerador;
         }
 
-        // GET: api/PassosTeste
-        //[HttpGet]
-        //public ActionResult<List<LerPassosTesteDto>> Listar()
-        //{
-        //    var passos = _service.Listar();
-        //    return Ok(passos);
-        //}
-
-        //// GET: api/PassosTeste/plano/{planoTesteId}
-        //[HttpGet("plano/{planoTesteId}")]
-        //public ActionResult<List<LerPassosTesteDto>> ListarPorPlano(int planoTesteId)
-        //{
-        //    return ExecutarAcao(() => Ok(_service.ListarPorPlanoId(planoTesteId)));
-        //}
-
-        //// GET: api/PassosTeste/{id}
-        //[HttpGet("{id}")]
-        //public ActionResult<LerPassosTesteDto> ObterPorId(int id)
-        //{
-        //    return ExecutarAcao(() => Ok(_service.ObterPorId(id)));
-        //}
-
-        //// POST: api/PassosTeste
-        //[HttpPost]
-        //public ActionResult<LerPassosTesteDto> Criar([FromBody] CriarPassosTesteDto dto)
-        //{
-        //    if (!ModelState.IsValid)
-        //    {
-        //        return BadRequest(ModelState);
-        //    }
-
-        //    return ExecutarAcao(() =>
-        //    {
-        //        var novoPasso = _service.Adicionar(dto);
-        //        return CreatedAtAction(nameof(ObterPorId), new { id = novoPasso.Id }, novoPasso);
-        //    });
-        //}
-
-        //// PUT: api/PassosTeste/{id}
-        //[HttpPut("{id}")]
-        //public ActionResult<LerPassosTesteDto> Atualizar(int id, [FromBody] AtualizarPassosTesteDto dto)
-        //{
-        //    if (!ModelState.IsValid)
-        //    {
-        //        return BadRequest(ModelState);
-        //    }
-
-        //    return ExecutarAcao(() => Ok(_service.Atualizar(id, dto)));
-        //}
-
-        //// DELETE: api/PassosTeste/{id}
-        //[HttpDelete("{id}")]
-        //public IActionResult Remover(int id)
-        //{
-        //    return ExecutarAcao(() =>
-        //    {
-        //        _service.Remover(id);
-        //        return NoContent();
-        //    });
-        //}
-
-        //private ActionResult ExecutarAcao(Func<ActionResult> acao)
-        //{
-        //    try
-        //    {
-        //        return acao();
-        //    }
-        //    catch (Exception ex) when (ex is KeyNotFoundException or DomainException)
-        //    {
-        //        return ex is KeyNotFoundException
-        //            ? NotFound(new { mensagem = ex.Message })
-        //            : BadRequest(new { mensagem = ex.Message });
-        //    }
-        //}
-
+        // POST: api/PassosTeste/gerar
         [HttpPost("gerar")]
-        public async Task<IActionResult> Gerar(
-            [FromBody] string request)
+        public async Task<ActionResult<GerarPlanoTesteDto>> Gerar(
+            [FromBody] GerarRoteiroRequest request,
+            CancellationToken ct)
         {
             try
             {
-                if (string.IsNullOrWhiteSpace(request))
-                    return BadRequest("O prompt é obrigatório.");
-
-                var resposta = await _service.GerarPlanoAsync(
-                    request
-                );
-
-                return Ok(new
+                if (request == null ||
+                    (string.IsNullOrWhiteSpace(request.Prompt) &&
+                     string.IsNullOrWhiteSpace(request.UrlPullRequest) &&
+                     string.IsNullOrWhiteSpace(request.CommitSha) &&
+                     request.ProjetoId is not > 0))
                 {
-                    Resposta = resposta
-                });
+                    return BadRequest(new { mensagem = "Informe o prompt do fluxo, a URL do Pull Request / Commit ou um projetoId com repositório vinculado." });
+                }
+
+                GerarPlanoTesteDto resposta = await _gerador.GerarRoteiroAsync(request, ct);
+                return Ok(new { Resposta = resposta });
+            }
+            catch (DomainException ex)
+            {
+                return BadRequest(new { valido = false, mensagem = ex.Message });
             }
             catch (Exception e)
             {
-                return BadRequest(e.Message);
+                return BadRequest(new { mensagem = e.Message });
             }
         }
-
     }
 }
