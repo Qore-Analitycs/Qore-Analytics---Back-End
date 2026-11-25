@@ -1,11 +1,13 @@
-﻿using QoreAnalytics.Models;
+﻿using QoreAnalytics.DTOs.PaginadoDto.UsuarioPaginadoDto;
+using QoreAnalytics.Models;
 using QoreAnalytics.Repositories;
 
 namespace QoreAnalytics.Interfaces
 {
     public interface IUserRepository
     {
-        List<TbUsuario> ObterUsuarios(int pagina, int tamanhoPagina, string? nome, int? cargo, bool? status);
+        UsuarioPaginadoDto ObterUsuarios(int pagina, int tamanhoPagina, string? nome, int? cargo, bool? status, string? empresa);
+        List<ContagemPorCargoDto> ContarPorCargo();
         TbUsuario? ObterUsuarioPorId(Guid id);
         TbUsuario? ObterUsuarioPorEmail(string email);
         void DesativarUsuario(Guid id);

@@ -18,6 +18,7 @@ public partial class TbUsuario
     public short PerfilId { get; set; }
 
     public string? FotoCaminho { get; set; }
+    public string Empresa { get; set; } = null!;
 
     public byte[] HashSenha { get; set; } = null!;
 
