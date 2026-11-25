@@ -6,6 +6,7 @@ using QoreAnalytics.Exceptions;
 using QoreAnalytics.Interfaces;
 using QoreAnalytics.Models;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace QoreAnalytics.Applications.Services
 {
@@ -14,21 +15,28 @@ namespace QoreAnalytics.Applications.Services
     /// </summary>
     public class PassosTesteService : IGeradorPlanoTeste
     {
+        private static readonly Regex RegexUrlNoTexto = new(
+            @"https?://[^\s""'<>]+",
+            RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
         private readonly IPassosTesteRepository _passosTesteRepository;
         private readonly GeminiClientService _geminiClient;
         private readonly IGitHubDiffPort? _gitHubDiff;
         private readonly IRepositorioRepository? _repositorioRepository;
+        private readonly IProjetoRepository? _projetoRepository;
 
         public PassosTesteService(
             IPassosTesteRepository passosTesteRepository,
             GeminiClientService geminiClient,
             IGitHubDiffPort? gitHubDiff = null,
-            IRepositorioRepository? repositorioRepository = null)
+            IRepositorioRepository? repositorioRepository = null,
+            IProjetoRepository? projetoRepository = null)
         {
             _passosTesteRepository = passosTesteRepository;
             _geminiClient = geminiClient;
             _gitHubDiff = gitHubDiff;
             _repositorioRepository = repositorioRepository;
+            _projetoRepository = projetoRepository;
         }
 
         public List<LerPassosTesteDto> Listar()
@@ -198,8 +206,10 @@ namespace QoreAnalytics.Applications.Services
             CancellationToken ct = default)
         {
             var (urlGit, branchGit, shaGit) = ResolverEntradaGitHub(request);
-            var urlAlvoLimpa = NormalizarCampoOpcional(request.UrlAlvo);
             var promptLimpo = NormalizarOpcional(request.Prompt);
+            var urlAlvoLimpa = NormalizarCampoOpcional(request.UrlAlvo)
+                ?? ExtrairUrlAlvoDoTexto(promptLimpo)
+                ?? ObterUrlAlvoDoProjeto(request.ProjetoId);
 
             if (string.IsNullOrWhiteSpace(promptLimpo) && string.IsNullOrWhiteSpace(urlGit))
             {
@@ -226,10 +236,24 @@ namespace QoreAnalytics.Applications.Services
                 var texto = await _geminiClient.GerarJsonAsync(prePrompt, promptEnriquecido, ct);
                 if (TryConverterPlano(texto, out var plano))
                 {
+                    var agoraUtc = DateTime.UtcNow;
                     plano.ProjetoId = request.ProjetoId is > 0 ? request.ProjetoId : null;
-                    if (!string.IsNullOrWhiteSpace(urlAlvoLimpa))
+                    plano.DataTeste = agoraUtc;
+                    plano.DataTesteFormatada = TimeZoneInfo
+                        .ConvertTimeFromUtc(agoraUtc, ObterFusoBrasilia())
+                        .ToString("dd/MM/yyyy");
+
+                    var urlExtraidaDosPassos = plano.Passos
+                        .Select(p => ExtrairUrlAlvoDoTexto(p.Alvo) ?? ExtrairUrlAlvoDoTexto(p.DadosTeste))
+                        .FirstOrDefault(u => !string.IsNullOrWhiteSpace(u));
+
+                    var urlFinal = urlAlvoLimpa
+                        ?? ExtrairUrlAlvoDoTexto(plano.UrlAlvo)
+                        ?? urlExtraidaDosPassos;
+
+                    if (!string.IsNullOrWhiteSpace(urlFinal))
                     {
-                        plano.UrlAlvo = urlAlvoLimpa;
+                        plano.UrlAlvo = urlFinal;
                     }
                     EnriquecerPlanoComFallbacks(plano, gitCtx);
                     return plano;
@@ -237,6 +261,58 @@ namespace QoreAnalytics.Applications.Services
             }
 
             throw new DomainException("A IA retornou um formato inválido. Tente novamente.");
+        }
+
+        public static string? ExtrairUrlAlvoDoTexto(string? texto)
+        {
+            if (string.IsNullOrWhiteSpace(texto)) return null;
+
+            foreach (Match m in RegexUrlNoTexto.Matches(texto))
+            {
+                var candidato = m.Value.Trim().TrimEnd('.', ',', ';', ')', ']', '>', '"', '\'');
+                if (!Uri.TryCreate(candidato, UriKind.Absolute, out var uri)) continue;
+                if (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps) continue;
+
+                // Ignora links de código do GitHub (mas aceita páginas hospedadas em *.github.io)
+                if (uri.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase) ||
+                    uri.Host.Equals("www.github.com", StringComparison.OrdinalIgnoreCase) ||
+                    uri.Host.Equals("api.github.com", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                return uri.ToString();
+            }
+
+            return null;
+        }
+
+        private string? ObterUrlAlvoDoProjeto(int? projetoId)
+        {
+            if (projetoId is not > 0 || _projetoRepository == null) return null;
+
+            try
+            {
+                var projeto = _projetoRepository.ObterPorId(projetoId.Value);
+                return ExtrairUrlAlvoDoTexto(projeto?.UrlAlvo);
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        private static TimeZoneInfo ObterFusoBrasilia()
+        {
+            try
+            {
+                return TimeZoneInfo.FindSystemTimeZoneById(
+                    OperatingSystem.IsWindows() ? "E. South America Standard Time" : "America/Sao_Paulo");
+            }
+            catch
+            {
+                return TimeZoneInfo.CreateCustomTimeZone("BRT", TimeSpan.FromHours(-3), "Brasília", "Brasília");
+            }
         }
 
         private (string? Url, string? Branch, string? CommitSha) ResolverEntradaGitHub(GerarRoteiroRequest request)

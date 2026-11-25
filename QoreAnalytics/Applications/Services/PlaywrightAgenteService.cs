@@ -147,6 +147,11 @@ Regras:
                 Codigo = string.IsNullOrWhiteSpace(p.Codigo) ? $"TC-{idx + 1:D2}" : p.Codigo,
                 Titulo = p.Titulo,
                 Tipo = string.IsNullOrWhiteSpace(p.Tipo) ? "Funcional" : p.Tipo,
+                Acao = p.Acao,
+                Alvo = p.Alvo,
+                DadosTeste = p.DadosTeste,
+                Descricao = p.Descricao,
+                ResultadoEsperado = p.ResultadoEsperado,
                 CriterioMinimo = p.CriterioMinimo,
                 Status = "Pendente"
             }).ToList();

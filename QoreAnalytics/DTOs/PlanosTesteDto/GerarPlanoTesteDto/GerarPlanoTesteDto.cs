@@ -28,6 +28,8 @@ namespace QoreAnalytics.DTOs.PlanosTesteDto.GerarPlanoTesteDto
         public int? ProjetoId { get; set; }
         public string Titulo { get; set; } = "";
         public string UrlAlvo { get; set; } = "";
+        public DateTime DataTeste { get; set; } = DateTime.UtcNow;
+        public string DataTesteFormatada { get; set; } = DateTime.Now.ToString("dd/MM/yyyy");
         public string Resumo { get; set; } = "";
         public string FocoTeste { get; set; } = "Caminho Feliz e Validação";
         public string Impacto { get; set; } = "Médio";

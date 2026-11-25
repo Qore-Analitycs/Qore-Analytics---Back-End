@@ -241,6 +241,11 @@ namespace QoreAnalytics.Repositories
                     Codigo = string.IsNullOrWhiteSpace(p.Codigo) ? $"TC-{idx + 1:D2}" : p.Codigo.Trim(),
                     Titulo = p.Titulo,
                     Tipo = string.IsNullOrWhiteSpace(p.Tipo) ? "Funcional" : p.Tipo,
+                    Acao = p.Acao,
+                    Alvo = p.Alvo,
+                    DadosTeste = p.DadosTeste,
+                    Descricao = p.Descricao,
+                    ResultadoEsperado = p.ResultadoEsperado,
                     CriterioMinimo = p.CriterioMinimo
                 }).ToList()
             };
@@ -495,6 +500,11 @@ namespace QoreAnalytics.Repositories
                     Codigo = p.Codigo,
                     Titulo = p.Titulo,
                     Tipo = p.Tipo,
+                    Acao = p.Acao,
+                    Alvo = p.Alvo,
+                    DadosTeste = p.DadosTeste,
+                    Descricao = p.Descricao,
+                    ResultadoEsperado = p.ResultadoEsperado,
                     CriterioMinimo = p.CriterioMinimo,
                     Diagnostico = p.Diagnostico,
                     ScreenshotAntesUrl = p.ScreenshotAntesUrl,
@@ -717,9 +727,15 @@ namespace QoreAnalytics.Repositories
                         Codigo = pe.PassoTeste?.CodigoIdentificador ?? extra?.Codigo ?? $"TC-{pe.NumeroPasso:D2}",
                         Titulo = pe.PassoTeste?.TituloPasso ?? extra?.Titulo ?? $"Passo {pe.NumeroPasso}",
                         Tipo = pe.PassoTeste?.TipoTeste.ToString() ?? extra?.Tipo ?? "FUNCIONAL",
+                        Acao = extra?.Acao,
+                        Alvo = extra?.Alvo,
+                        DadosTeste = extra?.DadosTeste,
+                        Descricao = extra?.Descricao ?? pe.PassoTeste?.AcaoExecucao,
+                        ResultadoEsperado = extra?.ResultadoEsperado ?? pe.PassoTeste?.ResultadoEsperado,
                         CriterioMinimo = critMinimo,
                         Status = MapearStatusPasso(pe.StatusPasso),
                         DuracaoMs = pe.DuracaoMs,
+                        TimestampRelativoMs = pe.TimestampRelativoMs,
                         Diagnostico = extra?.Diagnostico ?? string.Empty,
                         Erro = pe.DetalhesErro,
                         ScreenshotAntesUrl = extra?.ScreenshotAntesUrl,
@@ -1065,6 +1081,11 @@ namespace QoreAnalytics.Repositories
             public string Codigo { get; set; } = string.Empty;
             public string Titulo { get; set; } = string.Empty;
             public string Tipo { get; set; } = string.Empty;
+            public string? Acao { get; set; }
+            public string? Alvo { get; set; }
+            public string? DadosTeste { get; set; }
+            public string? Descricao { get; set; }
+            public string? ResultadoEsperado { get; set; }
             public bool CriterioMinimo { get; set; }
             public string Diagnostico { get; set; } = string.Empty;
             public string? ScreenshotAntesUrl { get; set; }

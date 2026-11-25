@@ -88,6 +88,8 @@ namespace QoreAnalytics.DTOs.PlaywrightDto
         public string StatusUrl { get; set; } = string.Empty;
         public string LiveUrl { get; set; } = string.Empty;
         public string VideoUrl { get; set; } = string.Empty;
+        public string RelatorioUrl { get; set; } = string.Empty;
+        public string ExportarRelatorioUrl { get; set; } = string.Empty;
     }
 
     public class ExecucaoResumoDto
@@ -114,6 +116,101 @@ namespace QoreAnalytics.DTOs.PlaywrightDto
         public AvaliacaoDodDto? AvaliacaoDod { get; set; }
         public string LiveUrl { get; set; } = string.Empty;
         public string? VideoUrl { get; set; }
+        public string RelatorioUrl { get; set; } = string.Empty;
+        public string ExportarRelatorioUrl { get; set; } = string.Empty;
+    }
+
+    /// <summary>
+    /// Relatório estruturado completo da tela "Detalhe do teste" (vídeo com marcadores, roteiro manual e resultados).
+    /// </summary>
+    public class RelatorioDetalheTesteDto
+    {
+        public int ExecucaoId { get; set; }
+        public int? PlanoTesteId { get; set; }
+        public int? ProjetoId { get; set; }
+        public string? ProjetoNome { get; set; }
+        public string CategoriaTopo { get; set; } = "Detalhe do teste";
+        public string Titulo { get; set; } = string.Empty;
+        public string Subtitulo { get; set; } =
+            "Inspeção detalhada de telemetria visual, rastreamento de interação Playwright e validações de estado do DOM";
+        public string UrlAlvo { get; set; } = string.Empty;
+        public string StatusGeral { get; set; } = string.Empty;
+        public string CompartilharUrl { get; set; } = string.Empty;
+        public string ExportarHtmlUrl { get; set; } = string.Empty;
+        public string VideoUrl { get; set; } = string.Empty;
+        public string VideoDownloadUrl { get; set; } = string.Empty;
+        public SessaoVideoRelatorioDto SessaoVideo { get; set; } = new();
+        public List<ItemRoteiroValidacaoDto> RoteiroValidacaoManual { get; set; } = new();
+        public ResumoResultadoRelatorioDto ResultadoTeste { get; set; } = new();
+    }
+
+    public class SessaoVideoRelatorioDto
+    {
+        public string TituloSessao { get; set; } = string.Empty;
+        public string QualidadeBadge { get; set; } = "HD 1080P";
+        public DateTime DataExecucao { get; set; }
+        public string DataExecucaoFormatada { get; set; } = string.Empty;
+        public long DuracaoTotalMs { get; set; }
+        public string DuracaoFormatada { get; set; } = "00:00.0";
+        public string VideoUrl { get; set; } = string.Empty;
+        public string VideoDownloadUrl { get; set; } = string.Empty;
+        public List<MarcadorTimelineVideoDto> MarcadoresTimeline { get; set; } = new();
+    }
+
+    public class MarcadorTimelineVideoDto
+    {
+        public int NumeroPasso { get; set; }
+        public string Codigo { get; set; } = string.Empty;
+        public string Rotulo { get; set; } = string.Empty;
+        public string TempoFormatado { get; set; } = "0:00";
+        public double TempoSegundos { get; set; }
+    }
+
+    public class ItemRoteiroValidacaoDto
+    {
+        public int Numero { get; set; }
+        public string Codigo { get; set; } = string.Empty;
+        public string AcaoInstrucao { get; set; } = string.Empty;
+        public string DadosEntrada { get; set; } = string.Empty;
+        public string ResultadoEsperado { get; set; } = string.Empty;
+        public bool CriterioMinimo { get; set; }
+    }
+
+    public class ResumoResultadoRelatorioDto
+    {
+        public int TaxaSucessoPercentual { get; set; }
+        public string TaxaSucessoTexto { get; set; } = string.Empty;
+        public int PassaramQuantidade { get; set; }
+        public string PassaramTexto { get; set; } = string.Empty;
+        public int NaoPassaramQuantidade { get; set; }
+        public string NaoPassaramTexto { get; set; } = string.Empty;
+        public ContadoresFiltroRelatorioDto Filtros { get; set; } = new();
+        public List<ItemResultadoPassoRelatorioDto> Passos { get; set; } = new();
+    }
+
+    public class ContadoresFiltroRelatorioDto
+    {
+        public int Todos { get; set; }
+        public int Passaram { get; set; }
+        public int NaoPassaram { get; set; }
+    }
+
+    public class ItemResultadoPassoRelatorioDto
+    {
+        public int Numero { get; set; }
+        public string NumeroFormatado { get; set; } = string.Empty;
+        public string Codigo { get; set; } = string.Empty;
+        public string Titulo { get; set; } = string.Empty;
+        public string Subtitulo { get; set; } = string.Empty;
+        public long DuracaoMs { get; set; }
+        public string DuracaoSegundosTexto { get; set; } = "0.0s";
+        public bool Passou { get; set; }
+        public string StatusBadge { get; set; } = "PASSOU";
+        public bool CriterioMinimo { get; set; }
+        public string? MensagemErro { get; set; }
+        public double TempoVideoSegundos { get; set; }
+        public string? ScreenshotAntesUrl { get; set; }
+        public string? ScreenshotDepoisUrl { get; set; }
     }
 
     public class PlanoListAllDto

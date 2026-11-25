@@ -83,9 +83,15 @@ namespace QoreAnalytics.DTOs.PlaywrightDto
         public string Codigo { get; set; } = string.Empty;
         public string Titulo { get; set; } = string.Empty;
         public string Tipo { get; set; } = string.Empty;
+        public string? Acao { get; set; }
+        public string? Alvo { get; set; }
+        public string? DadosTeste { get; set; }
+        public string? Descricao { get; set; }
+        public string? ResultadoEsperado { get; set; }
         public bool CriterioMinimo { get; set; }
         public string Status { get; set; } = "Pendente";
         public long DuracaoMs { get; set; }
+        public int TimestampRelativoMs { get; set; }
         public string Diagnostico { get; set; } = string.Empty;
         public string? Erro { get; set; }
         public string? ScreenshotAntesUrl { get; set; }

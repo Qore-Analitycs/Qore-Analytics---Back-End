@@ -187,7 +187,7 @@ namespace QoreAnalytics.Controllers
 
         // GET: api/Playwright/execucoes/{id}/video
         [HttpGet("execucoes/{id}/video")]
-        public IActionResult ObterVideo(int id)
+        public IActionResult ObterVideo(int id, [FromQuery] bool download = false)
         {
             var pasta = _playwrightService.ObterPastaEvidencias(id);
             var videoPath = Path.Combine(pasta, "video.webm");
@@ -195,7 +195,38 @@ namespace QoreAnalytics.Controllers
             if (!System.IO.File.Exists(videoPath))
                 return NotFound(new { mensagem = $"Vídeo da execução #{id} não disponível." });
 
-            return PhysicalFile(videoPath, "video/webm", enableRangeProcessing: true);
+            return download
+                ? PhysicalFile(videoPath, "video/webm", $"execucao-{id}.webm", enableRangeProcessing: true)
+                : PhysicalFile(videoPath, "video/webm", enableRangeProcessing: true);
+        }
+
+        // GET: api/Playwright/execucoes/{id}/relatorio
+        // Retorna todos os dados estruturados da tela "Detalhe do teste / Relatório" (vídeo + timeline + roteiro + resultados)
+        [HttpGet("execucoes/{id}/relatorio")]
+        public async Task<ActionResult<RelatorioDetalheTesteDto>> ObterRelatorioDetalhe(int id, CancellationToken ct)
+        {
+            var relatorio = await _orquestrador.ObterRelatorioDetalheAsync(id, ct);
+            return relatorio == null
+                ? NotFound(new { mensagem = $"Execução #{id} não encontrada." })
+                : Ok(relatorio);
+        }
+
+        // GET: api/Playwright/execucoes/{id}/relatorio/exportar?download=false
+        // Exporta o relatório visual completo em HTML (idêntico ao layout da imagem, com player de vídeo e impressão PDF)
+        [HttpGet("execucoes/{id}/relatorio/exportar")]
+        public async Task<IActionResult> ExportarRelatorioHtml(
+            int id,
+            [FromQuery] bool download = false,
+            CancellationToken ct = default)
+        {
+            var html = await _orquestrador.GerarHtmlRelatorioExportacaoAsync(id, ct);
+            if (html == null)
+                return NotFound(new { mensagem = $"Execução #{id} não encontrada." });
+
+            var bytes = System.Text.Encoding.UTF8.GetBytes(html);
+            return download
+                ? File(bytes, "text/html; charset=utf-8", $"relatorio-execucao-{id}.html")
+                : Content(html, "text/html; charset=utf-8");
         }
 
         private ContextoCallerExecucao ExtrairContextoCaller()
