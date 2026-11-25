@@ -13,7 +13,7 @@ public partial class TbRepositoriosGit
 
     public string UrlRepositorio { get; set; } = null!;
 
-    public string SegredoWebhookCriptografado { get; set; } = null!;
+    public string? SegredoWebhookCriptografado { get; set; }
 
     public string BranchPadrao { get; set; } = null!;
 
