@@ -1,4 +1,5 @@
-﻿using System;
+﻿using QoreAnalytics.Enums;
+using System;
 using System.Collections.Generic;
 
 namespace QoreAnalytics.Models;
@@ -18,7 +19,7 @@ public partial class TbUsuario
     public short PerfilId { get; set; }
 
     public string? FotoCaminho { get; set; }
-    public string Empresa { get; set; } = null!;
+    public TpEmpresa Empresa { get; set; } = TpEmpresa.ALFA_SOLUCOES;
 
     public byte[] HashSenha { get; set; } = null!;
 

@@ -10,7 +10,8 @@ namespace QoreAnalytics.DTOs.UserDto
         public bool Ativo { get; set; }
         public CargoDto Cargo { get; set; }
         public string Imagem { get; set; } = string.Empty;
-        public string Empresa { get; set; }
+        public int EmpresaId { get; set; }
+        public string Empresa { get; set; } = string.Empty;
     }
 
     public class CargoDto

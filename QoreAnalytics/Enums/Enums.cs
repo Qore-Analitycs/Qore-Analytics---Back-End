@@ -123,3 +123,13 @@ public enum TpTipoTeste
 	[PgName("SEGURANCA")]
 	SEGURANCA = 5
 }
+
+public enum TpEmpresa
+{
+	[PgName("ALFA_SOLUCOES")]
+	ALFA_SOLUCOES = 1,
+	[PgName("BETA_SISTEMAS")]
+	BETA_SISTEMAS = 2,
+	[PgName("GAMA_TECNOLOGIA")]
+	GAMA_TECNOLOGIA = 3
+}

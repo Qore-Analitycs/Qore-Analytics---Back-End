@@ -1,4 +1,5 @@
 ﻿using QoreAnalytics.DTOs.PaginadoDto.UsuarioPaginadoDto;
+using QoreAnalytics.Enums;
 using QoreAnalytics.Models;
 using QoreAnalytics.Repositories;
 
@@ -6,7 +7,7 @@ namespace QoreAnalytics.Interfaces
 {
     public interface IUserRepository
     {
-        UsuarioPaginadoDto ObterUsuarios(int pagina, int tamanhoPagina, string? nome, int? cargo, bool? status, string? empresa);
+        UsuarioPaginadoDto ObterUsuarios(int pagina, int tamanhoPagina, string? nome, int? cargo, bool? status, TpEmpresa? empresa);
         List<ContagemPorCargoDto> ContarPorCargo();
         TbUsuario? ObterUsuarioPorId(Guid id);
         TbUsuario? ObterUsuarioPorEmail(string email);

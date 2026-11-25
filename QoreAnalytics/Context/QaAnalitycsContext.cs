@@ -1,7 +1,8 @@
-﻿using System;
-using System.Collections.Generic;
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
+using QoreAnalytics.Enums;
 using QoreAnalytics.Models;
+using System;
+using System.Collections.Generic;
 
 namespace QoreAnalytics.Context;
 
@@ -57,6 +58,7 @@ public partial class QaAnalitycsContext : DbContext
             .HasPostgresEnum("tp_tipo_alteracao_git", new[] { "ADICIONADO", "MODIFICADO", "REMOVIDO", "RENOMEADO" })
             .HasPostgresEnum("tp_tipo_midia", new[] { "VIDEO_WEBM", "RASTRO_PLAYWRIGHT", "IMAGEM" })
             .HasPostgresEnum("tp_tipo_teste", new[] { "FUNCIONAL", "REGRESSAO", "NEGATIVO", "BORDA", "SEGURANCA" })
+            .HasPostgresEnum("tp_empresa", new[] { "ALFA_SOLUCOES", "BETA_SISTEMAS", "GAMA_TECNOLOGIA" })
             .HasPostgresExtension("pgcrypto");
 
         modelBuilder.Entity<TbAvaliacoesDod>(entity =>
@@ -494,8 +496,8 @@ public partial class QaAnalitycsContext : DbContext
                 .HasColumnName("criado_em");
             entity.Property(e => e.Email).HasColumnName("email");
             entity.Property(e => e.Empresa)
-                .HasMaxLength(100)
-                .HasColumnName("empresa");
+    .           HasColumnName("empresa")
+                .HasDefaultValue(TpEmpresa.ALFA_SOLUCOES);
             entity.Property(e => e.EstaAtivo)
                 .HasDefaultValue(true)
                 .HasColumnName("esta_ativo");

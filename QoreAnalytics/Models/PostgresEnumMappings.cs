@@ -24,6 +24,7 @@ public static class PostgresEnumMappings
         builder.MapEnum<TpTipoAlteracaoGit>("tp_tipo_alteracao_git", translator);
         builder.MapEnum<TpTipoMidia>("tp_tipo_midia", translator);
         builder.MapEnum<TpTipoTeste>("tp_tipo_teste", translator);
+        builder.MapEnum<TpEmpresa>("tp_empresa", translator);
 
         return builder;
     }
@@ -43,6 +44,7 @@ public static class PostgresEnumMappings
         builder.MapEnum<TpTipoAlteracaoGit>("tp_tipo_alteracao_git", "public", translator);
         builder.MapEnum<TpTipoMidia>("tp_tipo_midia", "public", translator);
         builder.MapEnum<TpTipoTeste>("tp_tipo_teste", "public", translator);
+        builder.MapEnum<TpEmpresa>("tp_empresa", "public", translator);
 
         return builder;
     }
@@ -62,5 +64,6 @@ public static class PostgresEnumMappings
         modelBuilder.HasPostgresEnum<TpTipoAlteracaoGit>("public", "tp_tipo_alteracao_git", translator);
         modelBuilder.HasPostgresEnum<TpTipoMidia>("public", "tp_tipo_midia", translator);
         modelBuilder.HasPostgresEnum<TpTipoTeste>("public", "tp_tipo_teste", translator);
+        modelBuilder.HasPostgresEnum<TpEmpresa>("public", "tp_empresa", translator);
     }
 }

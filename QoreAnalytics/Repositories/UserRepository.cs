@@ -3,6 +3,7 @@ using OpenTelemetry.Trace;
 using QoreAnalytics.Context;
 using QoreAnalytics.DTOs.PaginadoDto.UsuarioPaginadoDto;
 using QoreAnalytics.DTOs.UserDto;
+using QoreAnalytics.Enums;
 using QoreAnalytics.Interfaces;
 using QoreAnalytics.Models;
 
@@ -71,7 +72,7 @@ namespace QoreAnalytics.Repositories
         }
 
         public UsuarioPaginadoDto ObterUsuarios(
-    int pagina, int tamanhoPagina, string? nome, int? cargo, bool? status, string? empresa)
+    int pagina, int tamanhoPagina, string? nome, int? cargo, bool? status, TpEmpresa? empresa)
         {
             var query = _context.TbUsuarios
                 .Include(u => u.Perfil)
@@ -87,8 +88,8 @@ namespace QoreAnalytics.Repositories
             if (!string.IsNullOrWhiteSpace(nome))
                 query = query.Where(u => EF.Functions.ILike(u.Nome, $"%{nome}%"));
 
-            if (!string.IsNullOrWhiteSpace(empresa))
-                query = query.Where(u => EF.Functions.ILike(u.Empresa, $"%{empresa}%"));
+            if (empresa.HasValue)
+                query = query.Where(u => u.Empresa == empresa.Value);
 
             var total = query.Count();
 
@@ -109,7 +110,8 @@ namespace QoreAnalytics.Repositories
                     Email = u.Email,
                     Ativo = u.EstaAtivo,
                     Cargo = new CargoDto { Id = u.PerfilId, Nome = u.Perfil.Nome.ToString() },
-                    Empresa = u.Empresa,
+                    Empresa = u.Empresa.NomeExibicao(),
+                    EmpresaId = (int)u.Empresa,
                     Imagem = u.FotoCaminho != null ? $"https://localhost:7268{u.FotoCaminho}" : null
                 }).ToList()
             };

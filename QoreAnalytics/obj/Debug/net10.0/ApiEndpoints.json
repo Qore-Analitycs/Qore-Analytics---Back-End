@@ -424,7 +424,7 @@
       },
       {
         "Name": "empresa",
-        "Type": "System.String",
+        "Type": "System.Nullable\u00601[[QoreAnalytics.Enums.TpEmpresa, QoreAnalytics, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]]",
         "IsRequired": false
       },
       {

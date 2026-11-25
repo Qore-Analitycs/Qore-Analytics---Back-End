@@ -4,6 +4,7 @@ using QoreAnalytics.DTOs.AutenticacaoDto;
 using QoreAnalytics.DTOs.PaginadoDto;
 using QoreAnalytics.DTOs.PaginadoDto.UsuarioPaginadoDto;
 using QoreAnalytics.DTOs.UserDto;
+using QoreAnalytics.Enums;
 using QoreAnalytics.Exceptions;
 using QoreAnalytics.Interfaces;
 using QoreAnalytics.Models;
@@ -24,7 +25,7 @@ namespace QoreAnalytics.Applications.Services
         }
 
         public UsuarioPaginadoDto ObterUsuarios(
-    int? pagina, int? tamanhoPagina, string? nome, int? cargo, bool? status, string? empresa)
+    int? pagina, int? tamanhoPagina, string? nome, int? cargo, bool? status, TpEmpresa? empresa)
         {
             int paginaAtual = Math.Max(pagina ?? 1, 1);
             int tamanho = Math.Clamp(tamanhoPagina ?? 10, 1, 100);
@@ -54,7 +55,8 @@ namespace QoreAnalytics.Applications.Services
                     Nome = usuario.Perfil.Nome.ToString()
                 },
                 Imagem = usuario.FotoCaminho ?? null,
-                Empresa = usuario.Empresa
+                Empresa = usuario.Empresa.NomeExibicao(),
+                EmpresaId = (int)usuario.Empresa
             };
         }
 
@@ -72,8 +74,7 @@ namespace QoreAnalytics.Applications.Services
                 EstaAtivo = true,
                 HashSenha = CriptografiaUsuario.CriptografarSenha(criarUsuarioDto.Senha),
                 PerfilId = criarUsuarioDto.PerfilId,
-                Empresa = criarUsuarioDto.Empresa
-
+                Empresa = criarUsuarioDto.Empresa ?? TpEmpresa.ALFA_SOLUCOES
             };
             _userRepository.CriarUsuario(novoUsuario);
         }

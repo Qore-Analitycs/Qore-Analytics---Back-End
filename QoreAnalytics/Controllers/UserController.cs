@@ -2,6 +2,7 @@
 using QoreAnalytics.Applications.Services;
 using QoreAnalytics.DTOs.PaginadoDto;
 using QoreAnalytics.DTOs.UserDto;
+using QoreAnalytics.Enums;
 using QoreAnalytics.Models;
 using System.Security.Claims;
 
@@ -23,7 +24,7 @@ namespace QoreAnalytics.Controllers
             [FromQuery] int? pagina,
             [FromQuery] int? cargo,
             [FromQuery] bool? status,
-            [FromQuery] string? empresa,
+            [FromQuery] TpEmpresa? empresa,
             [FromQuery] int? tamanhoPagina)
         {
             PaginadoDto<ListarUsuarioDto> usuarios = _userService.ObterUsuarios(pagina, tamanhoPagina, nome, cargo, status, empresa);
