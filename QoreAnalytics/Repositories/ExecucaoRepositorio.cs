@@ -238,9 +238,9 @@ namespace QoreAnalytics.Repositories
                 PassosExtras = command.Passos.Select((p, idx) => new PassoExtraJson
                 {
                     NumeroPasso = (short)(idx + 1),
-                    Codigo = string.IsNullOrWhiteSpace(p.Codigo) ? $"TC-{idx + 1:D2}" : p.Codigo.Trim(),
+                    Codigo = $"TC-{idx + 1:D2}",
                     Titulo = p.Titulo,
-                    Tipo = string.IsNullOrWhiteSpace(p.Tipo) ? "Funcional" : p.Tipo,
+                    Tipo = "Funcional",
                     Acao = p.Acao,
                     Alvo = p.Alvo,
                     DadosTeste = p.DadosTeste,
@@ -350,10 +350,10 @@ namespace QoreAnalytics.Repositories
                 {
                     PlanoTesteId = plano.Id,
                     NumeroPasso = numero,
-                    TipoTeste = MapearTipoTeste(p.Tipo),
+                    TipoTeste = TpTipoTeste.FUNCIONAL,
                     EhCriterioCriticoDod = p.CriterioMinimo,
                     EhSeletorEstrito = false,
-                    CodigoIdentificador = NormalizarOpcional(p.Codigo) ?? $"TC-{numero:D2}",
+                    CodigoIdentificador = $"TC-{numero:D2}",
                     TituloPasso = string.IsNullOrWhiteSpace(p.Titulo) ? $"Passo {numero}" : p.Titulo.Trim(),
                     AcaoExecucao = ResolverAcaoExecucao(p),
                     ResultadoEsperado = NormalizarOpcional(p.ResultadoEsperado)

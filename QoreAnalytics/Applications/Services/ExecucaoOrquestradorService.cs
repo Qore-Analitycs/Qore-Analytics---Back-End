@@ -78,8 +78,15 @@ namespace QoreAnalytics.Applications.Services
                 ArquivosAlterados = planoGerado.ArquivosAlterados,
                 PreCondicoes = planoGerado.PreCondicoes,
                 CriteriosMinimosAceitacao = planoGerado.CriteriosMinimosAceitacao,
-                MatrizRastreabilidade = planoGerado.MatrizRastreabilidade,
-                CommitInfo = planoGerado.CommitInfo,
+                MatrizRastreabilidade = new List<RequisitoDto>(),
+                CommitInfo = !string.IsNullOrWhiteSpace(planoGerado.Commit)
+                    ? new GitHubCommitInfoDto
+                    {
+                        UrlRepositorio = request.UrlPullRequest ?? string.Empty,
+                        HashCommit = planoGerado.Commit,
+                        NomeAutor = planoGerado.Nome
+                    }
+                    : null,
                 Passos = planoGerado.Passos,
                 MaxIteracoesPorPasso = request.MaxIteracoesPorPasso,
                 GravarVideo = request.GravarVideo,
@@ -667,14 +674,47 @@ namespace QoreAnalytics.Applications.Services
         /// <summary>
         /// Gera um relatório HTML autônomo estilizado igual ao layout "Detalhe do teste" para exportação/impressão PDF.
         /// </summary>
+        public Task<string?> GerarHtmlRelatorioExportacaoAsync(
+            int execucaoId,
+            CancellationToken ct = default)
+            => GerarHtmlRelatorioExportacaoAsync(execucaoId, baseUrl: null, incorporarVideoOffline: false, ct);
+
         public async Task<string?> GerarHtmlRelatorioExportacaoAsync(
             int execucaoId,
+            string? baseUrl,
+            bool incorporarVideoOffline,
             CancellationToken ct = default)
         {
             var d = await ObterRelatorioDetalheAsync(execucaoId, ct);
             if (d == null) return null;
 
             static string H(string? s) => WebUtility.HtmlEncode(s ?? string.Empty);
+            static string ResolverAbs(string? url, string baseNorm)
+            {
+                if (string.IsNullOrWhiteSpace(url)) return string.Empty;
+                if (url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+                    url.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ||
+                    url.StartsWith("data:", StringComparison.OrdinalIgnoreCase) ||
+                    string.IsNullOrWhiteSpace(baseNorm))
+                {
+                    return url;
+                }
+                return url.StartsWith('/') ? $"{baseNorm}{url}" : $"{baseNorm}/{url}";
+            }
+
+            var baseNorm = string.IsNullOrWhiteSpace(baseUrl) ? string.Empty : baseUrl.Trim().TrimEnd('/');
+            var videoSrc = ResolverAbs(d.VideoUrl, baseNorm);
+            var videoDownloadHref = ResolverAbs(d.VideoDownloadUrl, baseNorm);
+            var compartilharUrl = ResolverAbs(d.ExportarHtmlUrl, baseNorm);
+
+            if (incorporarVideoOffline)
+            {
+                var dataUri = await TentarCarregarVideoDataUriAsync(execucaoId, ct);
+                if (!string.IsNullOrWhiteSpace(dataUri))
+                {
+                    videoSrc = dataUri;
+                }
+            }
 
             var sb = new StringBuilder();
             sb.AppendLine("<!DOCTYPE html><html lang=\"pt-BR\"><head><meta charset=\"UTF-8\">");
@@ -728,8 +768,8 @@ namespace QoreAnalytics.Applications.Services
             sb.AppendLine($"<h1>{H(d.Titulo)}</h1>");
             sb.AppendLine($"<p class=\"sub\">{H(d.Subtitulo)}</p></div>");
             sb.AppendLine("<div class=\"actions\">");
-            sb.AppendLine("<button class=\"btn\" onclick=\"navigator.clipboard.writeText(window.location.href);this.innerText='Link copiado!'\">Compartilhar</button>");
-            sb.AppendLine($"<a class=\"btn btn-primary\" href=\"{H(d.VideoDownloadUrl)}\" download>Vídeo (.webm)</a>");
+            sb.AppendLine($"<button class=\"btn\" data-share-url=\"{H(compartilharUrl)}\" onclick=\"compartilharRelatorio(this)\">Compartilhar</button>");
+            sb.AppendLine($"<a id=\"btn-dl-video\" class=\"btn btn-primary\" href=\"{H(videoDownloadHref)}\" download=\"execucao-{execucaoId}.webm\">Vídeo (.webm)</a>");
             sb.AppendLine("<button class=\"btn\" onclick=\"window.print()\">Imprimir / Salvar PDF</button>");
             sb.AppendLine("</div></div>");
 
@@ -737,7 +777,7 @@ namespace QoreAnalytics.Applications.Services
             sb.AppendLine($"<div><span class=\"dot\"></span>{H(d.SessaoVideo.TituloSessao)}<span class=\"badge-hd\">{H(d.SessaoVideo.QualidadeBadge)}</span></div>");
             sb.AppendLine($"<div>{H(d.SessaoVideo.DataExecucaoFormatada)}</div></div>");
             sb.AppendLine("<div class=\"video-box\">");
-            sb.AppendLine($"<video id=\"vid\" controls preload=\"metadata\" src=\"{H(d.VideoUrl)}\"></video>");
+            sb.AppendLine($"<video id=\"vid\" controls preload=\"metadata\" src=\"{H(videoSrc)}\"></video>");
             sb.AppendLine("<div class=\"markers\">");
             foreach (var m in d.SessaoVideo.MarcadoresTimeline)
             {
@@ -799,11 +839,34 @@ namespace QoreAnalytics.Applications.Services
 
             sb.AppendLine("</div></div>");
             sb.AppendLine("<script>");
+            sb.AppendLine("(function(){var v=document.getElementById('vid'),dl=document.getElementById('btn-dl-video');if(!v)return;var s=v.getAttribute('src')||'';if(s.indexOf('data:video/')===0){try{var p=s.split(','),m=p[0].match(/:(.*?);/)[1],b=atob(p[1]),u=new Uint8Array(b.length);for(var i=0;i<b.length;i++)u[i]=b.charCodeAt(i);var bu=URL.createObjectURL(new Blob([u],{type:m}));v.src=bu;if(dl)dl.href=bu;}catch(e){if(dl)dl.href=s;}}})();");
+            sb.AppendLine("function compartilharRelatorio(btn){var u=(location.protocol==='file:'&&btn.dataset.shareUrl)?btn.dataset.shareUrl:window.location.href;if(navigator.clipboard)navigator.clipboard.writeText(u);btn.innerText='Link copiado!';}");
             sb.AppendLine("function pularVideo(s){var v=document.getElementById('vid');if(v){v.scrollIntoView({behavior:'smooth'});v.currentTime=s;v.play();}}");
             sb.AppendLine("function filtrar(st,btn){document.querySelectorAll('.tab').forEach(b=>b.classList.remove('active'));btn.classList.add('active');document.querySelectorAll('.step-card').forEach(c=>{c.style.display=(st==='all'||c.dataset.status===st)?'block':'none';});}");
             sb.AppendLine("</script></body></html>");
 
             return sb.ToString();
+        }
+
+        private async Task<string?> TentarCarregarVideoDataUriAsync(int execucaoId, CancellationToken ct)
+        {
+            const long limiteBytesVideoEmbutido = 35_000_000;
+            try
+            {
+                var pasta = _executor.ObterPastaEvidencias(execucaoId);
+                var videoPath = Path.Combine(pasta, "video.webm");
+                if (!File.Exists(videoPath)) return null;
+
+                var info = new FileInfo(videoPath);
+                if (info.Length is <= 0 or > limiteBytesVideoEmbutido) return null;
+
+                var bytes = await File.ReadAllBytesAsync(videoPath, ct);
+                return "data:video/webm;base64," + Convert.ToBase64String(bytes);
+            }
+            catch
+            {
+                return null;
+            }
         }
 
         private string ResolverUrlAlvo(

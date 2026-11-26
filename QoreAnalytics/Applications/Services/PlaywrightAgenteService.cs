@@ -144,9 +144,9 @@ Regras:
             var passosIniciais = request.Passos.Select((p, idx) => new ResultadoPassoMcpDto
             {
                 Id = p.Id > 0 ? p.Id : idx + 1,
-                Codigo = string.IsNullOrWhiteSpace(p.Codigo) ? $"TC-{idx + 1:D2}" : p.Codigo,
+                Codigo = $"TC-{idx + 1:D2}",
                 Titulo = p.Titulo,
-                Tipo = string.IsNullOrWhiteSpace(p.Tipo) ? "Funcional" : p.Tipo,
+                Tipo = "Funcional",
                 Acao = p.Acao,
                 Alvo = p.Alvo,
                 DadosTeste = p.DadosTeste,
@@ -231,7 +231,7 @@ Regras:
                 {
                     var passo = request.Passos[idx];
                     var numeroPasso = idx + 1;
-                    var codigo = string.IsNullOrWhiteSpace(passo.Codigo) ? $"TC-{numeroPasso:D2}" : passo.Codigo;
+                    var codigo = $"TC-{numeroPasso:D2}";
 
                     _store.Atualizar(execucaoId, r => r.Passos[idx].Status = "Executando");
                     _store.AdicionarLog(execucaoId, $"[{codigo}] Iniciando: {passo.Titulo}");
@@ -564,20 +564,14 @@ Regras:
         {
             var sb = new StringBuilder();
             sb.AppendLine($"CASO DE TESTE ATUAL: {codigo} - {passo.Titulo}");
-            sb.AppendLine($"Tipo: {passo.Tipo} | Prioridade: {passo.Prioridade}");
-            if (!string.IsNullOrWhiteSpace(passo.PreCondicao))
-                sb.AppendLine($"Pré-condição: {passo.PreCondicao}");
             if (!string.IsNullOrWhiteSpace(passo.DadosTeste))
                 sb.AppendLine($"Dados de teste: {passo.DadosTeste}");
             sb.AppendLine($"Ação sugerida: {passo.Acao} | Alvo sugerido: {passo.Alvo}");
             sb.AppendLine($"Instrução a executar: {passo.Descricao}");
             sb.AppendLine($"Resultado esperado para APROVAR: {passo.ResultadoEsperado}");
 
-            var criterios = passo.CriteriosMinimos?.Where(c => !string.IsNullOrWhiteSpace(c)).ToList() ?? [];
-            if (criterios.Count > 0)
-                sb.AppendLine($"Critérios mínimos: {string.Join("; ", criterios)}");
-            else if (!string.IsNullOrWhiteSpace(passo.CriterioMinimoDescricao))
-                sb.AppendLine($"Critério mínimo: {passo.CriterioMinimoDescricao}");
+            if (passo.CriterioMinimo && !string.IsNullOrWhiteSpace(passo.ResultadoEsperado))
+                sb.AppendLine($"Critério mínimo obrigatório (DoD): {passo.ResultadoEsperado}");
 
             return sb.ToString();
         }
