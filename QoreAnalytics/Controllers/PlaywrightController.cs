@@ -200,12 +200,13 @@ namespace QoreAnalytics.Controllers
 
         // GET: api/Playwright/execucoes/{id}/video
         [HttpGet("execucoes/{id}/video")]
-        public IActionResult ObterVideo(int id, [FromQuery] bool download = false)
+        public async Task<IActionResult> ObterVideo(
+            int id,
+            [FromQuery] bool download = false,
+            CancellationToken ct = default)
         {
-            var pasta = _playwrightService.ObterPastaEvidencias(id);
-            var videoPath = Path.Combine(pasta, "video.webm");
-
-            if (!System.IO.File.Exists(videoPath))
+            var videoPath = await _orquestrador.GarantirArquivoVideoLocalAsync(id, ct);
+            if (string.IsNullOrWhiteSpace(videoPath) || !System.IO.File.Exists(videoPath))
                 return NotFound(new { mensagem = $"Vídeo da execução #{id} não disponível." });
 
             return download
@@ -236,7 +237,7 @@ namespace QoreAnalytics.Controllers
             var html = await _orquestrador.GerarHtmlRelatorioExportacaoAsync(
                 id,
                 baseUrl,
-                incorporarVideoOffline: download,
+                incorporarVideoOffline: true,
                 ct);
             if (html == null)
                 return NotFound(new { mensagem = $"Execução #{id} não encontrada." });

@@ -72,6 +72,7 @@ namespace QoreAnalytics.Interfaces
         public int ExecucaoId { get; set; }
         public RelatorioExecucaoMcpDto Relatorio { get; set; } = null!;
         public List<MidiaExecucaoDbItem> Midias { get; set; } = new();
+        public string? VideoBase64Backup { get; set; }
     }
 
     public class RegistrarAvaliacaoDodDbCommand
@@ -100,5 +101,7 @@ namespace QoreAnalytics.Interfaces
         Task<List<PlanoListAllDto>> ListarPlanosAsync(int? projetoId, CancellationToken ct = default);
         Task<PlanoListAllDto?> ObterPlanoPorIdAsync(int planoId, CancellationToken ct = default);
         Task<int> RecuperarExecucoesOrfasStartupAsync(CancellationToken ct = default);
+        Task<string?> ObterVideoBase64BackupAsync(int execucaoId, CancellationToken ct = default);
+        Task SalvarVideoBase64BackupAsync(int execucaoId, string videoBase64, CancellationToken ct = default);
     }
 }
