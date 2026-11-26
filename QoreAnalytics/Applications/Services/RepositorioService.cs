@@ -19,7 +19,9 @@ namespace QoreAnalytics.Applications.Services
             TbRepositoriosGit repositoriosGit = new TbRepositoriosGit
             {
                 UrlRepositorio = repositorio.UrlRepositorio,
-                SegredoWebhookCriptografado = repositorio.Webhook,
+                SegredoWebhookCriptografado = string.IsNullOrWhiteSpace(repositorio.Webhook)
+                    ? string.Empty
+                    : repositorio.Webhook.Trim(),
                 BranchPadrao = repositorio.BranchPadrao,
                 ProjetoId = repositorio.ProjetoId,
                 HashCommit = repositorio.HashCommit
@@ -35,7 +37,7 @@ namespace QoreAnalytics.Applications.Services
             repositoriosGits.Select(r => new ListarRepositorioDto
             {
                 UrlRepositorio = r.UrlRepositorio,
-                Webhook = r.SegredoWebhookCriptografado,
+                Webhook = r.SegredoWebhookCriptografado ?? string.Empty,
                 BranchPadrao = r.BranchPadrao,
                 Id = r.Id,
                 ProjetoId = r.ProjetoId
