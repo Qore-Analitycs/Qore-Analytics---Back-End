@@ -141,6 +141,19 @@ namespace QoreAnalytics.Controllers
             return Ok(execucoes);
         }
 
+        // GET: api/Playwright/historico?projetoId=&usuarioId=
+        // Histórico de logs focado exclusivamente nos testes executados, quem executou e quando
+        [HttpGet("historico")]
+        [HttpGet("execucoes/historico")]
+        public async Task<ActionResult<List<HistoricoLogTesteDto>>> ListarHistoricoLogs(
+            [FromQuery] int? projetoId = null,
+            [FromQuery] Guid? usuarioId = null,
+            CancellationToken ct = default)
+        {
+            var historico = await _orquestrador.ListarHistoricoLogsAsync(projetoId, usuarioId, ct);
+            return Ok(historico);
+        }
+
         // GET: api/Playwright/execucoes/{id}
         [HttpGet("execucoes/{id}")]
         public async Task<ActionResult<RelatorioExecucaoMcpDto>> ObterExecucao(int id, CancellationToken ct)

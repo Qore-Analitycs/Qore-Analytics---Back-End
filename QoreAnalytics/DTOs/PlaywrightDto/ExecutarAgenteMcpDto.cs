@@ -27,6 +27,9 @@ namespace QoreAnalytics.DTOs.PlaywrightDto
         public int? ProjetoId { get; set; }
         public string? Titulo { get; set; }
         public string UrlAlvo { get; set; } = string.Empty;
+        public string? Commit { get; set; }
+        public string? Nome { get; set; }
+        public string? Data { get; set; }
         public string? FocoTeste { get; set; }
         public string? Impacto { get; set; }
         public List<string> ArquivosAlterados { get; set; } = new();

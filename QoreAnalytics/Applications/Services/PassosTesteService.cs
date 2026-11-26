@@ -189,7 +189,7 @@ namespace QoreAnalytics.Applications.Services
             return string.IsNullOrWhiteSpace(valor) ? null : valor.Trim();
         }
 
-        private const string prePrompt = "Você é um Arquiteto de QA (ISTQB, ISO/IEC/IEEE 29119). Transforme o objetivo do usuário (e eventual diff de Pull Request/Commit) em um roteiro estruturado de casos de teste E2E executáveis por um agente Playwright em navegador real (navegar, clicar, preencher, selecionar, verificar).\r\n\r\nRegras:\r\n- Cada passo é um caso de teste atômico com id sequencial (1, 2, 3...).\r\n- Preencha os campos de governança da suíte: focoTeste (ex.: \"Caminho Feliz e Validação Negativa\"), impacto (\"Alto\"|\"Médio\"|\"Baixo\"), arquivosAlterados (lista de arquivos impactados), preCondicoes (lista de 2 a 5 pré-condições gerais para execução) e criteriosMinimosAceitacao (lista de 2 a 5 critérios de aceite DoD da suíte).\r\n- Se o usuário pedir várias tentativas (ex.: \"2 e-mails aleatórios\"), crie um passo por tentativa.\r\n- Teste negativo: a rejeição/bloqueio é o resultado esperado (se não conseguir, deu certo).\r\n- Se o usuário pedir uma quantidade de passos, obedeça exatamente. Sem limite artificial.\r\n- Valores permitidos para acao: navegar|clicar|preencher|selecionar|verificar.\r\n- \"alvo\" é a rota ou o seletor; \"descricao\" é a instrução executável na UI; \"resultadoEsperado\" deve ser verificável na interface.\r\n- TODOS os campos de texto (inclusive \"dadosTeste\") devem ser strings simples, nunca objetos JSON.\r\n\r\nResponda SOMENTE com JSON neste formato:\r\n{\"titulo\":\"\",\"focoTeste\":\"Caminho Feliz\",\"impacto\":\"Médio\",\"arquivosAlterados\":[],\"preCondicoes\":[\"\"],\"criteriosMinimosAceitacao\":[\"\"],\"passos\":[{\"id\":1,\"titulo\":\"\",\"acao\":\"navegar\",\"alvo\":\"\",\"descricao\":\"\",\"dadosTeste\":\"\",\"resultadoEsperado\":\"\",\"criterioMinimo\":true}]}";
+        private const string prePrompt = "Você é um Arquiteto de QA (ISTQB, ISO/IEC/IEEE 29119). Transforme o objetivo do usuário (e eventual diff de Pull Request/Commit) em um roteiro estruturado de casos de teste E2E executáveis por um agente Playwright em navegador real (navegar, clicar, preencher, selecionar, verificar).\r\n\r\nRegras:\r\n- Cada passo é um caso de teste atômico com id sequencial (1, 2, 3...).\r\n- Preencha os campos de governança da suíte: focoTeste (ex.: \"Caminho Feliz, Validação Negativa e Borda\"), impacto (\"Alto\"|\"Médio\"|\"Baixo\"), arquivosAlterados (lista de arquivos impactados), preCondicoes (lista de 2 a 5 pré-condições gerais para execução) e criteriosMinimosAceitacao (lista de 2 a 5 critérios de aceite DoD da suíte).\r\n- Cobertura obrigatória de QA: englobe casos de teste dos tipos Funcional (Caminho Feliz), Regressão, Negativo e Borda, aplicando as técnicas de Partição de Equivalência, Análise de Valor Limite, Transição de Estado e Teste Baseado em Risco (cobrindo Funcional, Regra de Negócio e Segurança). Marque como \"criterioMinimo\": true os casos de prioridade Crítica ou Alta essenciais para o DoD.\r\n- Se o usuário pedir várias tentativas (ex.: \"2 e-mails aleatórios\"), crie um passo por tentativa.\r\n- Teste negativo e de borda: a rejeição/bloqueio ou mensagem de validação é o resultado esperado (se o sistema bloquear a entrada inválida, o teste passou).\r\n- Se o usuário pedir uma quantidade de passos, obedeça exatamente. Sem limite artificial.\r\n- Valores permitidos para acao: navegar|clicar|preencher|selecionar|verificar.\r\n- \"alvo\" é a rota ou o seletor; \"descricao\" é a instrução completa e executável na UI; \"dadosTeste\" são os valores exatos de entrada/validação; \"resultadoEsperado\" deve ser verificável na interface.\r\n- TODOS os campos de texto (inclusive \"dadosTeste\") devem ser strings simples, nunca objetos JSON.\r\n\r\nResponda SOMENTE com JSON neste formato:\r\n{\"titulo\":\"\",\"focoTeste\":\"Caminho Feliz e Casos de Borda\",\"impacto\":\"Médio\",\"arquivosAlterados\":[],\"preCondicoes\":[\"\"],\"criteriosMinimosAceitacao\":[\"\"],\"passos\":[{\"id\":1,\"titulo\":\"\",\"acao\":\"navegar\",\"alvo\":\"\",\"descricao\":\"\",\"dadosTeste\":\"\",\"resultadoEsperado\":\"\",\"criterioMinimo\":true}]}";
 
         public Task<string> GerarRespostaAsync(string prompt)
         {
@@ -208,7 +208,6 @@ namespace QoreAnalytics.Applications.Services
             var (urlGit, branchGit, shaGit) = ResolverEntradaGitHub(request);
             var promptLimpo = NormalizarOpcional(request.Prompt);
             var urlAlvoLimpa = NormalizarCampoOpcional(request.UrlAlvo)
-                ?? ExtrairUrlAlvoDoTexto(promptLimpo)
                 ?? ObterUrlAlvoDoProjeto(request.ProjetoId);
 
             if (string.IsNullOrWhiteSpace(promptLimpo) && string.IsNullOrWhiteSpace(urlGit))
@@ -237,21 +236,14 @@ namespace QoreAnalytics.Applications.Services
                 if (TryConverterPlano(texto, out var plano))
                 {
                     var agoraUtc = DateTime.UtcNow;
+                    plano.ProjetoId = request.ProjetoId is > 0 ? request.ProjetoId : null;
                     plano.Data = TimeZoneInfo
                         .ConvertTimeFromUtc(agoraUtc, ObterFusoBrasilia())
                         .ToString("dd/MM/yyyy");
 
-                    var urlExtraidaDosPassos = plano.Passos
-                        .Select(p => ExtrairUrlAlvoDoTexto(p.Alvo) ?? ExtrairUrlAlvoDoTexto(p.DadosTeste))
-                        .FirstOrDefault(u => !string.IsNullOrWhiteSpace(u));
-
-                    var urlFinal = urlAlvoLimpa
-                        ?? ExtrairUrlAlvoDoTexto(plano.UrlAlvo)
-                        ?? urlExtraidaDosPassos;
-
-                    if (!string.IsNullOrWhiteSpace(urlFinal))
+                    if (!string.IsNullOrWhiteSpace(urlAlvoLimpa))
                     {
-                        plano.UrlAlvo = urlFinal;
+                        plano.UrlAlvo = urlAlvoLimpa;
                     }
                     EnriquecerPlanoComFallbacks(plano, gitCtx, shaGit);
                     return plano;
@@ -396,7 +388,7 @@ namespace QoreAnalytics.Applications.Services
                 }
                 if (string.IsNullOrWhiteSpace(prompt))
                 {
-                    partes.Add("Analise o commit/PR e os arquivos alterados acima para gerar casos de teste E2E e a matriz de rastreabilidade correspondentes.");
+                    partes.Add("Analise o commit/PR e os arquivos alterados acima para gerar casos de teste E2E abrangentes cobrindo Funcional (Caminho Feliz), Regressão, Validação Negativa e Casos de Borda.");
                 }
             }
 
@@ -431,6 +423,31 @@ namespace QoreAnalytics.Applications.Services
             if (string.IsNullOrWhiteSpace(plano.Commit) && !string.IsNullOrWhiteSpace(shaGit))
             {
                 plano.Commit = shaGit;
+            }
+
+            if (!string.IsNullOrWhiteSpace(plano.Commit) &&
+                !plano.Commit.Equals("N/A", StringComparison.OrdinalIgnoreCase) &&
+                plano.Commit.Trim().Length > 7)
+            {
+                plano.Commit = plano.Commit.Trim()[..7];
+            }
+            else if (string.IsNullOrWhiteSpace(plano.Commit))
+            {
+                plano.Commit = "N/A";
+            }
+
+            if (string.IsNullOrWhiteSpace(plano.Nome))
+            {
+                plano.Nome = "QA Automation";
+            }
+
+            for (var i = 0; i < plano.Passos.Count; i++)
+            {
+                var p = plano.Passos[i];
+                var num = p.Id > 0 ? p.Id : i + 1;
+                p.Id = num;
+                p.Titulo = p.ObterTituloNormalizado(num);
+                p.Acao = p.ObterAcaoNormalizada();
             }
 
             if (string.IsNullOrWhiteSpace(plano.FocoTeste))

@@ -222,6 +222,113 @@ namespace QoreAnalytics.Applications.Services
         }
 
         /// <summary>
+        /// Histórico de logs focado exclusivamente nos testes executados, em quem executou e quando.
+        /// </summary>
+        public async Task<List<HistoricoLogTesteDto>> ListarHistoricoLogsAsync(
+            int? projetoId,
+            Guid? usuarioId,
+            CancellationToken ct = default)
+        {
+            var execucoes = await ListarExecucoesAsync(projetoId, usuarioId, ct);
+            var historico = new List<HistoricoLogTesteDto>(execucoes.Count);
+
+            foreach (var item in execucoes)
+            {
+                var detalhe = await ObterExecucaoAsync(item.ExecucaoId, ct);
+                var (dataStr, horaStr, dataHoraStr) = FormatarDataHoraCurtaBrasilia(item.IniciadoEm);
+                var duracaoSeg = Math.Max(0.0, Math.Round(item.DuracaoTotalMs / 1000.0, 1));
+                var duracaoStr = $"{duracaoSeg.ToString("0.0", CultureInfo.InvariantCulture)}s";
+
+                var nomeAutor = !string.IsNullOrWhiteSpace(item.ExecutadoPor?.Nome)
+                    ? item.ExecutadoPor.Nome.Trim()
+                    : (!string.IsNullOrWhiteSpace(detalhe?.CommitInfo?.NomeAutor)
+                        ? detalhe.CommitInfo.NomeAutor.Trim()
+                        : "Execução Automatizada");
+                var cargoAutor = item.ExecutadoPor?.Cargo?.Trim() ?? string.Empty;
+                var emailAutor = item.ExecutadoPor?.Email?.Trim() ?? string.Empty;
+                var resumoAutor = !string.IsNullOrWhiteSpace(cargoAutor)
+                    ? $"{nomeAutor} ({cargoAutor})"
+                    : nomeAutor;
+
+                var statusBadge = item.StatusGeral switch
+                {
+                    "Aprovado" or "AprovadoComRessalvas" => "PASSOU",
+                    "Executando" => "EXECUTANDO",
+                    "Pendente" => "PENDENTE",
+                    _ => "NÃO PASSOU"
+                };
+
+                var passosLog = (detalhe?.Passos ?? new List<ResultadoPassoMcpDto>())
+                    .Select((p, idx) =>
+                    {
+                        var num = idx + 1;
+                        var passou = string.Equals(p.Status, "Aprovado", StringComparison.OrdinalIgnoreCase);
+                        var seg = Math.Max(0.1, Math.Round(p.DuracaoMs / 1000.0, 1));
+                        return new HistoricoPassoLogDto
+                        {
+                            Numero = num,
+                            Codigo = string.IsNullOrWhiteSpace(p.Codigo) ? $"TC-{num:D2}" : p.Codigo,
+                            Titulo = string.IsNullOrWhiteSpace(p.Titulo) ? $"Passo {num}" : p.Titulo,
+                            Status = p.Status,
+                            StatusBadge = passou ? "PASSOU" : (string.Equals(p.Status, "Executando", StringComparison.OrdinalIgnoreCase) ? "EXECUTANDO" : "NÃO PASSOU"),
+                            CriterioMinimo = p.CriterioMinimo,
+                            DuracaoSegundosTexto = $"{seg.ToString("0.0", CultureInfo.InvariantCulture)}s",
+                            Erro = p.Erro
+                        };
+                    })
+                    .ToList();
+
+                var logsFocados = (detalhe?.Logs ?? new List<string>())
+                    .Where(l => !string.IsNullOrWhiteSpace(l) &&
+                                !l.Contains("Abrindo navegador Chromium", StringComparison.OrdinalIgnoreCase) &&
+                                !l.Contains("Gravação de vídeo", StringComparison.OrdinalIgnoreCase))
+                    .ToList();
+
+                if (logsFocados.Count == 0)
+                {
+                    logsFocados.Add($"[{horaStr}] Teste '{item.Titulo}' executado por {resumoAutor} ({item.PassosAprovados}/{item.TotalPassos} passos aprovados).");
+                }
+
+                historico.Add(new HistoricoLogTesteDto
+                {
+                    ExecucaoId = item.ExecucaoId,
+                    PlanoTesteId = item.PlanoTesteId,
+                    ProjetoId = item.ProjetoId,
+                    ProjetoNome = item.ProjetoNome,
+                    TituloTeste = item.Titulo,
+                    UrlAlvo = item.UrlAlvo,
+                    FocoTeste = string.IsNullOrWhiteSpace(item.FocoTeste) ? "Caminho Feliz" : item.FocoTeste,
+                    Impacto = string.IsNullOrWhiteSpace(item.Impacto) ? "Médio" : item.Impacto,
+                    StatusTeste = item.StatusGeral,
+                    StatusBadge = statusBadge,
+                    TotalPassos = item.TotalPassos,
+                    PassosAprovados = item.PassosAprovados,
+                    PassosFalhos = item.PassosFalhos,
+                    TaxaSucessoPercentual = item.ConformidadePercentual,
+                    TaxaSucessoTexto = $"{item.ConformidadePercentual}% ({item.PassosAprovados}/{item.TotalPassos})",
+                    ExecutadoPorId = item.ExecutadoPor?.Id,
+                    ExecutadoPorNome = nomeAutor,
+                    ExecutadoPorCargo = cargoAutor,
+                    ExecutadoPorEmail = emailAutor,
+                    ExecutadoPorResumo = resumoAutor,
+                    IniciadoEm = item.IniciadoEm,
+                    FinalizadoEm = item.FinalizadoEm,
+                    DataExecucao = dataStr,
+                    HoraExecucao = horaStr,
+                    DataHoraExecucaoFormatada = dataHoraStr,
+                    DuracaoTotalMs = item.DuracaoTotalMs,
+                    DuracaoFormatada = duracaoStr,
+                    Passos = passosLog,
+                    Logs = logsFocados,
+                    RelatorioUrl = $"/api/Playwright/execucoes/{item.ExecucaoId}/relatorio",
+                    ExportarRelatorioUrl = $"/api/Playwright/execucoes/{item.ExecucaoId}/relatorio/exportar"
+                });
+            }
+
+            return historico;
+        }
+
+        /// <summary>
         /// Consulta detalhes completos de uma execução (em tempo real se rodando, ou reconstruído do PostgreSQL).
         /// </summary>
         public async Task<RelatorioExecucaoMcpDto?> ObterExecucaoAsync(
@@ -328,6 +435,21 @@ namespace QoreAnalytics.Applications.Services
             var tituloEfetivo = string.IsNullOrWhiteSpace(request.Titulo)
                 ? "Execução E2E Automatizada"
                 : request.Titulo.Trim();
+
+            if (request.CommitInfo == null &&
+                (!string.IsNullOrWhiteSpace(request.Commit) || !string.IsNullOrWhiteSpace(request.Nome)))
+            {
+                var commitLimpo = (request.Commit ?? string.Empty).Trim();
+                if (!string.IsNullOrWhiteSpace(commitLimpo) &&
+                    !commitLimpo.Equals("N/A", StringComparison.OrdinalIgnoreCase))
+                {
+                    request.CommitInfo = new GitHubCommitInfoDto
+                    {
+                        HashCommit = commitLimpo,
+                        NomeAutor = (request.Nome ?? string.Empty).Trim()
+                    };
+                }
+            }
 
             var inicioDb = await _repositorio.CriarExecucaoInicialAsync(new CriarExecucaoDbCommand
             {
@@ -498,6 +620,12 @@ namespace QoreAnalytics.Applications.Services
 
         private static ExecucaoResumoDto ConverterParaResumo(RelatorioExecucaoMcpDto r)
         {
+            var (dataStr, horaStr, dataHoraStr) = FormatarDataHoraCurtaBrasilia(r.IniciadoEm);
+            var duracaoSeg = Math.Max(0.0, Math.Round(r.DuracaoTotalMs / 1000.0, 1));
+            var nomeAutor = !string.IsNullOrWhiteSpace(r.ExecutadoPor?.Nome)
+                ? r.ExecutadoPor.Nome.Trim()
+                : (!string.IsNullOrWhiteSpace(r.CommitInfo?.NomeAutor) ? r.CommitInfo.NomeAutor.Trim() : "Execução Automatizada");
+
             return new ExecucaoResumoDto
             {
                 ExecucaoId = r.ExecucaoId,
@@ -510,14 +638,21 @@ namespace QoreAnalytics.Applications.Services
                 StatusDod = r.StatusDod,
                 CriteriosMinimosAtingidos = r.CriteriosMinimosAtingidos,
                 ConformidadePercentual = r.ConformidadePercentual,
+                TaxaSucessoTexto = $"{r.ConformidadePercentual}% ({r.PassosAprovados}/{r.TotalPassos})",
                 FocoTeste = r.FocoTeste,
                 Impacto = r.Impacto,
                 IniciadoEm = r.IniciadoEm,
                 FinalizadoEm = r.FinalizadoEm,
+                DataExecucao = dataStr,
+                HoraExecucao = horaStr,
+                DataHoraExecucaoFormatada = dataHoraStr,
                 DuracaoTotalMs = r.DuracaoTotalMs,
+                DuracaoFormatada = $"{duracaoSeg.ToString("0.0", CultureInfo.InvariantCulture)}s",
                 TotalPassos = r.TotalPassos,
                 PassosAprovados = r.PassosAprovados,
                 PassosFalhos = r.PassosFalhos,
+                ExecutadoPorNome = nomeAutor,
+                ExecutadoPorCargo = r.ExecutadoPor?.Cargo ?? string.Empty,
                 ExecutadoPor = r.ExecutadoPor,
                 AvaliacaoDod = r.AvaliacaoDod,
                 LiveUrl = r.LiveUrl,
@@ -885,20 +1020,6 @@ namespace QoreAnalytics.Applications.Services
                 return limpa;
             }
 
-            var doPrompt = PassosTesteService.ExtrairUrlAlvoDoTexto(prompt);
-            if (!string.IsNullOrWhiteSpace(doPrompt)) return doPrompt;
-
-            if (passos != null)
-            {
-                foreach (var p in passos)
-                {
-                    var doPasso = PassosTesteService.ExtrairUrlAlvoDoTexto(p.Alvo)
-                        ?? PassosTesteService.ExtrairUrlAlvoDoTexto(p.DadosTeste)
-                        ?? PassosTesteService.ExtrairUrlAlvoDoTexto(p.Descricao);
-                    if (!string.IsNullOrWhiteSpace(doPasso)) return doPasso;
-                }
-            }
-
             if (projetoId is > 0 && _projetoRepository != null)
             {
                 try
@@ -913,6 +1034,26 @@ namespace QoreAnalytics.Applications.Services
             }
 
             return urlAlvoInformada ?? string.Empty;
+        }
+
+        private static (string Data, string Hora, string DataHora) FormatarDataHoraCurtaBrasilia(DateTime dataUtc)
+        {
+            TimeZoneInfo tz;
+            try
+            {
+                tz = TimeZoneInfo.FindSystemTimeZoneById(
+                    OperatingSystem.IsWindows() ? "E. South America Standard Time" : "America/Sao_Paulo");
+            }
+            catch
+            {
+                tz = TimeZoneInfo.CreateCustomTimeZone("BRT", TimeSpan.FromHours(-3), "Brasília", "Brasília");
+            }
+
+            var utc = dataUtc.Kind == DateTimeKind.Utc ? dataUtc : DateTime.SpecifyKind(dataUtc, DateTimeKind.Utc);
+            var local = TimeZoneInfo.ConvertTimeFromUtc(utc, tz);
+            var dataStr = local.ToString("dd/MM/yyyy");
+            var horaStr = local.ToString("HH:mm");
+            return (dataStr, horaStr, $"{dataStr} às {horaStr}");
         }
 
         private static string FormatarDuracaoRelatorio(long duracaoMs)
