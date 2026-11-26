@@ -238,10 +238,10 @@ namespace QoreAnalytics.Repositories
                 PassosExtras = command.Passos.Select((p, idx) => new PassoExtraJson
                 {
                     NumeroPasso = (short)(idx + 1),
-                    Codigo = $"TC-{idx + 1:D2}",
-                    Titulo = p.Titulo,
+                    Codigo = p.ObterCodigo(idx + 1),
+                    Titulo = p.ObterTituloNormalizado(idx + 1),
                     Tipo = "Funcional",
-                    Acao = p.Acao,
+                    Acao = p.ObterAcaoNormalizada(),
                     Alvo = p.Alvo,
                     DadosTeste = p.DadosTeste,
                     Descricao = p.Descricao,
@@ -353,8 +353,8 @@ namespace QoreAnalytics.Repositories
                     TipoTeste = TpTipoTeste.FUNCIONAL,
                     EhCriterioCriticoDod = p.CriterioMinimo,
                     EhSeletorEstrito = false,
-                    CodigoIdentificador = $"TC-{numero:D2}",
-                    TituloPasso = string.IsNullOrWhiteSpace(p.Titulo) ? $"Passo {numero}" : p.Titulo.Trim(),
+                    CodigoIdentificador = p.ObterCodigo(numero),
+                    TituloPasso = p.ObterTituloNormalizado(numero),
                     AcaoExecucao = ResolverAcaoExecucao(p),
                     ResultadoEsperado = NormalizarOpcional(p.ResultadoEsperado)
                 };
@@ -652,6 +652,15 @@ namespace QoreAnalytics.Repositories
                 var conformidade = totalPassos > 0
                     ? (int)Math.Round(e.PassosAprovados * 100.0 / totalPassos)
                     : 0;
+                var duracaoMs = snapshot?.DuracaoTotalMs ?? CalcularDuracaoMs(e.IniciadoEm, e.FinalizadoEm);
+                var duracaoSeg = Math.Max(0.0, Math.Round(duracaoMs / 1000.0, 1));
+                var autorMapeado = usuarioAutor == null ? null : MapearAutor(usuarioAutor);
+                var nomeAutor = !string.IsNullOrWhiteSpace(autorMapeado?.Nome)
+                    ? autorMapeado.Nome
+                    : (!string.IsNullOrWhiteSpace(snapshot?.CommitInfo?.NomeAutor)
+                        ? snapshot.CommitInfo.NomeAutor
+                        : "Execução Automatizada");
+                var (dataStr, horaStr, dataHoraStr) = FormatarDataHoraBrasilia(e.IniciadoEm);
 
                 resultado.Add(new ExecucaoResumoDto
                 {
@@ -665,18 +674,27 @@ namespace QoreAnalytics.Repositories
                     StatusDod = e.StatusDod.ToString(),
                     CriteriosMinimosAtingidos = e.StatusDod is not TpStatusDod.IMPEDITIVO_BLOCKER and not TpStatusDod.REPROVADO_POR_QA,
                     ConformidadePercentual = conformidade,
+                    TaxaSucessoTexto = $"{conformidade}% ({e.PassosAprovados}/{totalPassos})",
                     FocoTeste = snapshot?.FocoTeste,
                     Impacto = snapshot?.Impacto,
                     IniciadoEm = e.IniciadoEm,
                     FinalizadoEm = e.FinalizadoEm,
-                    DuracaoTotalMs = snapshot?.DuracaoTotalMs ?? CalcularDuracaoMs(e.IniciadoEm, e.FinalizadoEm),
+                    DataExecucao = dataStr,
+                    HoraExecucao = horaStr,
+                    DataHoraExecucaoFormatada = dataHoraStr,
+                    DuracaoTotalMs = duracaoMs,
+                    DuracaoFormatada = $"{duracaoSeg.ToString("0.0", CultureInfo.InvariantCulture)}s",
                     TotalPassos = totalPassos,
                     PassosAprovados = e.PassosAprovados,
                     PassosFalhos = e.PassosFalhos,
-                    ExecutadoPor = usuarioAutor == null ? null : MapearAutor(usuarioAutor),
+                    ExecutadoPorNome = nomeAutor,
+                    ExecutadoPorCargo = autorMapeado?.Cargo ?? string.Empty,
+                    ExecutadoPor = autorMapeado,
                     AvaliacaoDod = avaliacaoPorExecucao.GetValueOrDefault(e.Id),
                     LiveUrl = $"/api/Playwright/execucoes/{e.Id}/live",
-                    VideoUrl = midiasVideo.TryGetValue(e.Id, out var caminhoVideo) ? caminhoVideo : null
+                    VideoUrl = midiasVideo.TryGetValue(e.Id, out var caminhoVideo) ? caminhoVideo : null,
+                    RelatorioUrl = $"/api/Playwright/execucoes/{e.Id}/relatorio",
+                    ExportarRelatorioUrl = $"/api/Playwright/execucoes/{e.Id}/relatorio/exportar"
                 });
             }
 
@@ -1043,6 +1061,26 @@ namespace QoreAnalytics.Repositories
         {
             if (!fim.HasValue) return 0;
             return Math.Max(0, (long)(fim.Value - inicio).TotalMilliseconds);
+        }
+
+        private static (string Data, string Hora, string DataHora) FormatarDataHoraBrasilia(DateTime dataUtc)
+        {
+            TimeZoneInfo tz;
+            try
+            {
+                tz = TimeZoneInfo.FindSystemTimeZoneById(
+                    OperatingSystem.IsWindows() ? "E. South America Standard Time" : "America/Sao_Paulo");
+            }
+            catch
+            {
+                tz = TimeZoneInfo.CreateCustomTimeZone("BRT", TimeSpan.FromHours(-3), "Brasília", "Brasília");
+            }
+
+            var utc = dataUtc.Kind == DateTimeKind.Utc ? dataUtc : DateTime.SpecifyKind(dataUtc, DateTimeKind.Utc);
+            var local = TimeZoneInfo.ConvertTimeFromUtc(utc, tz);
+            var dataStr = local.ToString("dd/MM/yyyy");
+            var horaStr = local.ToString("HH:mm");
+            return (dataStr, horaStr, $"{dataStr} às {horaStr}");
         }
 
         private static LogsExecucaoSnapshotJson? DeserializarSnapshot(string? logsBrutos)

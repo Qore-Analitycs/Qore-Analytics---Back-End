@@ -104,20 +104,77 @@ namespace QoreAnalytics.DTOs.PlaywrightDto
         public string StatusDod { get; set; } = "PENDENTE";
         public bool CriteriosMinimosAtingidos { get; set; }
         public int ConformidadePercentual { get; set; }
+        public string TaxaSucessoTexto { get; set; } = "0% (0/0)";
         public string? FocoTeste { get; set; }
         public string? Impacto { get; set; }
         public DateTime IniciadoEm { get; set; }
         public DateTime? FinalizadoEm { get; set; }
+        public string DataExecucao { get; set; } = string.Empty;
+        public string HoraExecucao { get; set; } = string.Empty;
+        public string DataHoraExecucaoFormatada { get; set; } = string.Empty;
         public long DuracaoTotalMs { get; set; }
+        public string DuracaoFormatada { get; set; } = "0.0s";
         public int TotalPassos { get; set; }
         public int PassosAprovados { get; set; }
         public int PassosFalhos { get; set; }
+        public string ExecutadoPorNome { get; set; } = "Execução Automatizada";
+        public string ExecutadoPorCargo { get; set; } = string.Empty;
         public AutorExecucaoDto? ExecutadoPor { get; set; }
         public AvaliacaoDodDto? AvaliacaoDod { get; set; }
         public string LiveUrl { get; set; } = string.Empty;
         public string? VideoUrl { get; set; }
         public string RelatorioUrl { get; set; } = string.Empty;
         public string ExportarRelatorioUrl { get; set; } = string.Empty;
+    }
+
+    /// <summary>
+    /// Histórico de logs focado exclusivamente nos testes executados, quem executou e quando.
+    /// </summary>
+    public class HistoricoLogTesteDto
+    {
+        public int ExecucaoId { get; set; }
+        public int? PlanoTesteId { get; set; }
+        public int? ProjetoId { get; set; }
+        public string? ProjetoNome { get; set; }
+        public string TituloTeste { get; set; } = string.Empty;
+        public string UrlAlvo { get; set; } = string.Empty;
+        public string FocoTeste { get; set; } = "Caminho Feliz";
+        public string Impacto { get; set; } = "Médio";
+        public string StatusTeste { get; set; } = "PENDENTE";
+        public string StatusBadge { get; set; } = "PENDENTE";
+        public int TotalPassos { get; set; }
+        public int PassosAprovados { get; set; }
+        public int PassosFalhos { get; set; }
+        public int TaxaSucessoPercentual { get; set; }
+        public string TaxaSucessoTexto { get; set; } = "0% (0/0)";
+        public Guid? ExecutadoPorId { get; set; }
+        public string ExecutadoPorNome { get; set; } = "Execução Automatizada";
+        public string ExecutadoPorCargo { get; set; } = string.Empty;
+        public string ExecutadoPorEmail { get; set; } = string.Empty;
+        public string ExecutadoPorResumo { get; set; } = "Execução Automatizada";
+        public DateTime IniciadoEm { get; set; }
+        public DateTime? FinalizadoEm { get; set; }
+        public string DataExecucao { get; set; } = string.Empty;
+        public string HoraExecucao { get; set; } = string.Empty;
+        public string DataHoraExecucaoFormatada { get; set; } = string.Empty;
+        public long DuracaoTotalMs { get; set; }
+        public string DuracaoFormatada { get; set; } = "0.0s";
+        public List<HistoricoPassoLogDto> Passos { get; set; } = new();
+        public List<string> Logs { get; set; } = new();
+        public string RelatorioUrl { get; set; } = string.Empty;
+        public string ExportarRelatorioUrl { get; set; } = string.Empty;
+    }
+
+    public class HistoricoPassoLogDto
+    {
+        public int Numero { get; set; }
+        public string Codigo { get; set; } = string.Empty;
+        public string Titulo { get; set; } = string.Empty;
+        public string Status { get; set; } = string.Empty;
+        public string StatusBadge { get; set; } = string.Empty;
+        public bool CriterioMinimo { get; set; }
+        public string DuracaoSegundosTexto { get; set; } = "0.0s";
+        public string? Erro { get; set; }
     }
 
     /// <summary>
