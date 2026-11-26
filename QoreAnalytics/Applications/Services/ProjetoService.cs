@@ -10,27 +10,37 @@ namespace QoreAnalytics.Applications.Services
     public class ProjetoService
     {
         private readonly IProjetoRepository _projetoRepository;
+        private readonly IEmpresaRepository _empresaRepository;
 
-        public ProjetoService(IProjetoRepository projetoRepository)
+        public ProjetoService(
+            IProjetoRepository projetoRepository,
+            IEmpresaRepository empresaRepository)
         {
             _projetoRepository = projetoRepository;
+            _empresaRepository = empresaRepository;
         }
 
         public List<LerProjetosDTO> Listar(
             string? nome = null,
-            TpEmpresa? empresa = null,
+            string? empresa = null,
+            int? empresaId = null,
             bool? status = null)
         {
             List<TbProjeto> listaBanco = _projetoRepository.Listar();
             var metadados = _projetoRepository.ObterMetadadosProjetos(listaBanco);
+            var empresasPorId = _empresaRepository.Listar().ToDictionary(e => e.Id);
 
             var projetos = listaBanco.Select(p =>
             {
-                var (emp, ativo) = metadados.TryGetValue(p.Id, out var m)
+                var (empId, empNomeMeta, ativo) = metadados.TryGetValue(p.Id, out var m)
                     ? m
-                    : (p.Usuarios.FirstOrDefault()?.Empresa ?? TpEmpresa.ALFA_SOLUCOES, true);
+                    : ((int)(p.Usuarios.FirstOrDefault()?.Empresa ?? Enums.TpEmpresa.ALFA_SOLUCOES), null, true);
 
-                return ProjetoParaDTO.ConverterParaDto(p, emp, ativo);
+                var empNome = empresasPorId.TryGetValue(empId, out var empReg)
+                    ? empReg.Nome
+                    : empNomeMeta;
+
+                return ProjetoParaDTO.ConverterParaDto(p, empId, empNome, ativo);
             });
 
             if (!string.IsNullOrWhiteSpace(nome))
@@ -39,10 +49,22 @@ namespace QoreAnalytics.Applications.Services
                 projetos = projetos.Where(p => p.Nome.Contains(termo, StringComparison.OrdinalIgnoreCase));
             }
 
-            if (empresa.HasValue)
+            if (empresaId.HasValue && empresaId.Value > 0)
             {
-                var empId = (int)empresa.Value;
-                projetos = projetos.Where(p => p.EmpresaId == empId);
+                projetos = projetos.Where(p => p.EmpresaId == empresaId.Value);
+            }
+            else if (!string.IsNullOrWhiteSpace(empresa))
+            {
+                var empFiltro = _empresaRepository.ObterPorReferencia(empresa);
+                if (empFiltro != null)
+                {
+                    projetos = projetos.Where(p => p.EmpresaId == empFiltro.Id);
+                }
+                else
+                {
+                    var termoEmp = empresa.Trim();
+                    projetos = projetos.Where(p => p.Empresa.Contains(termoEmp, StringComparison.OrdinalIgnoreCase));
+                }
             }
 
             if (status.HasValue)
@@ -56,15 +78,14 @@ namespace QoreAnalytics.Applications.Services
         public LerProjetosDTO ObterPorId(int id)
         {
             TbProjeto projeto = ObterProjetoOuFalhar(id);
-            var (empresa, ativo) = _projetoRepository.ObterMetadadosProjeto(projeto);
-            return ProjetoParaDTO.ConverterParaDto(projeto, empresa, ativo);
+            return ConverterProjetoComEmpresa(projeto);
         }
 
         public LerProjetosDTO Adicionar(CriarProjetoDTO dto)
         {
             ValidarNome(dto.Nome, null);
             List<TbUsuario> usuariosVinculados = ValidarEObterUsuarios(dto.UsuariosIds);
-            TpEmpresa empresa = ResolverEmpresaObrigatoria(dto.Empresa, dto.EmpresaId, usuariosVinculados);
+            EmpresaRegistro empresa = ResolverEmpresaObrigatoria(dto.Empresa, dto.EmpresaId);
 
             TbProjeto novoProjeto = new TbProjeto
             {
@@ -76,9 +97,9 @@ namespace QoreAnalytics.Applications.Services
             };
 
             _projetoRepository.Adicionar(novoProjeto);
-            _projetoRepository.SalvarMetadadosProjeto(novoProjeto.Id, empresa, ativo: true);
+            _projetoRepository.SalvarMetadadosProjeto(novoProjeto.Id, empresa.Id, empresa.Nome, ativo: true);
 
-            return ProjetoParaDTO.ConverterParaDto(novoProjeto, empresa, ativo: true);
+            return ProjetoParaDTO.ConverterParaDto(novoProjeto, empresa.Id, empresa.Nome, ativo: true);
         }
 
         public LerProjetosDTO Atualizar(int id, AtualizarProjetoDTO dto)
@@ -86,7 +107,7 @@ namespace QoreAnalytics.Applications.Services
             TbProjeto projetoBanco = ObterProjetoOuFalhar(id);
             ValidarNome(dto.Nome, id);
 
-            var (empresaAtual, ativoAtual) = _projetoRepository.ObterMetadadosProjeto(projetoBanco);
+            var metaAtual = _projetoRepository.ObterMetadadosProjeto(projetoBanco);
 
             if (dto.UsuariosIds != null)
             {
@@ -98,30 +119,38 @@ namespace QoreAnalytics.Applications.Services
                 }
             }
 
-            TpEmpresa novaEmpresa = ResolverEmpresaOpcional(dto.Empresa, dto.EmpresaId) ?? empresaAtual;
-            bool novoAtivo = dto.Ativo ?? ativoAtual;
+            EmpresaRegistro? empresaInformada = ResolverEmpresaOpcional(dto.Empresa, dto.EmpresaId);
+            int novaEmpresaId = empresaInformada?.Id ?? metaAtual.EmpresaId;
+            string novaEmpresaNome = empresaInformada?.Nome
+                ?? _empresaRepository.ObterPorId(metaAtual.EmpresaId)?.Nome
+                ?? metaAtual.EmpresaNome
+                ?? Enums.TpEmpresa.ALFA_SOLUCOES.NomeExibicao();
+            bool novoAtivo = dto.Ativo ?? metaAtual.Ativo;
 
             projetoBanco.Nome = dto.Nome.Trim();
             projetoBanco.UrlAlvo ??= string.Empty;
 
             _projetoRepository.Atualizar(projetoBanco);
-            _projetoRepository.SalvarMetadadosProjeto(projetoBanco.Id, novaEmpresa, novoAtivo);
+            _projetoRepository.SalvarMetadadosProjeto(projetoBanco.Id, novaEmpresaId, novaEmpresaNome, novoAtivo);
 
-            return ProjetoParaDTO.ConverterParaDto(projetoBanco, novaEmpresa, novoAtivo);
+            return ProjetoParaDTO.ConverterParaDto(projetoBanco, novaEmpresaId, novaEmpresaNome, novoAtivo);
         }
 
         public LerProjetosDTO AlterarStatus(int id, bool ativo)
         {
             TbProjeto projetoBanco = ObterProjetoOuFalhar(id);
-            var (empresa, _) = _projetoRepository.ObterMetadadosProjeto(projetoBanco);
-            _projetoRepository.SalvarMetadadosProjeto(projetoBanco.Id, empresa, ativo);
-            return ProjetoParaDTO.ConverterParaDto(projetoBanco, empresa, ativo);
+            var meta = _projetoRepository.ObterMetadadosProjeto(projetoBanco);
+            var empNome = _empresaRepository.ObterPorId(meta.EmpresaId)?.Nome
+                ?? meta.EmpresaNome
+                ?? Enums.TpEmpresa.ALFA_SOLUCOES.NomeExibicao();
+
+            _projetoRepository.SalvarMetadadosProjeto(projetoBanco.Id, meta.EmpresaId, empNome, ativo);
+            return ProjetoParaDTO.ConverterParaDto(projetoBanco, meta.EmpresaId, empNome, ativo);
         }
 
         public LerProjetosDTO DefinirUsuarios(int id, List<Guid>? usuariosIds)
         {
             TbProjeto projetoBanco = ObterProjetoOuFalhar(id);
-            var (empresa, ativo) = _projetoRepository.ObterMetadadosProjeto(projetoBanco);
             List<TbUsuario> usuariosVinculados = ValidarEObterUsuarios(usuariosIds);
 
             projetoBanco.Usuarios.Clear();
@@ -131,13 +160,12 @@ namespace QoreAnalytics.Applications.Services
             }
 
             _projetoRepository.Atualizar(projetoBanco);
-            return ProjetoParaDTO.ConverterParaDto(projetoBanco, empresa, ativo);
+            return ConverterProjetoComEmpresa(projetoBanco);
         }
 
         public LerProjetosDTO AdicionarUsuario(int id, Guid usuarioId)
         {
             TbProjeto projetoBanco = ObterProjetoOuFalhar(id);
-            var (empresa, ativo) = _projetoRepository.ObterMetadadosProjeto(projetoBanco);
             var usuario = ValidarEObterUsuarios(new List<Guid> { usuarioId }).First();
 
             if (!projetoBanco.Usuarios.Any(u => u.Id == usuario.Id))
@@ -146,13 +174,12 @@ namespace QoreAnalytics.Applications.Services
                 _projetoRepository.Atualizar(projetoBanco);
             }
 
-            return ProjetoParaDTO.ConverterParaDto(projetoBanco, empresa, ativo);
+            return ConverterProjetoComEmpresa(projetoBanco);
         }
 
         public LerProjetosDTO RemoverUsuario(int id, Guid usuarioId)
         {
             TbProjeto projetoBanco = ObterProjetoOuFalhar(id);
-            var (empresa, ativo) = _projetoRepository.ObterMetadadosProjeto(projetoBanco);
             var existente = projetoBanco.Usuarios.FirstOrDefault(u => u.Id == usuarioId);
 
             if (existente != null)
@@ -161,7 +188,7 @@ namespace QoreAnalytics.Applications.Services
                 _projetoRepository.Atualizar(projetoBanco);
             }
 
-            return ProjetoParaDTO.ConverterParaDto(projetoBanco, empresa, ativo);
+            return ConverterProjetoComEmpresa(projetoBanco);
         }
 
         public void Remover(int id)
@@ -174,6 +201,13 @@ namespace QoreAnalytics.Applications.Services
         {
             return _projetoRepository.ObterPorId(id)
                 ?? throw new KeyNotFoundException($"Projeto com ID {id} não foi encontrado.");
+        }
+
+        private LerProjetosDTO ConverterProjetoComEmpresa(TbProjeto projeto)
+        {
+            var meta = _projetoRepository.ObterMetadadosProjeto(projeto);
+            var nomeEmpresa = _empresaRepository.ObterPorId(meta.EmpresaId)?.Nome ?? meta.EmpresaNome;
+            return ProjetoParaDTO.ConverterParaDto(projeto, meta.EmpresaId, nomeEmpresa, meta.Ativo);
         }
 
         private void ValidarNome(string nome, int? idProjetoAtual)
@@ -189,35 +223,27 @@ namespace QoreAnalytics.Applications.Services
             }
         }
 
-        private static TpEmpresa ResolverEmpresaObrigatoria(
-            TpEmpresa? empresa,
-            int? empresaId,
-            List<TbUsuario> usuariosVinculados)
+        private EmpresaRegistro ResolverEmpresaObrigatoria(string? empresa, int? empresaId)
         {
             var resolvida = ResolverEmpresaOpcional(empresa, empresaId);
-            if (resolvida.HasValue)
-                return resolvida.Value;
+            if (resolvida != null)
+                return resolvida;
 
-            if (usuariosVinculados.Count > 0)
-                return usuariosVinculados[0].Empresa;
-
-            throw new DomainException("Selecione uma empresa válida para o projeto.");
+            throw new DomainException("Todo projeto deve estar atribuído a uma empresa válida. Informe 'empresaId' ou 'empresa'.");
         }
 
-        private static TpEmpresa? ResolverEmpresaOpcional(TpEmpresa? empresa, int? empresaId)
+        private EmpresaRegistro? ResolverEmpresaOpcional(string? empresa, int? empresaId)
         {
-            if (empresa.HasValue)
+            if (empresaId.HasValue && empresaId.Value > 0)
             {
-                if (!Enum.IsDefined(typeof(TpEmpresa), empresa.Value))
-                    throw new DomainException("Empresa informada é inválida.");
-                return empresa.Value;
+                return _empresaRepository.ObterPorId(empresaId.Value)
+                    ?? throw new DomainException($"Empresa com ID {empresaId.Value} não foi encontrada.");
             }
 
-            if (empresaId.HasValue)
+            if (!string.IsNullOrWhiteSpace(empresa))
             {
-                if (!Enum.IsDefined(typeof(TpEmpresa), empresaId.Value))
-                    throw new DomainException($"Empresa com ID {empresaId.Value} é inválida.");
-                return (TpEmpresa)empresaId.Value;
+                return _empresaRepository.ObterPorReferencia(empresa)
+                    ?? throw new DomainException($"Empresa '{empresa.Trim()}' não foi encontrada.");
             }
 
             return null;

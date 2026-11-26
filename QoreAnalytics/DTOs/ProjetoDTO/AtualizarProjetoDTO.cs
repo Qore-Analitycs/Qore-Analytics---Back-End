@@ -1,4 +1,3 @@
-using QoreAnalytics.Enums;
 using System.ComponentModel.DataAnnotations;
 using System.Text.Json.Serialization;
 
@@ -10,9 +9,8 @@ namespace QoreAnalytics.DTOs.ProjetoDTO
         [StringLength(150, MinimumLength = 2, ErrorMessage = "O nome deve ter entre 2 e 150 caracteres.")]
         public string Nome { get; set; } = null!;
 
-        [EnumDataType(typeof(TpEmpresa))]
-        [JsonConverter(typeof(TpEmpresaNullableJsonConverter))]
-        public TpEmpresa? Empresa { get; set; }
+        [JsonConverter(typeof(EmpresaReferenciaJsonConverter))]
+        public string? Empresa { get; set; }
 
         public int? EmpresaId { get; set; }
 

@@ -21,17 +21,14 @@ namespace QoreAnalytics.Controllers
         public ActionResult<List<LerProjetosDTO>> Listar(
             [FromQuery] string? nome = null,
             [FromQuery] string? busca = null,
-            [FromQuery] TpEmpresa? empresa = null,
+            [FromQuery] string? empresa = null,
             [FromQuery] int? empresaId = null,
             [FromQuery] bool? status = null,
             [FromQuery] bool? ativo = null)
         {
             var termoBusca = !string.IsNullOrWhiteSpace(nome) ? nome : busca;
-            var filtroEmpresa = empresa ?? (empresaId.HasValue && Enum.IsDefined(typeof(TpEmpresa), empresaId.Value)
-                ? (TpEmpresa)empresaId.Value
-                : null);
             var filtroStatus = status ?? ativo;
-            var projetos = _service.Listar(termoBusca, filtroEmpresa, filtroStatus);
+            var projetos = _service.Listar(termoBusca, empresa, empresaId, filtroStatus);
             return Ok(projetos);
         }
 

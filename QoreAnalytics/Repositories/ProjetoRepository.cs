@@ -68,11 +68,11 @@ namespace QoreAnalytics.Repositories
                 .ToList();
         }
 
-        public Dictionary<int, (TpEmpresa Empresa, bool Ativo)> ObterMetadadosProjetos(IEnumerable<TbProjeto> projetos)
+        public Dictionary<int, (int EmpresaId, string? EmpresaNome, bool Ativo)> ObterMetadadosProjetos(IEnumerable<TbProjeto> projetos)
         {
             var lista = projetos.ToList();
             if (lista.Count == 0)
-                return new Dictionary<int, (TpEmpresa, bool)>();
+                return new Dictionary<int, (int, string?, bool)>();
 
             var recursos = lista.Select(p => FormatarRecurso(p.Id)).ToList();
             var registros = _context.TbLogsAuditoria
@@ -85,7 +85,7 @@ namespace QoreAnalytics.Repositories
                 .GroupBy(l => l.RecursoAfetado)
                 .ToDictionary(g => g.Key, g => g.First().DadosDetalhesJson);
 
-            var resultado = new Dictionary<int, (TpEmpresa, bool)>(lista.Count);
+            var resultado = new Dictionary<int, (int, string?, bool)>(lista.Count);
             foreach (var p in lista)
             {
                 metaPorRecurso.TryGetValue(FormatarRecurso(p.Id), out var json);
@@ -95,21 +95,24 @@ namespace QoreAnalytics.Repositories
             return resultado;
         }
 
-        public (TpEmpresa Empresa, bool Ativo) ObterMetadadosProjeto(TbProjeto projeto)
+        public (int EmpresaId, string? EmpresaNome, bool Ativo) ObterMetadadosProjeto(TbProjeto projeto)
         {
             var dict = ObterMetadadosProjetos(new[] { projeto });
-            return dict.TryGetValue(projeto.Id, out var meta)
-                ? meta
-                : (projeto.Usuarios.FirstOrDefault()?.Empresa ?? TpEmpresa.ALFA_SOLUCOES, true);
+            if (dict.TryGetValue(projeto.Id, out var meta))
+                return meta;
+
+            var fallbackEmp = projeto.Usuarios.FirstOrDefault()?.Empresa ?? TpEmpresa.ALFA_SOLUCOES;
+            return ((int)fallbackEmp, fallbackEmp.NomeExibicao(), true);
         }
 
-        public void SalvarMetadadosProjeto(int projetoId, TpEmpresa empresa, bool ativo)
+        public void SalvarMetadadosProjeto(int projetoId, int empresaId, string empresaNome, bool ativo)
         {
             var recurso = FormatarRecurso(projetoId);
             var payload = JsonSerializer.Serialize(new ProjetoMetaPayload
             {
                 ProjetoId = projetoId,
-                Empresa = (int)empresa,
+                Empresa = empresaId,
+                EmpresaNome = empresaNome,
                 Ativo = ativo
             });
 
@@ -141,26 +144,31 @@ namespace QoreAnalytics.Repositories
 
         private static string FormatarRecurso(int projetoId) => $"projetos/{projetoId}";
 
-        private static (TpEmpresa Empresa, bool Ativo) ExtrairMetadados(string? json, TbProjeto projeto)
+        private static (int EmpresaId, string? EmpresaNome, bool Ativo) ExtrairMetadados(string? json, TbProjeto projeto)
         {
-            var empresaFallback = projeto.Usuarios.FirstOrDefault()?.Empresa ?? TpEmpresa.ALFA_SOLUCOES;
+            var fallbackEnum = projeto.Usuarios.FirstOrDefault()?.Empresa ?? TpEmpresa.ALFA_SOLUCOES;
+            var fallbackId = (int)fallbackEnum;
+            var fallbackNome = fallbackEnum.NomeExibicao();
+
             if (string.IsNullOrWhiteSpace(json))
-                return (empresaFallback, true);
+                return (fallbackId, fallbackNome, true);
 
             try
             {
                 var meta = JsonSerializer.Deserialize<ProjetoMetaPayload>(json);
                 if (meta == null)
-                    return (empresaFallback, true);
+                    return (fallbackId, fallbackNome, true);
 
-                var emp = Enum.IsDefined(typeof(TpEmpresa), meta.Empresa)
-                    ? (TpEmpresa)meta.Empresa
-                    : empresaFallback;
-                return (emp, meta.Ativo);
+                var empId = meta.Empresa > 0 ? meta.Empresa : fallbackId;
+                var empNome = !string.IsNullOrWhiteSpace(meta.EmpresaNome)
+                    ? meta.EmpresaNome
+                    : (Enum.IsDefined(typeof(TpEmpresa), empId) ? ((TpEmpresa)empId).NomeExibicao() : null);
+
+                return (empId, empNome, meta.Ativo);
             }
             catch
             {
-                return (empresaFallback, true);
+                return (fallbackId, fallbackNome, true);
             }
         }
 
@@ -168,6 +176,7 @@ namespace QoreAnalytics.Repositories
         {
             public int ProjetoId { get; set; }
             public int Empresa { get; set; }
+            public string? EmpresaNome { get; set; }
             public bool Ativo { get; set; } = true;
         }
     }

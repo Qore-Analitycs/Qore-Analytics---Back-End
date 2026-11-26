@@ -8,16 +8,23 @@ namespace QoreAnalytics.Applications.Conversoes
     {
         public static LerProjetosDTO ConverterParaDto(
             TbProjeto projeto,
-            TpEmpresa empresa = TpEmpresa.ALFA_SOLUCOES,
+            int empresaId = 1,
+            string? empresaNome = null,
             bool ativo = true)
         {
+            var nomeEmpresaResolvido = !string.IsNullOrWhiteSpace(empresaNome)
+                ? empresaNome.Trim()
+                : (Enum.IsDefined(typeof(TpEmpresa), empresaId)
+                    ? ((TpEmpresa)empresaId).NomeExibicao()
+                    : TpEmpresa.ALFA_SOLUCOES.NomeExibicao());
+
             return new LerProjetosDTO
             {
                 Id = projeto.Id,
                 CriadoEm = projeto.CriadoEm,
                 Nome = projeto.Nome,
-                EmpresaId = (int)empresa,
-                Empresa = empresa.NomeExibicao(),
+                EmpresaId = empresaId,
+                Empresa = nomeEmpresaResolvido,
                 Ativo = ativo,
                 Usuarios = projeto.Usuarios.Select(u => new UsuarioResumoDTO
                 {

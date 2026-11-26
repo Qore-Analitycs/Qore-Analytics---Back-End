@@ -63,7 +63,9 @@ builder.Services.AddDbContext<QaAnalitycsContext>(options =>
             errorCodesToAdd: null);
     }));
 
-// Projetos
+// Projetos & Empresas
+builder.Services.AddScoped<IEmpresaRepository, EmpresaRepository>();
+builder.Services.AddScoped<EmpresaService>();
 builder.Services.AddScoped<IProjetoRepository, ProjetoRepository>();
 builder.Services.AddScoped<ProjetoService>();
 
