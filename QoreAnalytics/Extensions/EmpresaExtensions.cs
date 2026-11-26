@@ -1,12 +1,13 @@
-﻿namespace QoreAnalytics.Enums;
+﻿using System.ComponentModel.DataAnnotations;
+using System.Reflection;
+
+namespace QoreAnalytics.Enums;
 
 public static class TpEmpresaExtensions
 {
-    public static string NomeExibicao(this TpEmpresa empresa) => empresa switch
+    public static string NomeExibicao<T>(this T valor) where T : struct, Enum
     {
-        TpEmpresa.ALFA_SOLUCOES => "Alfa Soluções",
-        TpEmpresa.BETA_SISTEMAS => "Beta Sistemas",
-        TpEmpresa.GAMA_TECNOLOGIA => "Gama Tecnologia",
-        _ => empresa.ToString()
-    };
+        var membro = typeof(T).GetMember(valor.ToString()).FirstOrDefault();
+        return membro?.GetCustomAttribute<DisplayAttribute>()?.GetName() ?? valor.ToString();
+    }
 }

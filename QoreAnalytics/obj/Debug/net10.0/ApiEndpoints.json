@@ -36,6 +36,57 @@
     "ReturnTypes": []
   },
   {
+    "ContainingType": "QoreAnalytics.Controllers.EnumController",
+    "Method": "ObterEmpresas",
+    "RelativePath": "api/Enum/empresa",
+    "HttpMethod": "GET",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [],
+    "ReturnTypes": [
+      {
+        "Type": "System.Collections.Generic.List\u00601[[QoreAnalytics.DTOs.EnumDto.EnumDto, QoreAnalytics, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]]",
+        "MediaTypes": [
+          "text/plain",
+          "application/json",
+          "text/json"
+        ],
+        "StatusCode": 200
+      }
+    ]
+  },
+  {
+    "ContainingType": "QoreAnalytics.Controllers.GitHubController",
+    "Method": "InspecionarRepositorio",
+    "RelativePath": "api/GitHub/repositorio",
+    "HttpMethod": "GET",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "url",
+        "Type": "System.String",
+        "IsRequired": false
+      },
+      {
+        "Name": "branch",
+        "Type": "System.String",
+        "IsRequired": false
+      }
+    ],
+    "ReturnTypes": [
+      {
+        "Type": "QoreAnalytics.Interfaces.GitHubInspecaoRespostaDto",
+        "MediaTypes": [
+          "text/plain",
+          "application/json",
+          "text/json"
+        ],
+        "StatusCode": 200
+      }
+    ]
+  },
+  {
     "ContainingType": "QoreAnalytics.Controllers.PassosTesteController",
     "Method": "Gerar",
     "RelativePath": "api/PassosTeste/gerar",
@@ -45,11 +96,99 @@
     "Parameters": [
       {
         "Name": "request",
-        "Type": "System.String",
+        "Type": "QoreAnalytics.DTOs.PlanosTesteDto.GerarPlanoTesteDto.GerarRoteiroRequest",
         "IsRequired": true
       }
     ],
-    "ReturnTypes": []
+    "ReturnTypes": [
+      {
+        "Type": "QoreAnalytics.DTOs.PlanosTesteDto.GerarPlanoTesteDto.GerarPlanoTesteDto",
+        "MediaTypes": [
+          "text/plain",
+          "application/json",
+          "text/json"
+        ],
+        "StatusCode": 200
+      }
+    ]
+  },
+  {
+    "ContainingType": "QoreAnalytics.Controllers.PlanosTesteController",
+    "Method": "Listar",
+    "RelativePath": "api/PlanosTeste",
+    "HttpMethod": "GET",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "projetoId",
+        "Type": "System.Nullable\u00601[[System.Int32, System.Private.CoreLib, Version=10.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]]",
+        "IsRequired": false
+      }
+    ],
+    "ReturnTypes": [
+      {
+        "Type": "System.Collections.Generic.List\u00601[[QoreAnalytics.DTOs.PlaywrightDto.PlanoListAllDto, QoreAnalytics, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]]",
+        "MediaTypes": [
+          "text/plain",
+          "application/json",
+          "text/json"
+        ],
+        "StatusCode": 200
+      }
+    ]
+  },
+  {
+    "ContainingType": "QoreAnalytics.Controllers.PlanosTesteController",
+    "Method": "ObterPorId",
+    "RelativePath": "api/PlanosTeste/{id}",
+    "HttpMethod": "GET",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "id",
+        "Type": "System.Int32",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": [
+      {
+        "Type": "QoreAnalytics.DTOs.PlaywrightDto.PlanoListAllDto",
+        "MediaTypes": [
+          "text/plain",
+          "application/json",
+          "text/json"
+        ],
+        "StatusCode": 200
+      }
+    ]
+  },
+  {
+    "ContainingType": "QoreAnalytics.Controllers.PlanosTesteController",
+    "Method": "SalvarRoteiro",
+    "RelativePath": "api/PlanosTeste/salvar",
+    "HttpMethod": "POST",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "request",
+        "Type": "QoreAnalytics.DTOs.PlaywrightDto.SalvarRoteiroRequest",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": [
+      {
+        "Type": "QoreAnalytics.DTOs.PlaywrightDto.PlanoListAllDto",
+        "MediaTypes": [
+          "text/plain",
+          "application/json",
+          "text/json"
+        ],
+        "StatusCode": 200
+      }
+    ]
   },
   {
     "ContainingType": "QoreAnalytics.Controllers.PlaywrightController",
@@ -58,10 +197,21 @@
     "HttpMethod": "GET",
     "IsController": true,
     "Order": 0,
-    "Parameters": [],
+    "Parameters": [
+      {
+        "Name": "projetoId",
+        "Type": "System.Nullable\u00601[[System.Int32, System.Private.CoreLib, Version=10.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]]",
+        "IsRequired": false
+      },
+      {
+        "Name": "usuarioId",
+        "Type": "System.Nullable\u00601[[System.Guid, System.Private.CoreLib, Version=10.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]]",
+        "IsRequired": false
+      }
+    ],
     "ReturnTypes": [
       {
-        "Type": "System.Collections.Generic.List\u00601[[QoreAnalytics.DTOs.PlaywrightDto.RelatorioExecucaoMcpDto, QoreAnalytics, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]]",
+        "Type": "System.Collections.Generic.List\u00601[[QoreAnalytics.DTOs.PlaywrightDto.ExecucaoResumoDto, QoreAnalytics, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]]",
         "MediaTypes": [
           "text/plain",
           "application/json",
@@ -99,6 +249,37 @@
   },
   {
     "ContainingType": "QoreAnalytics.Controllers.PlaywrightController",
+    "Method": "AvaliarDod",
+    "RelativePath": "api/Playwright/execucoes/{id}/avaliar-dod",
+    "HttpMethod": "POST",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "id",
+        "Type": "System.Int32",
+        "IsRequired": true
+      },
+      {
+        "Name": "request",
+        "Type": "QoreAnalytics.DTOs.PlaywrightDto.AvaliarDodRequest",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": [
+      {
+        "Type": "QoreAnalytics.DTOs.PlaywrightDto.AvaliacaoDodDto",
+        "MediaTypes": [
+          "text/plain",
+          "application/json",
+          "text/json"
+        ],
+        "StatusCode": 200
+      }
+    ]
+  },
+  {
+    "ContainingType": "QoreAnalytics.Controllers.PlaywrightController",
     "Method": "ObterFrameAoVivo",
     "RelativePath": "api/Playwright/execucoes/{id}/live",
     "HttpMethod": "GET",
@@ -115,8 +296,8 @@
   },
   {
     "ContainingType": "QoreAnalytics.Controllers.PlaywrightController",
-    "Method": "ObterVideo",
-    "RelativePath": "api/Playwright/execucoes/{id}/video",
+    "Method": "ObterRelatorioDetalhe",
+    "RelativePath": "api/Playwright/execucoes/{id}/relatorio",
     "HttpMethod": "GET",
     "IsController": true,
     "Order": 0,
@@ -127,59 +308,59 @@
         "IsRequired": true
       }
     ],
+    "ReturnTypes": [
+      {
+        "Type": "QoreAnalytics.DTOs.PlaywrightDto.RelatorioDetalheTesteDto",
+        "MediaTypes": [
+          "text/plain",
+          "application/json",
+          "text/json"
+        ],
+        "StatusCode": 200
+      }
+    ]
+  },
+  {
+    "ContainingType": "QoreAnalytics.Controllers.PlaywrightController",
+    "Method": "ExportarRelatorioHtml",
+    "RelativePath": "api/Playwright/execucoes/{id}/relatorio/exportar",
+    "HttpMethod": "GET",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "id",
+        "Type": "System.Int32",
+        "IsRequired": true
+      },
+      {
+        "Name": "download",
+        "Type": "System.Boolean",
+        "IsRequired": false
+      }
+    ],
     "ReturnTypes": []
   },
   {
     "ContainingType": "QoreAnalytics.Controllers.PlaywrightController",
-    "Method": "ExecutarAgente",
-    "RelativePath": "api/Playwright/executar-agente",
-    "HttpMethod": "POST",
+    "Method": "ObterVideo",
+    "RelativePath": "api/Playwright/execucoes/{id}/video",
+    "HttpMethod": "GET",
     "IsController": true,
     "Order": 0,
     "Parameters": [
       {
-        "Name": "request",
-        "Type": "QoreAnalytics.DTOs.PlaywrightDto.ExecutarAgenteMcpRequest",
+        "Name": "id",
+        "Type": "System.Int32",
         "IsRequired": true
+      },
+      {
+        "Name": "download",
+        "Type": "System.Boolean",
+        "IsRequired": false
       }
     ],
-    "ReturnTypes": [
-      {
-        "Type": "QoreAnalytics.DTOs.PlaywrightDto.ResultadoAgenteMcpDto",
-        "MediaTypes": [
-          "text/plain",
-          "application/json",
-          "text/json"
-        ],
-        "StatusCode": 200
-      }
-    ]
-  },
-  {
-    "ContainingType": "QoreAnalytics.Controllers.PlaywrightController",
-    "Method": "ExecutarPassos",
-    "RelativePath": "api/Playwright/executar-passos",
-    "HttpMethod": "POST",
-    "IsController": true,
-    "Order": 0,
-    "Parameters": [
-      {
-        "Name": "request",
-        "Type": "QoreAnalytics.DTOs.PlaywrightDto.ExecutarPassosMcpRequest",
-        "IsRequired": true
-      }
-    ],
-    "ReturnTypes": [
-      {
-        "Type": "QoreAnalytics.DTOs.PlaywrightDto.RelatorioExecucaoMcpDto",
-        "MediaTypes": [
-          "text/plain",
-          "application/json",
-          "text/json"
-        ],
-        "StatusCode": 200
-      }
-    ]
+    "ReturnTypes": []
   },
   {
     "ContainingType": "QoreAnalytics.Controllers.PlaywrightController",
@@ -195,33 +376,17 @@
         "IsRequired": true
       }
     ],
-    "ReturnTypes": []
-  },
-  {
-    "ContainingType": "QoreAnalytics.Controllers.PlaywrightController",
-    "Method": "TestarNavegacao",
-    "RelativePath": "api/Playwright/testar-navegacao",
-    "HttpMethod": "POST",
-    "IsController": true,
-    "Order": 0,
-    "Parameters": [
+    "ReturnTypes": [
       {
-        "Name": "request",
-        "Type": "QoreAnalytics.Controllers.TestarNavegacaoRequest",
-        "IsRequired": true
+        "Type": "QoreAnalytics.DTOs.PlaywrightDto.ExecucaoIniciadaDto",
+        "MediaTypes": [
+          "text/plain",
+          "application/json",
+          "text/json"
+        ],
+        "StatusCode": 200
       }
-    ],
-    "ReturnTypes": []
-  },
-  {
-    "ContainingType": "QoreAnalytics.Controllers.PlaywrightController",
-    "Method": "ListarTools",
-    "RelativePath": "api/Playwright/tools",
-    "HttpMethod": "GET",
-    "IsController": true,
-    "Order": 0,
-    "Parameters": [],
-    "ReturnTypes": []
+    ]
   },
   {
     "ContainingType": "QoreAnalytics.Controllers.ProjetoController",
