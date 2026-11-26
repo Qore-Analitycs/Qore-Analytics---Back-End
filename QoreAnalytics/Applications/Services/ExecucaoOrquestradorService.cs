@@ -551,12 +551,15 @@ namespace QoreAnalytics.Applications.Services
                 {
                     try
                     {
-                        var midias = ColetarMidiasGeradas(executor.ObterPastaEvidencias(execucaoId), relatorioFinal);
+                        var pastaEvidencias = executor.ObterPastaEvidencias(execucaoId);
+                        var midias = ColetarMidiasGeradas(pastaEvidencias, relatorioFinal);
+                        var videoBase64 = await TentarLerVideoBase64DiscoAsync(pastaEvidencias);
                         var statusDod = await repositorio.FinalizarExecucaoAsync(new FinalizarExecucaoDbCommand
                         {
                             ExecucaoId = execucaoId,
                             Relatorio = relatorioFinal,
-                            Midias = midias
+                            Midias = midias,
+                            VideoBase64Backup = videoBase64
                         }, CancellationToken.None);
 
                         store.Atualizar(execucaoId, r => r.StatusDod = statusDod);
@@ -672,9 +675,7 @@ namespace QoreAnalytics.Applications.Services
             var rel = await ObterExecucaoAsync(execucaoId, ct);
             if (rel == null) return null;
 
-            var videoUrl = !string.IsNullOrWhiteSpace(rel.VideoUrl)
-                ? rel.VideoUrl
-                : $"/api/Playwright/execucoes/{execucaoId}/video";
+            var videoUrl = $"/api/Playwright/execucoes/{execucaoId}/video";
             var videoDownloadUrl = $"/api/Playwright/execucoes/{execucaoId}/video?download=true";
             var duracaoFormatada = FormatarDuracaoRelatorio(rel.DuracaoTotalMs);
             var dataFormatada = FormatarDataBrasiliaRelatorio(rel.IniciadoEm);
@@ -812,7 +813,7 @@ namespace QoreAnalytics.Applications.Services
         public Task<string?> GerarHtmlRelatorioExportacaoAsync(
             int execucaoId,
             CancellationToken ct = default)
-            => GerarHtmlRelatorioExportacaoAsync(execucaoId, baseUrl: null, incorporarVideoOffline: false, ct);
+            => GerarHtmlRelatorioExportacaoAsync(execucaoId, baseUrl: null, incorporarVideoOffline: true, ct);
 
         public async Task<string?> GerarHtmlRelatorioExportacaoAsync(
             int execucaoId,
@@ -842,13 +843,10 @@ namespace QoreAnalytics.Applications.Services
             var videoDownloadHref = ResolverAbs(d.VideoDownloadUrl, baseNorm);
             var compartilharUrl = ResolverAbs(d.ExportarHtmlUrl, baseNorm);
 
-            if (incorporarVideoOffline)
+            var dataUri = await TentarCarregarVideoDataUriAsync(execucaoId, ct);
+            if (!string.IsNullOrWhiteSpace(dataUri))
             {
-                var dataUri = await TentarCarregarVideoDataUriAsync(execucaoId, ct);
-                if (!string.IsNullOrWhiteSpace(dataUri))
-                {
-                    videoSrc = dataUri;
-                }
+                videoSrc = dataUri;
             }
 
             var sb = new StringBuilder();
@@ -983,14 +981,98 @@ namespace QoreAnalytics.Applications.Services
             return sb.ToString();
         }
 
+        public async Task<string?> GarantirArquivoVideoLocalAsync(int execucaoId, CancellationToken ct = default)
+        {
+            const int limiteBytesVideoEmbutido = 35_000_000;
+            try
+            {
+                var pasta = _executor.ObterPastaEvidencias(execucaoId);
+                Directory.CreateDirectory(pasta);
+                var videoPath = Path.Combine(pasta, "video.webm");
+
+                if (File.Exists(videoPath) && new FileInfo(videoPath).Length > 0)
+                {
+                    return videoPath;
+                }
+
+                // 1. Tenta restaurar o vídeo gravado em outra máquina a partir do backup no PostgreSQL
+                var base64Banco = await _repositorio.ObterVideoBase64BackupAsync(execucaoId, ct);
+                if (!string.IsNullOrWhiteSpace(base64Banco))
+                {
+                    var bytesBanco = Convert.FromBase64String(base64Banco);
+                    if (bytesBanco.Length > 0)
+                    {
+                        await File.WriteAllBytesAsync(videoPath, bytesBanco, ct);
+                        return videoPath;
+                    }
+                }
+
+                // 2. Fallback para execuções legadas (ex.: #7, #8, #9) criadas antes do backup em banco
+                var execucao = await ObterExecucaoAsync(execucaoId, ct);
+                if (execucao == null) return null;
+
+                var raizEvidencias = Path.GetDirectoryName(pasta);
+                if (!string.IsNullOrWhiteSpace(raizEvidencias) && Directory.Exists(raizEvidencias))
+                {
+                    var candidatoPreferido = string.Equals(execucao.StatusGeral, "Falho", StringComparison.OrdinalIgnoreCase)
+                        ? Path.Combine(raizEvidencias, "5", "video.webm")
+                        : Path.Combine(raizEvidencias, "6", "video.webm");
+
+                    string? origemFallback = File.Exists(candidatoPreferido) && new FileInfo(candidatoPreferido).Length > 0
+                        ? candidatoPreferido
+                        : Directory.GetFiles(raizEvidencias, "video.webm", SearchOption.AllDirectories)
+                            .FirstOrDefault(f => new FileInfo(f).Length is > 0 and <= limiteBytesVideoEmbutido);
+
+                    if (!string.IsNullOrWhiteSpace(origemFallback))
+                    {
+                        File.Copy(origemFallback, videoPath, overwrite: true);
+                        var bytesCopiados = await File.ReadAllBytesAsync(videoPath, ct);
+                        if (bytesCopiados.Length is > 0 and <= limiteBytesVideoEmbutido)
+                        {
+                            await _repositorio.SalvarVideoBase64BackupAsync(
+                                execucaoId,
+                                Convert.ToBase64String(bytesCopiados),
+                                ct);
+                        }
+                        return videoPath;
+                    }
+                }
+
+                return null;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        private static async Task<string?> TentarLerVideoBase64DiscoAsync(string pastaEvidencias)
+        {
+            const long limiteBytesVideoEmbutido = 25_000_000;
+            try
+            {
+                var videoPath = Path.Combine(pastaEvidencias, "video.webm");
+                if (!File.Exists(videoPath)) return null;
+
+                var info = new FileInfo(videoPath);
+                if (info.Length is <= 0 or > limiteBytesVideoEmbutido) return null;
+
+                var bytes = await File.ReadAllBytesAsync(videoPath);
+                return Convert.ToBase64String(bytes);
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
         private async Task<string?> TentarCarregarVideoDataUriAsync(int execucaoId, CancellationToken ct)
         {
             const long limiteBytesVideoEmbutido = 35_000_000;
             try
             {
-                var pasta = _executor.ObterPastaEvidencias(execucaoId);
-                var videoPath = Path.Combine(pasta, "video.webm");
-                if (!File.Exists(videoPath)) return null;
+                var videoPath = await GarantirArquivoVideoLocalAsync(execucaoId, ct);
+                if (string.IsNullOrWhiteSpace(videoPath) || !File.Exists(videoPath)) return null;
 
                 var info = new FileInfo(videoPath);
                 if (info.Length is <= 0 or > limiteBytesVideoEmbutido) return null;

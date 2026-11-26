@@ -480,6 +480,11 @@ namespace QoreAnalytics.Repositories
                 }
             }
 
+            if (!string.IsNullOrWhiteSpace(command.VideoBase64Backup))
+            {
+                await SalvarVideoBase64BackupAsync(command.ExecucaoId, command.VideoBase64Backup, ct);
+            }
+
             var snapshotJson = JsonSerializer.Serialize(new LogsExecucaoSnapshotJson
             {
                 Titulo = command.Relatorio.Titulo,
@@ -569,6 +574,60 @@ namespace QoreAnalytics.Repositories
                     .SetProperty(e => e.FinalizadoEm, agora), ct);
 
             return orfas.Count;
+        }
+
+        private const string AcaoBackupVideo = "MIDIA_VIDEO_BACKUP";
+
+        public async Task<string?> ObterVideoBase64BackupAsync(int execucaoId, CancellationToken ct = default)
+        {
+            var recurso = $"{FormatarRecursoExecucao(execucaoId)}/video.webm";
+            return await _context.TbLogsAuditoria
+                .AsNoTracking()
+                .Where(l => l.NomeAcao == AcaoBackupVideo &&
+                            l.RecursoAfetado == recurso &&
+                            l.AgenteUsuario != null)
+                .OrderByDescending(l => l.Id)
+                .Select(l => l.AgenteUsuario)
+                .FirstOrDefaultAsync(ct);
+        }
+
+        public async Task SalvarVideoBase64BackupAsync(int execucaoId, string videoBase64, CancellationToken ct = default)
+        {
+            if (string.IsNullOrWhiteSpace(videoBase64)) return;
+
+            try
+            {
+                var recurso = $"{FormatarRecursoExecucao(execucaoId)}/video.webm";
+                var existente = await _context.TbLogsAuditoria
+                    .Where(l => l.NomeAcao == AcaoBackupVideo && l.RecursoAfetado == recurso)
+                    .OrderByDescending(l => l.Id)
+                    .FirstOrDefaultAsync(ct);
+
+                if (existente != null)
+                {
+                    existente.AgenteUsuario = videoBase64;
+                    existente.CriadoEm = DateTime.UtcNow;
+                }
+                else
+                {
+                    _context.TbLogsAuditoria.Add(new TbLogsAuditorium
+                    {
+                        CriadoEm = DateTime.UtcNow,
+                        UsuarioId = null,
+                        EnderecoIp = System.Net.IPAddress.Loopback,
+                        NomeAcao = AcaoBackupVideo,
+                        RecursoAfetado = recurso,
+                        AgenteUsuario = videoBase64,
+                        DadosDetalhesJson = JsonSerializer.Serialize(new { execucaoId, tipo = "video/webm" }, JsonOpts)
+                    });
+                }
+
+                await _context.SaveChangesAsync(ct);
+            }
+            catch
+            {
+                // Falha opcional de backup de mídia não deve interromper o fluxo principal
+            }
         }
 
         public async Task<List<ExecucaoResumoDto>> ListarExecucoesAsync(
