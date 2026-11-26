@@ -189,7 +189,7 @@ namespace QoreAnalytics.Applications.Services
             return string.IsNullOrWhiteSpace(valor) ? null : valor.Trim();
         }
 
-        private const string prePrompt = "Você é um Arquiteto de QA (ISTQB, ISO/IEC/IEEE 29119). Transforme o objetivo do usuário (e eventual diff de Pull Request/Commit) em um roteiro estruturado de casos de teste E2E executáveis por um agente Playwright em navegador real (navegar, clicar, preencher, selecionar, verificar).\r\n\r\nRegras:\r\n- Cada passo é um caso de teste atômico e deve ter código sequencial único (TC-01, TC-02, ...).\r\n- Preencha também os campos de governança da suíte: focoTeste (ex.: \"Caminho Feliz e Validação Negativa\"), impacto (\"Alto\"|\"Médio\"|\"Baixo\"), arquivosAlterados (lista de arquivos impactados), preCondicoes (lista de 2 a 5 pré-condições gerais para execução) e criteriosMinimosAceitacao (lista de 2 a 5 critérios de aceite DoD da suíte).\r\n- Se o usuário pedir várias tentativas (ex.: \"2 e-mails aleatórios\"), crie um passo por tentativa.\r\n- Teste negativo: a rejeição/bloqueio é o resultado esperado (se não conseguir, deu certo).\r\n- Se o usuário pedir uma quantidade de passos, obedeça exatamente. Sem limite artificial.\r\n- Matriz de rastreabilidade: 2 a 4 requisitos, cada um ligado aos TCs que o cobrem.\r\n- Valores permitidos: tipo = Funcional|Regressão|Negativo|Borda; tecnica = Partição de Equivalência|Análise de Valor Limite|Transição de Estado|Teste Baseado em Risco; prioridade = Crítica|Alta|Média; acao = navegar|clicar|preencher|selecionar; categoria = Funcional|Regra de Negócio|Segurança.\r\n- \"alvo\" é a rota ou o seletor; \"descricao\" é a instrução executável na UI; \"resultadoEsperado\" deve ser verificável na interface.\r\n- TODOS os campos de texto (inclusive \"dadosTeste\") devem ser strings simples, nunca objetos JSON.\r\n\r\nResponda SOMENTE com JSON neste formato:\r\n{\"titulo\":\"\",\"resumo\":\"\",\"focoTeste\":\"Caminho Feliz\",\"impacto\":\"Médio\",\"arquivosAlterados\":[],\"preCondicoes\":[\"\"],\"criteriosMinimosAceitacao\":[\"\"],\"matrizRastreabilidade\":[{\"idRequisito\":\"REQ-01\",\"titulo\":\"\",\"categoria\":\"\",\"modulo\":\"\",\"arquivosAfetados\":[],\"casosTesteIds\":[\"TC-01\"],\"statusCobertura\":\"100% Coberto\",\"prioridade\":\"Alta\",\"justificativa\":\"\"}],\"passos\":[{\"id\":1,\"codigo\":\"TC-01\",\"titulo\":\"\",\"tipo\":\"\",\"tecnica\":\"\",\"prioridade\":\"\",\"preCondicao\":\"\",\"dadosTeste\":\"\",\"acao\":\"\",\"alvo\":\"\",\"descricao\":\"\",\"resultadoEsperado\":\"\",\"criterioMinimo\":true,\"criterioMinimoDescricao\":\"\",\"criteriosMinimos\":[\"\"]}]}";
+        private const string prePrompt = "Você é um Arquiteto de QA (ISTQB, ISO/IEC/IEEE 29119). Transforme o objetivo do usuário (e eventual diff de Pull Request/Commit) em um roteiro estruturado de casos de teste E2E executáveis por um agente Playwright em navegador real (navegar, clicar, preencher, selecionar, verificar).\r\n\r\nRegras:\r\n- Cada passo é um caso de teste atômico com id sequencial (1, 2, 3...).\r\n- Preencha os campos de governança da suíte: focoTeste (ex.: \"Caminho Feliz e Validação Negativa\"), impacto (\"Alto\"|\"Médio\"|\"Baixo\"), arquivosAlterados (lista de arquivos impactados), preCondicoes (lista de 2 a 5 pré-condições gerais para execução) e criteriosMinimosAceitacao (lista de 2 a 5 critérios de aceite DoD da suíte).\r\n- Se o usuário pedir várias tentativas (ex.: \"2 e-mails aleatórios\"), crie um passo por tentativa.\r\n- Teste negativo: a rejeição/bloqueio é o resultado esperado (se não conseguir, deu certo).\r\n- Se o usuário pedir uma quantidade de passos, obedeça exatamente. Sem limite artificial.\r\n- Valores permitidos para acao: navegar|clicar|preencher|selecionar|verificar.\r\n- \"alvo\" é a rota ou o seletor; \"descricao\" é a instrução executável na UI; \"resultadoEsperado\" deve ser verificável na interface.\r\n- TODOS os campos de texto (inclusive \"dadosTeste\") devem ser strings simples, nunca objetos JSON.\r\n\r\nResponda SOMENTE com JSON neste formato:\r\n{\"titulo\":\"\",\"focoTeste\":\"Caminho Feliz\",\"impacto\":\"Médio\",\"arquivosAlterados\":[],\"preCondicoes\":[\"\"],\"criteriosMinimosAceitacao\":[\"\"],\"passos\":[{\"id\":1,\"titulo\":\"\",\"acao\":\"navegar\",\"alvo\":\"\",\"descricao\":\"\",\"dadosTeste\":\"\",\"resultadoEsperado\":\"\",\"criterioMinimo\":true}]}";
 
         public Task<string> GerarRespostaAsync(string prompt)
         {
@@ -237,9 +237,7 @@ namespace QoreAnalytics.Applications.Services
                 if (TryConverterPlano(texto, out var plano))
                 {
                     var agoraUtc = DateTime.UtcNow;
-                    plano.ProjetoId = request.ProjetoId is > 0 ? request.ProjetoId : null;
-                    plano.DataTeste = agoraUtc;
-                    plano.DataTesteFormatada = TimeZoneInfo
+                    plano.Data = TimeZoneInfo
                         .ConvertTimeFromUtc(agoraUtc, ObterFusoBrasilia())
                         .ToString("dd/MM/yyyy");
 
@@ -255,7 +253,7 @@ namespace QoreAnalytics.Applications.Services
                     {
                         plano.UrlAlvo = urlFinal;
                     }
-                    EnriquecerPlanoComFallbacks(plano, gitCtx);
+                    EnriquecerPlanoComFallbacks(plano, gitCtx, shaGit);
                     return plano;
                 }
             }
@@ -407,11 +405,20 @@ namespace QoreAnalytics.Applications.Services
 
         private static void EnriquecerPlanoComFallbacks(
             GerarPlanoTesteDto plano,
-            GitHubDiffContextoDto? gitCtx)
+            GitHubDiffContextoDto? gitCtx,
+            string? shaGit = null)
         {
             if (gitCtx != null)
             {
-                plano.CommitInfo = gitCtx.ParaCommitInfo();
+                var commitInfo = gitCtx.ParaCommitInfo();
+                if (string.IsNullOrWhiteSpace(plano.Commit) && !string.IsNullOrWhiteSpace(commitInfo.HashCommit))
+                {
+                    plano.Commit = commitInfo.HashCommit;
+                }
+                if (string.IsNullOrWhiteSpace(plano.Nome) && !string.IsNullOrWhiteSpace(commitInfo.NomeAutor))
+                {
+                    plano.Nome = commitInfo.NomeAutor;
+                }
                 foreach (var arq in gitCtx.ArquivosAlterados)
                 {
                     if (!plano.ArquivosAlterados.Contains(arq, StringComparer.OrdinalIgnoreCase))
@@ -421,57 +428,31 @@ namespace QoreAnalytics.Applications.Services
                 }
             }
 
-            if (plano.ArquivosAlterados.Count == 0)
+            if (string.IsNullOrWhiteSpace(plano.Commit) && !string.IsNullOrWhiteSpace(shaGit))
             {
-                plano.ArquivosAlterados = plano.MatrizRastreabilidade
-                    .SelectMany(r => r.ArquivosAfetados)
-                    .Where(a => !string.IsNullOrWhiteSpace(a))
-                    .Distinct(StringComparer.OrdinalIgnoreCase)
-                    .ToList();
+                plano.Commit = shaGit;
             }
 
             if (string.IsNullOrWhiteSpace(plano.FocoTeste))
             {
-                var tipos = plano.Passos
-                    .Select(p => p.Tipo)
-                    .Where(t => !string.IsNullOrWhiteSpace(t))
-                    .Distinct(StringComparer.OrdinalIgnoreCase)
-                    .ToList();
-                plano.FocoTeste = tipos.Count > 0 ? string.Join(" / ", tipos) : "Caminho Feliz";
+                plano.FocoTeste = "Caminho Feliz e Validação";
             }
 
             if (string.IsNullOrWhiteSpace(plano.Impacto))
             {
-                plano.Impacto = plano.Passos.Any(p =>
-                    p.Prioridade.Contains("Crít", StringComparison.OrdinalIgnoreCase) ||
-                    p.Prioridade.Contains("Alta", StringComparison.OrdinalIgnoreCase))
-                    ? "Alto"
-                    : "Médio";
+                plano.Impacto = "Médio";
             }
 
             if (plano.PreCondicoes.Count == 0)
             {
-                plano.PreCondicoes = plano.Passos
-                    .Select(p => p.PreCondicao)
-                    .Where(p => !string.IsNullOrWhiteSpace(p))
-                    .Distinct(StringComparer.OrdinalIgnoreCase)
-                    .Take(5)
-                    .ToList();
-
-                if (plano.PreCondicoes.Count == 0)
-                {
-                    plano.PreCondicoes.Add("Ambiente alvo acessível e disponível para execução E2E.");
-                }
+                plano.PreCondicoes.Add("Ambiente alvo acessível e disponível para execução E2E.");
             }
 
             if (plano.CriteriosMinimosAceitacao.Count == 0)
             {
                 plano.CriteriosMinimosAceitacao = plano.Passos
-                    .Where(p => p.CriterioMinimo)
-                    .SelectMany(p => p.CriteriosMinimos.Count > 0
-                        ? p.CriteriosMinimos
-                        : new List<string> { p.CriterioMinimoDescricao, p.ResultadoEsperado })
-                    .Where(c => !string.IsNullOrWhiteSpace(c))
+                    .Where(p => p.CriterioMinimo && !string.IsNullOrWhiteSpace(p.ResultadoEsperado))
+                    .Select(p => p.ResultadoEsperado)
                     .Distinct(StringComparer.OrdinalIgnoreCase)
                     .Take(5)
                     .ToList();
@@ -516,13 +497,14 @@ namespace QoreAnalytics.Applications.Services
                 if (root.ValueKind != JsonValueKind.Object) return false;
 
                 plano.Titulo = LerTexto(root, "titulo");
-                plano.Resumo = LerTexto(root, "resumo");
+                plano.Commit = LerTexto(root, "commit");
+                plano.Nome = LerTexto(root, "nome");
                 plano.FocoTeste = LerTexto(root, "focoTeste");
                 plano.Impacto = LerTexto(root, "impacto");
                 plano.ArquivosAlterados = LerListaTexto(root, "arquivosAlterados");
                 plano.PreCondicoes = LerListaTexto(root, "preCondicoes");
                 plano.CriteriosMinimosAceitacao = LerListaTexto(root, "criteriosMinimosAceitacao");
-                plano.MatrizRastreabilidade = LerMatriz(root);
+                plano.UrlAlvo = LerTexto(root, "urlAlvo");
                 plano.Passos = LerPassos(root);
 
                 return plano.Passos.Count > 0 || !string.IsNullOrWhiteSpace(plano.Titulo);
@@ -531,35 +513,6 @@ namespace QoreAnalytics.Applications.Services
             {
                 return false;
             }
-        }
-
-        private static List<RequisitoDto> LerMatriz(JsonElement root)
-        {
-            if (!TryGetPropertyIgnoreCase(root, "matrizRastreabilidade", out var arr) ||
-                arr.ValueKind != JsonValueKind.Array)
-            {
-                return new List<RequisitoDto>();
-            }
-
-            var lista = new List<RequisitoDto>();
-            foreach (var item in arr.EnumerateArray())
-            {
-                if (item.ValueKind != JsonValueKind.Object) continue;
-                lista.Add(new RequisitoDto
-                {
-                    IdRequisito = LerTexto(item, "idRequisito"),
-                    Titulo = LerTexto(item, "titulo"),
-                    Categoria = LerTexto(item, "categoria"),
-                    Modulo = LerTexto(item, "modulo"),
-                    ArquivosAfetados = LerListaTexto(item, "arquivosAfetados"),
-                    CasosTesteIds = LerListaTexto(item, "casosTesteIds"),
-                    StatusCobertura = LerTexto(item, "statusCobertura"),
-                    Prioridade = LerTexto(item, "prioridade"),
-                    Justificativa = LerTexto(item, "justificativa")
-                });
-            }
-
-            return lista;
         }
 
         private static List<PassoTesteDto> LerPassos(JsonElement root)
@@ -583,26 +536,17 @@ namespace QoreAnalytics.Applications.Services
                 if (item.ValueKind != JsonValueKind.Object) continue;
 
                 var id = LerInt(item, "id", indice);
-                var codigo = LerTexto(item, "codigo");
-                if (string.IsNullOrWhiteSpace(codigo)) codigo = $"TC-{indice:D2}";
 
                 lista.Add(new PassoTesteDto
                 {
                     Id = id > 0 ? id : indice,
-                    Codigo = codigo,
                     Titulo = LerTexto(item, "titulo"),
-                    Tipo = LerTexto(item, "tipo"),
-                    Tecnica = LerTexto(item, "tecnica"),
-                    Prioridade = LerTexto(item, "prioridade"),
-                    PreCondicao = LerTexto(item, "preCondicao"),
-                    DadosTeste = LerTexto(item, "dadosTeste"),
                     Acao = LerTexto(item, "acao"),
                     Alvo = LerTexto(item, "alvo"),
                     Descricao = LerTexto(item, "descricao"),
+                    DadosTeste = LerTexto(item, "dadosTeste"),
                     ResultadoEsperado = LerTexto(item, "resultadoEsperado"),
-                    CriterioMinimo = LerBool(item, "criterioMinimo", padrao: true),
-                    CriterioMinimoDescricao = LerTexto(item, "criterioMinimoDescricao"),
-                    CriteriosMinimos = LerListaTexto(item, "criteriosMinimos")
+                    CriterioMinimo = LerBool(item, "criterioMinimo", padrao: true)
                 });
 
                 indice++;

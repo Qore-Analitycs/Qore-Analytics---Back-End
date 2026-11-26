@@ -212,14 +212,19 @@ namespace QoreAnalytics.Controllers
         }
 
         // GET: api/Playwright/execucoes/{id}/relatorio/exportar?download=false
-        // Exporta o relatório visual completo em HTML (idêntico ao layout da imagem, com player de vídeo e impressão PDF)
+        // Exporta o relatório visual completo em HTML (autônomo quando download=true, com vídeo embutido para funcionar offline)
         [HttpGet("execucoes/{id}/relatorio/exportar")]
         public async Task<IActionResult> ExportarRelatorioHtml(
             int id,
             [FromQuery] bool download = false,
             CancellationToken ct = default)
         {
-            var html = await _orquestrador.GerarHtmlRelatorioExportacaoAsync(id, ct);
+            var baseUrl = $"{Request.Scheme}://{Request.Host}";
+            var html = await _orquestrador.GerarHtmlRelatorioExportacaoAsync(
+                id,
+                baseUrl,
+                incorporarVideoOffline: download,
+                ct);
             if (html == null)
                 return NotFound(new { mensagem = $"Execução #{id} não encontrada." });
 

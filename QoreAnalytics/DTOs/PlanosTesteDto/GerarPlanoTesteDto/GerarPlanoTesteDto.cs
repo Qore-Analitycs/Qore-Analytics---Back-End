@@ -25,19 +25,17 @@ namespace QoreAnalytics.DTOs.PlanosTesteDto.GerarPlanoTesteDto
 
     public class GerarPlanoTesteDto
     {
-        public int? ProjetoId { get; set; }
         public string Titulo { get; set; } = "";
-        public string UrlAlvo { get; set; } = "";
-        public DateTime DataTeste { get; set; } = DateTime.UtcNow;
-        public string DataTesteFormatada { get; set; } = DateTime.Now.ToString("dd/MM/yyyy");
-        public string Resumo { get; set; } = "";
+        public string Commit { get; set; } = "";
+        public string Nome { get; set; } = "";
+        public string Data { get; set; } = DateTime.Now.ToString("dd/MM/yyyy");
         public string FocoTeste { get; set; } = "Caminho Feliz e Validação";
-        public string Impacto { get; set; } = "Médio";
+        public int TotalArquivosAlterados => ArquivosAlterados?.Count ?? 0;
         public List<string> ArquivosAlterados { get; set; } = new();
+        public string Impacto { get; set; } = "Médio";
         public List<string> PreCondicoes { get; set; } = new();
         public List<string> CriteriosMinimosAceitacao { get; set; } = new();
-        public GitHubCommitInfoDto? CommitInfo { get; set; }
-        public List<RequisitoDto> MatrizRastreabilidade { get; set; } = new();
+        public string UrlAlvo { get; set; } = "";
         public List<PassoTesteDto> Passos { get; set; } = new();
     }
 }

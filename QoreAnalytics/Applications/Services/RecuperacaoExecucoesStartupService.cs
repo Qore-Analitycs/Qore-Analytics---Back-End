@@ -5,7 +5,7 @@ namespace QoreAnalytics.Applications.Services
     /// <summary>
     /// Recupera execuções órfãs presas em PENDENTE/EXECUTANDO caso a aplicação tenha sido reiniciada durante um teste.
     /// </summary>
-    public class RecuperacaoExecucoesStartupService : IHostedService
+    public class RecuperacaoExecucoesStartupService : BackgroundService
     {
         private readonly IServiceScopeFactory _scopeFactory;
         private readonly ILogger<RecuperacaoExecucoesStartupService> _logger;
@@ -18,13 +18,17 @@ namespace QoreAnalytics.Applications.Services
             _logger = logger;
         }
 
-        public async Task StartAsync(CancellationToken cancellationToken)
+        protected override async Task ExecuteAsync(CancellationToken stoppingToken)
         {
+            await Task.Yield();
             try
             {
+                using var cts = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
+                cts.CancelAfter(TimeSpan.FromSeconds(5));
+
                 await using var scope = _scopeFactory.CreateAsyncScope();
                 var repositorio = scope.ServiceProvider.GetRequiredService<IExecucaoRepositorio>();
-                var recuperadas = await repositorio.RecuperarExecucoesOrfasStartupAsync(cancellationToken);
+                var recuperadas = await repositorio.RecuperarExecucoesOrfasStartupAsync(cts.Token);
                 if (recuperadas > 0)
                 {
                     _logger.LogInformation("Recuperadas {Quantidade} execuções órfãs interrompidas antes do startup.", recuperadas);
@@ -32,10 +36,8 @@ namespace QoreAnalytics.Applications.Services
             }
             catch (Exception ex)
             {
-                _logger.LogWarning(ex, "Não foi possível verificar execuções órfãs no startup.");
+                _logger.LogWarning("Não foi possível verificar execuções órfãs no startup: {Mensagem}", ex.Message);
             }
         }
-
-        public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
     }
 }

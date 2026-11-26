@@ -144,8 +144,92 @@ var app = builder.Build();
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
 {
+    app.MapGet("/swagger-media.js", () => Results.Content("""
+        (function () {
+          var blobCache = new WeakMap();
+          function getBlobUrl(blob) {
+            if (!blobCache.has(blob)) blobCache.set(blob, window.URL.createObjectURL(blob));
+            return blobCache.get(blob);
+          }
+          function wrapSwagger() {
+            var orig = window.SwaggerUIBundle;
+            if (!orig || orig.__qoreWrapped) return;
+            var mediaPlugin = function (system) {
+              var R = (system && system.React) || window.React;
+              return {
+                wrapComponents: {
+                  responseBody: function (Original, sys) {
+                    var ReactRef = (sys && sys.React) || R || window.React;
+                    return function QoreResponseBody(props) {
+                      var ct = (props && props.contentType) || '';
+                      var headers = (props && props.headers) || {};
+                      var disp = headers['content-disposition'] || headers['Content-Disposition'] || '';
+                      var isAttachment = /attachment/i.test(disp);
+
+                      if (/^video\//i.test(ct) && !isAttachment && props.content instanceof Blob && props.content.size > 0 && ReactRef) {
+                        var url = getBlobUrl(props.content);
+                        return ReactRef.createElement('div', null,
+                          ReactRef.createElement('h5', null, 'Response body'),
+                          ReactRef.createElement('video', {
+                            key: url,
+                            controls: true,
+                            preload: 'metadata',
+                            src: url,
+                            style: { width: '100%', maxHeight: '420px', borderRadius: '8px', background: '#0f172a', display: 'block' }
+                          }),
+                          ReactRef.createElement('div', { style: { marginTop: '8px' } },
+                            ReactRef.createElement('a', {
+                              href: url,
+                              download: 'execucao.webm',
+                              style: { display: 'inline-block', padding: '6px 12px', background: '#4990e2', color: '#fff', borderRadius: '4px', textDecoration: 'none', fontWeight: 600, fontSize: '12px' }
+                            }, 'Download vídeo (.webm)')
+                          )
+                        );
+                      }
+
+                      if (/^text\/html/i.test(ct) && !isAttachment && props.url && ReactRef) {
+                        return ReactRef.createElement('div', null,
+                          ReactRef.createElement('div', { style: { marginBottom: '8px' } },
+                            ReactRef.createElement('a', {
+                              href: props.url,
+                              target: '_blank',
+                              rel: 'noopener noreferrer',
+                              style: { display: 'inline-block', padding: '6px 12px', background: '#f97316', color: '#fff', borderRadius: '4px', textDecoration: 'none', fontWeight: 600, fontSize: '12px', marginRight: '8px' }
+                            }, 'Abrir relatório em nova aba')
+                          ),
+                          ReactRef.createElement(Original, props)
+                        );
+                      }
+
+                      return ReactRef ? ReactRef.createElement(Original, props) : null;
+                    };
+                  }
+                }
+              };
+            };
+            var wrapped = function (cfg) {
+              cfg = cfg || {};
+              cfg.plugins = (cfg.plugins || []).concat([mediaPlugin]);
+              return orig(cfg);
+            };
+            Object.keys(orig).forEach(function (k) { wrapped[k] = orig[k]; });
+            wrapped.__qoreWrapped = true;
+            window.SwaggerUIBundle = wrapped;
+          }
+          if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', wrapSwagger);
+          } else {
+            wrapSwagger();
+          }
+        })();
+        """, "application/javascript; charset=utf-8"))
+        .ExcludeFromDescription();
+
     app.UseSwagger();
-    app.UseSwaggerUI();
+    app.UseSwaggerUI(options =>
+    {
+        options.InjectJavascript("/swagger-media.js");
+    });
     app.MapOpenApi();   
 }
 
