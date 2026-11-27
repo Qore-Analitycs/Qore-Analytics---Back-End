@@ -93,11 +93,12 @@ namespace QoreAnalytics.Applications.Services
                 CriadoEm = DateTime.UtcNow,
                 UrlAlvo = string.Empty,
                 UrlSwagger = null,
+                EmpresaId = empresa.Id,
+                Ativo = true,
                 Usuarios = usuariosVinculados
             };
 
             _projetoRepository.Adicionar(novoProjeto);
-            _projetoRepository.SalvarMetadadosProjeto(novoProjeto.Id, empresa.Id, empresa.Nome, ativo: true);
 
             return ProjetoParaDTO.ConverterParaDto(novoProjeto, empresa.Id, empresa.Nome, ativo: true);
         }
@@ -129,9 +130,10 @@ namespace QoreAnalytics.Applications.Services
 
             projetoBanco.Nome = dto.Nome.Trim();
             projetoBanco.UrlAlvo ??= string.Empty;
+            projetoBanco.EmpresaId = novaEmpresaId;
+            projetoBanco.Ativo = novoAtivo;
 
             _projetoRepository.Atualizar(projetoBanco);
-            _projetoRepository.SalvarMetadadosProjeto(projetoBanco.Id, novaEmpresaId, novaEmpresaNome, novoAtivo);
 
             return ProjetoParaDTO.ConverterParaDto(projetoBanco, novaEmpresaId, novaEmpresaNome, novoAtivo);
         }

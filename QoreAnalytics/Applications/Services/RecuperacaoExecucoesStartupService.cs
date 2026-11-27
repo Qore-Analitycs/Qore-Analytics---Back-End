@@ -28,6 +28,7 @@ namespace QoreAnalytics.Applications.Services
 
                 await using var scope = _scopeFactory.CreateAsyncScope();
                 var repositorio = scope.ServiceProvider.GetRequiredService<IExecucaoRepositorio>();
+                await repositorio.GarantirSchemaAtualizadoAsync(cts.Token);
                 var recuperadas = await repositorio.RecuperarExecucoesOrfasStartupAsync(cts.Token);
                 if (recuperadas > 0)
                 {

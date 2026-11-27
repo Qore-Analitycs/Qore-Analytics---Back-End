@@ -4,15 +4,12 @@ using QoreAnalytics.Enums;
 using QoreAnalytics.Interfaces;
 using QoreAnalytics.Models;
 using System.Globalization;
-using System.Net;
 using System.Text;
-using System.Text.Json;
 
 namespace QoreAnalytics.Repositories
 {
     public class EmpresaRepository : IEmpresaRepository
     {
-        private const string AcaoEmpresaCadastro = "EMPRESA_CADASTRO";
         private static readonly DateTime DataPadraoSistema = new(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
         private readonly QaAnalitycsContext _context;
 
@@ -37,19 +34,30 @@ namespace QoreAnalytics.Repositories
                 };
             }
 
-            var registrosBanco = _context.TbLogsAuditoria
-                .AsNoTracking()
-                .Where(l => l.NomeAcao == AcaoEmpresaCadastro)
-                .OrderBy(l => l.Id)
-                .ToList();
-
-            foreach (var log in registrosBanco)
+            try
             {
-                var item = Deserializar(log.DadosDetalhesJson, log.CriadoEm);
-                if (item != null && item.Id > 0 && !string.IsNullOrWhiteSpace(item.Nome))
+                var registrosBanco = _context.TbEmpresas
+                    .AsNoTracking()
+                    .OrderBy(e => e.Id)
+                    .ToList();
+
+                foreach (var e in registrosBanco)
                 {
-                    porId[item.Id] = item;
+                    if (e.Id > 0 && !string.IsNullOrWhiteSpace(e.Nome))
+                    {
+                        porId[e.Id] = new EmpresaRegistro
+                        {
+                            Id = e.Id,
+                            Nome = e.Nome.Trim(),
+                            Codigo = string.IsNullOrWhiteSpace(e.Codigo) ? GerarCodigo(e.Nome) : e.Codigo.Trim(),
+                            CriadoEm = e.CriadoEm
+                        };
+                    }
                 }
+            }
+            catch
+            {
+                // Se tb_empresas ainda não foi criada na instância, mantém as 3 empresas base
             }
 
             return porId.Values.OrderBy(e => e.Id).ToList();
@@ -84,48 +92,26 @@ namespace QoreAnalytics.Repositories
         public EmpresaRegistro Adicionar(string nome)
         {
             var nomeLimpo = nome.Trim();
-            var existentes = Listar();
-            var proximoId = Math.Max(3, existentes.Max(e => e.Id)) + 1;
+            var codigo = GerarCodigo(nomeLimpo);
             var agora = DateTime.UtcNow;
 
-            var registro = new EmpresaRegistro
+            var entidade = new TbEmpresa
             {
-                Id = proximoId,
                 Nome = nomeLimpo,
-                Codigo = GerarCodigo(nomeLimpo),
+                Codigo = codigo,
                 CriadoEm = agora
             };
 
-            _context.TbLogsAuditoria.Add(new TbLogsAuditorium
-            {
-                CriadoEm = agora,
-                UsuarioId = null,
-                EnderecoIp = IPAddress.Loopback,
-                NomeAcao = AcaoEmpresaCadastro,
-                RecursoAfetado = $"empresas/{proximoId}",
-                DadosDetalhesJson = JsonSerializer.Serialize(registro)
-            });
-
+            _context.TbEmpresas.Add(entidade);
             _context.SaveChanges();
-            return registro;
-        }
 
-        private static EmpresaRegistro? Deserializar(string? json, DateTime criadoEmFallback)
-        {
-            if (string.IsNullOrWhiteSpace(json)) return null;
-            try
+            return new EmpresaRegistro
             {
-                var item = JsonSerializer.Deserialize<EmpresaRegistro>(json);
-                if (item != null && item.CriadoEm == default)
-                {
-                    item.CriadoEm = criadoEmFallback;
-                }
-                return item;
-            }
-            catch
-            {
-                return null;
-            }
+                Id = entidade.Id,
+                Nome = entidade.Nome,
+                Codigo = entidade.Codigo,
+                CriadoEm = entidade.CriadoEm
+            };
         }
 
         private static string GerarCodigo(string nome)

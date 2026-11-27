@@ -55,13 +55,40 @@ namespace QoreAnalytics.DTOs.PlaywrightDto
         public string Nome { get; set; } = string.Empty;
         public string Email { get; set; } = string.Empty;
         public string Cargo { get; set; } = string.Empty;
+        public int EmpresaId { get; set; }
+        public string Empresa { get; set; } = string.Empty;
+        public string AssinandoComoTexto =>
+            !string.IsNullOrWhiteSpace(Empresa)
+                ? $"{Nome} - {Cargo} - {Empresa}"
+                : $"{Nome} - {Cargo}";
+    }
+
+    public class AssinaturaPerfilDto
+    {
+        public Guid UsuarioId { get; set; }
+        public string Nome { get; set; } = string.Empty;
+        public string Email { get; set; } = string.Empty;
+        public string Cargo { get; set; } = string.Empty;
+        public int EmpresaId { get; set; }
+        public string Empresa { get; set; } = string.Empty;
+        public string AssinandoComoTexto { get; set; } = string.Empty;
+        public string? AssinaturaBase64 { get; set; }
+        public bool PossuiAssinaturaSalva => !string.IsNullOrWhiteSpace(AssinaturaBase64);
+    }
+
+    public class SalvarAssinaturaPadraoRequest
+    {
+        public string? AssinaturaBase64 { get; set; }
     }
 
     public class AvaliarDodRequest
     {
         [JsonConverter(typeof(JsonStringEnumConverter))]
         public TpDecisaoDod DecisaoParecer { get; set; } = TpDecisaoDod.APROVADO_POR_QA;
-        public string JustificativaTecnica { get; set; } = string.Empty;
+        public string? JustificativaTecnica { get; set; }
+        public string? AssinaturaBase64 { get; set; }
+        public bool SalvarAssinatura { get; set; }
+        public bool TermoAceito { get; set; } = true;
     }
 
     public class AvaliacaoDodDto
@@ -70,7 +97,10 @@ namespace QoreAnalytics.DTOs.PlaywrightDto
         public string Decisao { get; set; } = string.Empty;
         public string JustificativaTecnica { get; set; } = string.Empty;
         public string HashAssinatura { get; set; } = string.Empty;
+        public string? AssinaturaBase64 { get; set; }
+        public bool TermoAceito { get; set; } = true;
         public DateTime AssinadoEm { get; set; }
+        public string AssinadoEmFormatado { get; set; } = string.Empty;
         public AutorExecucaoDto? AvaliadoPor { get; set; }
     }
 
@@ -199,6 +229,7 @@ namespace QoreAnalytics.DTOs.PlaywrightDto
         public SessaoVideoRelatorioDto SessaoVideo { get; set; } = new();
         public List<ItemRoteiroValidacaoDto> RoteiroValidacaoManual { get; set; } = new();
         public ResumoResultadoRelatorioDto ResultadoTeste { get; set; } = new();
+        public AvaliacaoDodDto? AssinaturaDocumento { get; set; }
     }
 
     public class SessaoVideoRelatorioDto

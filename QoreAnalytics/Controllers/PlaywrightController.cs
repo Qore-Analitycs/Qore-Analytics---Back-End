@@ -165,8 +165,10 @@ namespace QoreAnalytics.Controllers
         }
 
         // POST: api/Playwright/execucoes/{id}/avaliar-dod
-        // Homologação/reprovação DoD restrita a usuários com perfil QA ou ADMIN (validado via JWT NameIdentifier no banco)
+        // POST: api/Playwright/execucoes/{id}/assinar
+        // Homologação/assinatura digital do documento restrita a usuários com perfil QA ou ADMIN (validado via JWT NameIdentifier no banco)
         [HttpPost("execucoes/{id}/avaliar-dod")]
+        [HttpPost("execucoes/{id}/assinar")]
         [Authorize]
         public async Task<ActionResult<AvaliacaoDodDto>> AvaliarDod(
             int id,
@@ -181,6 +183,34 @@ namespace QoreAnalytics.Controllers
                     ExtrairContextoCaller(),
                     ct);
                 return Ok(resultado);
+            });
+        }
+
+        // GET: api/Playwright/assinatura
+        // Retorna os dados do assinante logado ("Nome - Cargo - Empresa") e o preview da assinatura salva no perfil
+        [HttpGet("assinatura")]
+        [Authorize]
+        public async Task<ActionResult<AssinaturaPerfilDto>> ObterMinhaAssinatura(CancellationToken ct)
+        {
+            return await ExecutarSeguroAsync(async () =>
+            {
+                var perfil = await _orquestrador.ObterAssinaturaPerfilAsync(ExtrairContextoCaller(), ct);
+                return Ok(perfil);
+            });
+        }
+
+        // PUT: api/Playwright/assinatura
+        // Salva ou atualiza a assinatura padrão do usuário logado (checkbox "Salvar Assinatura")
+        [HttpPut("assinatura")]
+        [Authorize]
+        public async Task<ActionResult<AssinaturaPerfilDto>> SalvarMinhaAssinatura(
+            [FromBody] SalvarAssinaturaPadraoRequest request,
+            CancellationToken ct)
+        {
+            return await ExecutarSeguroAsync(async () =>
+            {
+                var perfil = await _orquestrador.SalvarAssinaturaPadraoAsync(request, ExtrairContextoCaller(), ct);
+                return Ok(perfil);
             });
         }
 

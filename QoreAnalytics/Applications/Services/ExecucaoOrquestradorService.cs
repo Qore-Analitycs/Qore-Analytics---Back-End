@@ -346,7 +346,7 @@ namespace QoreAnalytics.Applications.Services
         }
 
         /// <summary>
-        /// Registra parecer formal DoD (restrito a QA ou ADMIN) e atualiza estado em memória/banco.
+        /// Registra parecer formal DoD / assinatura digital do documento (restrito a QA ou ADMIN) e atualiza estado em memória/banco.
         /// </summary>
         public async Task<AvaliacaoDodDto> AvaliarDodAsync(
             int execucaoId,
@@ -356,7 +356,7 @@ namespace QoreAnalytics.Applications.Services
         {
             if (!caller.UsuarioId.HasValue)
             {
-                throw new UnauthorizedAccessException("É necessário estar autenticado como QA ou ADMIN para homologar o DoD.");
+                throw new UnauthorizedAccessException("É necessário estar autenticado como QA ou ADMIN para assinar e homologar o documento.");
             }
 
             var resultado = await _repositorio.RegistrarAvaliacaoDodAsync(new RegistrarAvaliacaoDodDbCommand
@@ -365,6 +365,9 @@ namespace QoreAnalytics.Applications.Services
                 UsuarioId = caller.UsuarioId.Value,
                 DecisaoParecer = request.DecisaoParecer,
                 JustificativaTecnica = request.JustificativaTecnica,
+                AssinaturaBase64 = request.AssinaturaBase64,
+                SalvarAssinatura = request.SalvarAssinatura,
+                TermoAceito = request.TermoAceito,
                 EnderecoIp = caller.EnderecoIp,
                 AgenteUsuario = caller.AgenteUsuario
             }, ct);
@@ -377,6 +380,35 @@ namespace QoreAnalytics.Applications.Services
             });
 
             return resultado;
+        }
+
+        public async Task<AssinaturaPerfilDto> ObterAssinaturaPerfilAsync(
+            ContextoCallerExecucao caller,
+            CancellationToken ct = default)
+        {
+            if (!caller.UsuarioId.HasValue)
+            {
+                throw new UnauthorizedAccessException("É necessário estar autenticado para consultar sua assinatura.");
+            }
+
+            return await _repositorio.ObterAssinaturaPerfilAsync(caller.UsuarioId.Value, ct)
+                ?? throw new KeyNotFoundException("Usuário autenticado não encontrado.");
+        }
+
+        public async Task<AssinaturaPerfilDto> SalvarAssinaturaPadraoAsync(
+            SalvarAssinaturaPadraoRequest request,
+            ContextoCallerExecucao caller,
+            CancellationToken ct = default)
+        {
+            if (!caller.UsuarioId.HasValue)
+            {
+                throw new UnauthorizedAccessException("É necessário estar autenticado para salvar sua assinatura.");
+            }
+
+            return await _repositorio.SalvarAssinaturaPadraoUsuarioAsync(
+                caller.UsuarioId.Value,
+                request.AssinaturaBase64,
+                ct);
         }
 
         public Task<List<PlanoListAllDto>> ListarPlanosAsync(int? projetoId, CancellationToken ct = default) =>
@@ -803,7 +835,8 @@ namespace QoreAnalytics.Applications.Services
                         NaoPassaram = naoPassaram
                     },
                     Passos = passosResultado
-                }
+                },
+                AssinaturaDocumento = rel.AvaliacaoDod
             };
         }
 
@@ -970,7 +1003,31 @@ namespace QoreAnalytics.Applications.Services
                 sb.AppendLine("</div>");
             }
 
-            sb.AppendLine("</div></div>");
+            sb.AppendLine("</div>");
+
+            if (d.AssinaturaDocumento != null)
+            {
+                var ass = d.AssinaturaDocumento;
+                var assinante = ass.AvaliadoPor?.AssinandoComoTexto ?? "QA / Responsável Técnico";
+                sb.AppendLine("<div class=\"card\"><div class=\"card-head\"><div>Assinatura e Homologação Interna do Documento</div>");
+                sb.AppendLine($"<div style=\"color:#16a34a;font-weight:700\">{H(ass.Decisao)}</div></div>");
+                sb.AppendLine("<div class=\"res-body\" style=\"display:flex;justify-content:space-between;align-items:center;gap:24px;flex-wrap:wrap\">");
+                sb.AppendLine("<div>");
+                sb.AppendLine($"<div style=\"font-size:15px;font-weight:700;color:#111827;margin-bottom:4px\">Assinado por: {H(assinante)}</div>");
+                sb.AppendLine($"<div style=\"font-size:13px;color:#52525b;margin-bottom:6px\">Data e hora: {H(ass.AssinadoEmFormatado)} BRT</div>");
+                sb.AppendLine($"<div style=\"font-size:13px;color:#3f3f46;margin-bottom:6px\">{H(ass.JustificativaTecnica)}</div>");
+                sb.AppendLine($"<div style=\"font-size:11px;color:#71717a;font-family:monospace\">Hash SHA-256: {H(ass.HashAssinatura)}</div>");
+                sb.AppendLine("</div>");
+                if (!string.IsNullOrWhiteSpace(ass.AssinaturaBase64))
+                {
+                    sb.AppendLine($"<div style=\"border:1px dashed #d4d4d8;border-radius:8px;padding:10px 18px;background:#fafafa;text-align:center\">");
+                    sb.AppendLine($"<img src=\"{H(ass.AssinaturaBase64)}\" alt=\"Assinatura digital\" style=\"max-height:80px;max-width:260px;display:block;margin:0 auto 4px\"/>");
+                    sb.AppendLine("<div style=\"font-size:11px;color:#71717a\">Assinatura Digital Registrada</div></div>");
+                }
+                sb.AppendLine("</div></div>");
+            }
+
+            sb.AppendLine("</div>");
             sb.AppendLine("<script>");
             sb.AppendLine("(function(){var v=document.getElementById('vid'),dl=document.getElementById('btn-dl-video');if(!v)return;var s=v.getAttribute('src')||'';if(s.indexOf('data:video/')===0){try{var p=s.split(','),m=p[0].match(/:(.*?);/)[1],b=atob(p[1]),u=new Uint8Array(b.length);for(var i=0;i<b.length;i++)u[i]=b.charCodeAt(i);var bu=URL.createObjectURL(new Blob([u],{type:m}));v.src=bu;if(dl)dl.href=bu;}catch(e){if(dl)dl.href=s;}}})();");
             sb.AppendLine("function compartilharRelatorio(btn){var u=(location.protocol==='file:'&&btn.dataset.shareUrl)?btn.dataset.shareUrl:window.location.href;if(navigator.clipboard)navigator.clipboard.writeText(u);btn.innerText='Link copiado!';}");
