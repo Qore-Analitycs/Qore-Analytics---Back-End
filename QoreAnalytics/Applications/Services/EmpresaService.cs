@@ -1,4 +1,6 @@
+using QoreAnalytics.Applications.Conversoes;
 using QoreAnalytics.DTOs.EmpresaDto;
+using QoreAnalytics.DTOs.ProjetoDTO;
 using QoreAnalytics.Exceptions;
 using QoreAnalytics.Interfaces;
 
@@ -20,15 +22,25 @@ namespace QoreAnalytics.Applications.Services
         public List<ListarEmpresaDTO> Listar(string? nome = null)
         {
             var empresas = _empresaRepository.Listar();
+            var empresasPorId = empresas.ToDictionary(e => e.Id);
             var projetos = _projetoRepository.Listar();
             var metadados = _projetoRepository.ObterMetadadosProjetos(projetos);
 
-            var contagemPorEmpresa = projetos
-                .Select(p => metadados.TryGetValue(p.Id, out var m)
-                    ? m.EmpresaId
-                    : (int)(p.Usuarios.FirstOrDefault()?.Empresa ?? Enums.TpEmpresa.ALFA_SOLUCOES))
-                .GroupBy(id => id)
-                .ToDictionary(g => g.Key, g => g.Count());
+            var projetosPorEmpresa = projetos
+                .Select(p =>
+                {
+                    var (empId, empNomeMeta, ativo) = metadados.TryGetValue(p.Id, out var m)
+                        ? m
+                        : ((int)(p.Usuarios.FirstOrDefault()?.Empresa ?? Enums.TpEmpresa.ALFA_SOLUCOES), null, true);
+
+                    var nomeEmp = empresasPorId.TryGetValue(empId, out var empReg)
+                        ? empReg.Nome
+                        : empNomeMeta;
+
+                    return ProjetoParaDTO.ConverterParaDto(p, empId, nomeEmp, ativo);
+                })
+                .GroupBy(p => p.EmpresaId)
+                .ToDictionary(g => g.Key, g => g.ToList());
 
             IEnumerable<EmpresaRegistro> filtradas = empresas;
             if (!string.IsNullOrWhiteSpace(nome))
@@ -45,9 +57,19 @@ namespace QoreAnalytics.Applications.Services
                     Value = e.Nome,
                     Codigo = e.Codigo,
                     CriadoEm = e.CriadoEm,
-                    TotalProjetos = contagemPorEmpresa.GetValueOrDefault(e.Id, 0)
+                    Projetos = projetosPorEmpresa.TryGetValue(e.Id, out var listaProj)
+                        ? listaProj
+                        : new List<LerProjetosDTO>()
                 })
                 .ToList();
+        }
+
+        public ListarEmpresaDTO ObterPorId(int id)
+        {
+            var empresa = Listar().FirstOrDefault(e => e.Id == id)
+                ?? throw new KeyNotFoundException($"Empresa com ID {id} não foi encontrada.");
+
+            return empresa;
         }
 
         public ListarEmpresaDTO Criar(CriarEmpresaDTO dto)
@@ -72,7 +94,7 @@ namespace QoreAnalytics.Applications.Services
                 Value = criada.Nome,
                 Codigo = criada.Codigo,
                 CriadoEm = criada.CriadoEm,
-                TotalProjetos = 0
+                Projetos = new List<LerProjetosDTO>()
             };
         }
     }

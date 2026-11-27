@@ -1,3 +1,4 @@
+using QoreAnalytics.DTOs.ProjetoDTO;
 using System.ComponentModel.DataAnnotations;
 
 namespace QoreAnalytics.DTOs.EmpresaDto
@@ -16,6 +17,7 @@ namespace QoreAnalytics.DTOs.EmpresaDto
         public string Value { get; set; } = string.Empty;
         public string Codigo { get; set; } = string.Empty;
         public DateTime CriadoEm { get; set; }
-        public int TotalProjetos { get; set; }
+        public int TotalProjetos => Projetos?.Count ?? 0;
+        public List<LerProjetosDTO> Projetos { get; set; } = new();
     }
 }
