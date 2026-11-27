@@ -805,6 +805,19 @@ namespace QoreAnalytics.Repositories
                 ON public.tb_projetos_usuarios (usuario_id);
             """;
 
+        private const string SqlVerificarSchemaPronto = """
+            SELECT CASE
+                WHEN to_regclass('public.tb_empresas') IS NOT NULL
+                 AND EXISTS (
+                     SELECT 1
+                     FROM pg_indexes
+                     WHERE schemaname = 'public'
+                       AND indexname = 'uq_projetos_usuarios_usuario_unico'
+                 )
+                THEN 1 ELSE 0
+            END AS "Value"
+            """;
+
         public Task GarantirSchemaAtualizadoAsync(CancellationToken ct = default) =>
             GarantirSchemaAtualizadoAsync(_context, ct);
 
@@ -816,12 +829,21 @@ namespace QoreAnalytics.Repositories
             try
             {
                 if (_schemaVerificado) return;
-                await context.Database.ExecuteSqlRawAsync(SqlMigracaoIdempotente, ct);
+
+                var pronto = await context.Database
+                    .SqlQueryRaw<int>(SqlVerificarSchemaPronto)
+                    .FirstOrDefaultAsync(ct);
+
+                if (pronto != 1)
+                {
+                    await context.Database.ExecuteSqlRawAsync(SqlMigracaoIdempotente, ct);
+                }
+
                 _schemaVerificado = true;
             }
             catch
             {
-                // Ignora se o banco estiver temporariamente inacessível; tentará novamente na próxima chamada
+                // Ignora se o banco estiver temporariamente inacessível ou se houver cancelamento; tentará novamente na próxima chamada
             }
             finally
             {
@@ -837,7 +859,16 @@ namespace QoreAnalytics.Repositories
             try
             {
                 if (_schemaVerificado) return;
-                context.Database.ExecuteSqlRaw(SqlMigracaoIdempotente);
+
+                var pronto = context.Database
+                    .SqlQueryRaw<int>(SqlVerificarSchemaPronto)
+                    .FirstOrDefault();
+
+                if (pronto != 1)
+                {
+                    context.Database.ExecuteSqlRaw(SqlMigracaoIdempotente);
+                }
+
                 _schemaVerificado = true;
             }
             catch
@@ -1056,6 +1087,7 @@ namespace QoreAnalytics.Repositories
 
             var query = _context.TbExecucoesTestes
                 .AsNoTracking()
+                .AsSplitQuery()
                 .Include(e => e.PlanoTeste)
                     .ThenInclude(p => p!.Projeto)
                 .Include(e => e.TbPassosExecucaos)
@@ -1220,11 +1252,11 @@ namespace QoreAnalytics.Repositories
 
             var e = await _context.TbExecucoesTestes
                 .AsNoTracking()
+                .AsSplitQuery()
                 .Include(x => x.PlanoTeste)
                     .ThenInclude(p => p!.Projeto)
                 .Include(x => x.TbPassosExecucaos)
                     .ThenInclude(pe => pe.PassoTeste)
-                .Include(x => x.TbMidiasExecucaos)
                 .Include(x => x.TbAvaliacoesDods)
                     .ThenInclude(a => a.AvaliadoPorUsuario)
                         .ThenInclude(u => u.Perfil)
@@ -1236,6 +1268,16 @@ namespace QoreAnalytics.Repositories
                 .FirstOrDefaultAsync(x => x.Id == execucaoId, ct);
 
             if (e == null) return null;
+
+            // Consulta leve: busca apenas o caminho do vídeo sem trafegar a coluna conteudo_base64 (evita produto cartesiano de dezenas de MB)
+            var videoUrl = await _context.TbMidiasExecucaos
+                .AsNoTracking()
+                .Where(m => m.ExecucaoTesteId == e.Id &&
+                            m.TipoMidia == TpTipoMidia.VIDEO_WEBM &&
+                            !m.EstaExpurgado)
+                .OrderByDescending(m => m.Id)
+                .Select(m => m.CaminhoArmazenamento)
+                .FirstOrDefaultAsync(ct);
 
             var recurso = FormatarRecursoExecucao(e.Id);
             var logAutor = await _context.TbLogsAuditoria
@@ -1289,10 +1331,6 @@ namespace QoreAnalytics.Repositories
                 .OrderByDescending(a => a.AssinadoEm)
                 .Select(MapearAvaliacaoDod)
                 .FirstOrDefault();
-
-            var videoUrl = e.TbMidiasExecucaos
-                .FirstOrDefault(m => m.TipoMidia == TpTipoMidia.VIDEO_WEBM && !m.EstaExpurgado)
-                ?.CaminhoArmazenamento;
 
             var minTotal = passos.Count(p => p.CriterioMinimo);
             var minAprovados = passos.Count(p => p.CriterioMinimo && p.Status == "Aprovado");

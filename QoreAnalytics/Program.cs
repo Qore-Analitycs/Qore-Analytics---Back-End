@@ -47,7 +47,7 @@ var connectionStringBuilder = new NpgsqlConnectionStringBuilder(
     ConnectionIdleLifetime = 30,
     ConnectionPruningInterval = 10,
     Timeout = 15,
-    CommandTimeout = 30
+    CommandTimeout = 60
 };
 var dataSourceBuilder = new NpgsqlDataSourceBuilder(connectionStringBuilder.ConnectionString);
 dataSourceBuilder.MapearEnumsPostgres();
