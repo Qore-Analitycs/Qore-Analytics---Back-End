@@ -93,7 +93,7 @@ builder.Services.AddScoped<IGeradorPlanoTeste>(sp => sp.GetRequiredService<Passo
 builder.Services.Configure<PlaywrightMcpSettings>(
     builder.Configuration.GetSection("PlaywrightMcp"));
 builder.Services.AddSingleton<ExecucaoAoVivoStore>();
-builder.Services.AddSingleton<EnumService>();
+builder.Services.AddScoped<EnumService>();
 builder.Services.AddScoped<PlaywrightService>();
 builder.Services.AddScoped<PlaywrightAgenteService>();
 builder.Services.AddScoped<IExecutorPlaywright>(sp => sp.GetRequiredService<PlaywrightAgenteService>());
