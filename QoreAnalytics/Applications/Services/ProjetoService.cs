@@ -34,7 +34,7 @@ namespace QoreAnalytics.Applications.Services
             {
                 var (empId, empNomeMeta, ativo) = metadados.TryGetValue(p.Id, out var m)
                     ? m
-                    : ((int)(p.Usuarios.FirstOrDefault()?.Empresa ?? Enums.TpEmpresa.ALFA_SOLUCOES), null, true);
+                    : ((int)Enums.TpEmpresa.ALFA_SOLUCOES, null, true);
 
                 var empNome = empresasPorId.TryGetValue(empId, out var empReg)
                     ? empReg.Nome
@@ -84,7 +84,7 @@ namespace QoreAnalytics.Applications.Services
         public LerProjetosDTO Adicionar(CriarProjetoDTO dto)
         {
             ValidarNome(dto.Nome, null);
-            List<TbUsuario> usuariosVinculados = ValidarEObterUsuarios(dto.UsuariosIds);
+            List<TbUsuario> usuariosVinculados = ValidarEObterUsuarios(dto.UsuariosIds, null);
             EmpresaRegistro empresa = ResolverEmpresaObrigatoria(dto.Empresa, dto.EmpresaId);
 
             var urlAlvoLimpa = !string.IsNullOrWhiteSpace(dto.UrlAlvo) &&
@@ -117,7 +117,7 @@ namespace QoreAnalytics.Applications.Services
 
             if (dto.UsuariosIds != null)
             {
-                List<TbUsuario> usuariosVinculados = ValidarEObterUsuarios(dto.UsuariosIds);
+                List<TbUsuario> usuariosVinculados = ValidarEObterUsuarios(dto.UsuariosIds, id);
                 projetoBanco.Usuarios.Clear();
                 foreach (var usuario in usuariosVinculados)
                 {
@@ -166,7 +166,7 @@ namespace QoreAnalytics.Applications.Services
         public LerProjetosDTO DefinirUsuarios(int id, List<Guid>? usuariosIds)
         {
             TbProjeto projetoBanco = ObterProjetoOuFalhar(id);
-            List<TbUsuario> usuariosVinculados = ValidarEObterUsuarios(usuariosIds);
+            List<TbUsuario> usuariosVinculados = ValidarEObterUsuarios(usuariosIds, id);
 
             projetoBanco.Usuarios.Clear();
             foreach (var usuario in usuariosVinculados)
@@ -181,7 +181,7 @@ namespace QoreAnalytics.Applications.Services
         public LerProjetosDTO AdicionarUsuario(int id, Guid usuarioId)
         {
             TbProjeto projetoBanco = ObterProjetoOuFalhar(id);
-            var usuario = ValidarEObterUsuarios(new List<Guid> { usuarioId }).First();
+            var usuario = ValidarEObterUsuarios(new List<Guid> { usuarioId }, id).First();
 
             if (!projetoBanco.Usuarios.Any(u => u.Id == usuario.Id))
             {
@@ -264,7 +264,7 @@ namespace QoreAnalytics.Applications.Services
             return null;
         }
 
-        private List<TbUsuario> ValidarEObterUsuarios(List<Guid>? usuariosIds)
+        private List<TbUsuario> ValidarEObterUsuarios(List<Guid>? usuariosIds, int? projetoIdAtual = null)
         {
             if (usuariosIds == null || usuariosIds.Count == 0)
             {
@@ -278,6 +278,15 @@ namespace QoreAnalytics.Applications.Services
             {
                 var idsNaoEncontrados = idsDistintos.Except(usuariosEncontrados.Select(u => u.Id));
                 throw new DomainException($"Os seguintes usuários não foram encontrados ou estão inativos: {string.Join(", ", idsNaoEncontrados)}");
+            }
+
+            var vinculosExistentes = _projetoRepository.ObterVinculosDeUsuarios(idsDistintos);
+            var conflito = vinculosExistentes.FirstOrDefault(v => !projetoIdAtual.HasValue || v.ProjetoId != projetoIdAtual.Value);
+            if (conflito != null)
+            {
+                var nomeUsuario = conflito.Usuario?.Nome ?? conflito.UsuarioId.ToString();
+                var nomeProjeto = conflito.Projeto?.Nome ?? $"#{conflito.ProjetoId}";
+                throw new DomainException($"O usuário '{nomeUsuario}' já está vinculado ao projeto '{nomeProjeto}'. Um usuário só pode pertencer a um único projeto.");
             }
 
             return usuariosEncontrados;

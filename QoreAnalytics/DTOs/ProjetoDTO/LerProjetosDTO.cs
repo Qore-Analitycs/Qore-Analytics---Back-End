@@ -31,10 +31,6 @@ namespace QoreAnalytics.DTOs.ProjetoDTO
 
         public string Cargo { get; set; } = string.Empty;
 
-        public int EmpresaId { get; set; }
-
-        public string Empresa { get; set; } = string.Empty;
-
         public bool Ativo { get; set; }
     }
 }

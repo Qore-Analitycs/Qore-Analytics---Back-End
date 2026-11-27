@@ -32,8 +32,6 @@ namespace QoreAnalytics.Applications.Conversoes
                     Nome = u.Nome,
                     Email = u.Email,
                     Cargo = u.Perfil?.Nome.ToString() ?? string.Empty,
-                    EmpresaId = (int)u.Empresa,
-                    Empresa = u.Empresa.NomeExibicao(),
                     Ativo = u.EstaAtivo
                 }).ToList()
             };

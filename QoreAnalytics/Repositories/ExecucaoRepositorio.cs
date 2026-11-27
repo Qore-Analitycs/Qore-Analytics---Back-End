@@ -40,6 +40,9 @@ namespace QoreAnalytics.Repositories
             var usuario = await _context.TbUsuarios
                 .AsNoTracking()
                 .Include(u => u.Perfil)
+                .Include(u => u.TbProjetosUsuarios)
+                    .ThenInclude(pu => pu.Projeto)
+                        .ThenInclude(pr => pr.EmpresaNavigation)
                 .FirstOrDefaultAsync(u => u.Id == usuarioId, ct);
 
             return usuario == null ? null : MapearAutor(usuario);
@@ -52,6 +55,9 @@ namespace QoreAnalytics.Repositories
             var usuario = await _context.TbUsuarios
                 .AsNoTracking()
                 .Include(u => u.Perfil)
+                .Include(u => u.TbProjetosUsuarios)
+                    .ThenInclude(pu => pu.Projeto)
+                        .ThenInclude(pr => pr.EmpresaNavigation)
                 .FirstOrDefaultAsync(u => u.Id == usuarioId, ct);
 
             if (usuario == null) return null;
@@ -69,18 +75,16 @@ namespace QoreAnalytics.Repositories
             }
 
             var cargo = usuario.Perfil?.Nome.ToString() ?? string.Empty;
-            var empresa = usuario.Empresa.NomeExibicao();
+            var autor = MapearAutor(usuario);
             return new AssinaturaPerfilDto
             {
                 UsuarioId = usuario.Id,
                 Nome = usuario.Nome,
                 Email = usuario.Email,
                 Cargo = cargo,
-                EmpresaId = (int)usuario.Empresa,
-                Empresa = empresa,
-                AssinandoComoTexto = !string.IsNullOrWhiteSpace(empresa)
-                    ? $"{usuario.Nome} - {cargo} - {empresa}"
-                    : $"{usuario.Nome} - {cargo}",
+                EmpresaId = autor.EmpresaId,
+                Empresa = autor.Empresa,
+                AssinandoComoTexto = autor.AssinandoComoTexto,
                 AssinaturaBase64 = NormalizarOpcional(assinaturaSalva)
             };
         }
@@ -780,6 +784,25 @@ namespace QoreAnalytics.Repositories
 
             DELETE FROM public.tb_logs_auditoria
             WHERE nome_acao IN ('EMPRESA_CADASTRO', 'PROJETO_META', 'MIDIA_VIDEO_BACKUP');
+
+            DO $$
+            BEGIN
+                IF EXISTS (
+                    SELECT 1 FROM information_schema.columns
+                    WHERE table_schema = 'public' AND table_name = 'tb_usuarios' AND column_name = 'empresa'
+                ) THEN
+                    ALTER TABLE public.tb_usuarios ALTER COLUMN empresa DROP NOT NULL;
+                END IF;
+            END $$;
+
+            DELETE FROM public.tb_projetos_usuarios a
+            USING public.tb_projetos_usuarios b
+            WHERE a.usuario_id = b.usuario_id
+              AND (a.atribuido_em < b.atribuido_em
+                   OR (a.atribuido_em = b.atribuido_em AND a.projeto_id < b.projeto_id));
+
+            CREATE UNIQUE INDEX IF NOT EXISTS uq_projetos_usuarios_usuario_unico
+                ON public.tb_projetos_usuarios (usuario_id);
             """;
 
         public Task GarantirSchemaAtualizadoAsync(CancellationToken ct = default) =>
@@ -930,6 +953,10 @@ namespace QoreAnalytics.Repositories
                 .AsNoTracking()
                 .Include(l => l.Usuario)
                     .ThenInclude(u => u!.Perfil)
+                .Include(l => l.Usuario)
+                    .ThenInclude(u => u!.TbProjetosUsuarios)
+                        .ThenInclude(pu => pu.Projeto)
+                            .ThenInclude(pr => pr.EmpresaNavigation)
                 .Where(l => l.NomeAcao == AcaoExecucao && recursos.Contains(l.RecursoAfetado))
                 .OrderByDescending(l => l.CriadoEm)
                 .ToListAsync(ct);
@@ -942,6 +969,10 @@ namespace QoreAnalytics.Repositories
                 .AsNoTracking()
                 .Include(a => a.AvaliadoPorUsuario)
                     .ThenInclude(u => u.Perfil)
+                .Include(a => a.AvaliadoPorUsuario)
+                    .ThenInclude(u => u.TbProjetosUsuarios)
+                        .ThenInclude(pu => pu.Projeto)
+                            .ThenInclude(pr => pr.EmpresaNavigation)
                 .Where(a => ids.Contains(a.ExecucaoTesteId))
                 .OrderByDescending(a => a.AssinadoEm)
                 .ToListAsync(ct);
@@ -1050,6 +1081,10 @@ namespace QoreAnalytics.Repositories
                 .AsNoTracking()
                 .Include(l => l.Usuario)
                     .ThenInclude(u => u!.Perfil)
+                .Include(l => l.Usuario)
+                    .ThenInclude(u => u!.TbProjetosUsuarios)
+                        .ThenInclude(pu => pu.Projeto)
+                            .ThenInclude(pr => pr.EmpresaNavigation)
                 .Where(l => l.NomeAcao == AcaoExecucao && recursos.Contains(l.RecursoAfetado))
                 .OrderByDescending(l => l.CriadoEm)
                 .ToListAsync(ct);
@@ -1193,6 +1228,11 @@ namespace QoreAnalytics.Repositories
                 .Include(x => x.TbAvaliacoesDods)
                     .ThenInclude(a => a.AvaliadoPorUsuario)
                         .ThenInclude(u => u.Perfil)
+                .Include(x => x.TbAvaliacoesDods)
+                    .ThenInclude(a => a.AvaliadoPorUsuario)
+                        .ThenInclude(u => u.TbProjetosUsuarios)
+                            .ThenInclude(pu => pu.Projeto)
+                                .ThenInclude(pr => pr.EmpresaNavigation)
                 .FirstOrDefaultAsync(x => x.Id == execucaoId, ct);
 
             if (e == null) return null;
@@ -1202,6 +1242,10 @@ namespace QoreAnalytics.Repositories
                 .AsNoTracking()
                 .Include(l => l.Usuario)
                     .ThenInclude(u => u!.Perfil)
+                .Include(l => l.Usuario)
+                    .ThenInclude(u => u!.TbProjetosUsuarios)
+                        .ThenInclude(pu => pu.Projeto)
+                            .ThenInclude(pr => pr.EmpresaNavigation)
                 .Where(l => l.NomeAcao == AcaoExecucao && l.RecursoAfetado == recurso)
                 .OrderByDescending(l => l.CriadoEm)
                 .FirstOrDefaultAsync(ct);
@@ -1320,6 +1364,9 @@ namespace QoreAnalytics.Repositories
             var avaliador = await _context.TbUsuarios
                 .AsNoTracking()
                 .Include(u => u.Perfil)
+                .Include(u => u.TbProjetosUsuarios)
+                    .ThenInclude(pu => pu.Projeto)
+                        .ThenInclude(pr => pr.EmpresaNavigation)
                 .FirstOrDefaultAsync(u => u.Id == command.UsuarioId, ct)
                 ?? throw new KeyNotFoundException($"Usuário com ID {command.UsuarioId} não encontrado.");
 
@@ -1353,9 +1400,10 @@ namespace QoreAnalytics.Repositories
             var cargoStr = avaliador.Perfil.Nome.ToString();
             var empresaProjeto = execucao.PlanoTeste?.Projeto?.EmpresaNavigation?.Nome;
             var empresaIdProjeto = execucao.PlanoTeste?.Projeto?.EmpresaId;
+            var autorBase = MapearAutor(avaliador);
             var empresaStr = !string.IsNullOrWhiteSpace(empresaProjeto)
                 ? empresaProjeto.Trim()
-                : avaliador.Empresa.NomeExibicao();
+                : autorBase.Empresa;
             var justificativa = (command.JustificativaTecnica ?? string.Empty).Trim();
             if (justificativa.Equals("string", StringComparison.OrdinalIgnoreCase))
             {
@@ -1507,14 +1555,19 @@ namespace QoreAnalytics.Repositories
 
         private static AutorExecucaoDto MapearAutor(TbUsuario u)
         {
+            var empresaProjeto = u.TbProjetosUsuarios
+                .OrderByDescending(pu => pu.AtribuidoEm)
+                .Select(pu => pu.Projeto?.EmpresaNavigation)
+                .FirstOrDefault();
+
             return new AutorExecucaoDto
             {
                 Id = u.Id,
                 Nome = u.Nome,
                 Email = u.Email,
                 Cargo = u.Perfil?.Nome.ToString() ?? string.Empty,
-                EmpresaId = (int)u.Empresa,
-                Empresa = u.Empresa.NomeExibicao()
+                EmpresaId = empresaProjeto?.Id ?? 0,
+                Empresa = empresaProjeto?.Nome ?? string.Empty
             };
         }
 

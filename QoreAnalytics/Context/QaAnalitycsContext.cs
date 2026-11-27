@@ -541,9 +541,6 @@ public partial class QaAnalitycsContext : DbContext
                 .HasDefaultValueSql("now()")
                 .HasColumnName("criado_em");
             entity.Property(e => e.Email).HasColumnName("email");
-            entity.Property(e => e.Empresa)
-    .           HasColumnName("empresa")
-                .HasDefaultValue(TpEmpresa.ALFA_SOLUCOES);
             entity.Property(e => e.EstaAtivo)
                 .HasDefaultValue(true)
                 .HasColumnName("esta_ativo");

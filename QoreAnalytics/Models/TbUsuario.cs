@@ -19,7 +19,6 @@ public partial class TbUsuario
     public short PerfilId { get; set; }
 
     public string? FotoCaminho { get; set; }
-    public TpEmpresa Empresa { get; set; } = TpEmpresa.ALFA_SOLUCOES;
 
     public byte[] HashSenha { get; set; } = null!;
 

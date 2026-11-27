@@ -31,7 +31,7 @@ namespace QoreAnalytics.Applications.Services
                 {
                     var (empId, empNomeMeta, ativo) = metadados.TryGetValue(p.Id, out var m)
                         ? m
-                        : ((int)(p.Usuarios.FirstOrDefault()?.Empresa ?? Enums.TpEmpresa.ALFA_SOLUCOES), null, true);
+                        : ((int)Enums.TpEmpresa.ALFA_SOLUCOES, null, true);
 
                     var nomeEmp = empresasPorId.TryGetValue(empId, out var empReg)
                         ? empReg.Nome

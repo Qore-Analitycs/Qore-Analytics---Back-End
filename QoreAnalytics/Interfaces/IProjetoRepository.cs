@@ -11,6 +11,7 @@ namespace QoreAnalytics.Interfaces
         void Atualizar(TbProjeto projeto);
         void Remover(TbProjeto projeto);
         List<TbUsuario> ObterUsuariosPorIds(List<Guid> ids);
+        List<TbProjetosUsuario> ObterVinculosDeUsuarios(List<Guid> usuariosIds);
         Dictionary<int, (int EmpresaId, string? EmpresaNome, bool Ativo)> ObterMetadadosProjetos(IEnumerable<TbProjeto> projetos);
         (int EmpresaId, string? EmpresaNome, bool Ativo) ObterMetadadosProjeto(TbProjeto projeto);
         void SalvarMetadadosProjeto(int projetoId, int empresaId, string empresaNome, bool ativo);

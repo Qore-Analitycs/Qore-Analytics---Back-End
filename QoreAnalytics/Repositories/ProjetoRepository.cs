@@ -79,6 +79,18 @@ namespace QoreAnalytics.Repositories
                 .ToList();
         }
 
+        public List<TbProjetosUsuario> ObterVinculosDeUsuarios(List<Guid> usuariosIds)
+        {
+            ExecucaoRepositorio.GarantirSchemaAtualizado(_context);
+
+            return _context.TbProjetosUsuarios
+                .AsNoTracking()
+                .Include(pu => pu.Projeto)
+                .Include(pu => pu.Usuario)
+                .Where(pu => usuariosIds.Contains(pu.UsuarioId))
+                .ToList();
+        }
+
         public Dictionary<int, (int EmpresaId, string? EmpresaNome, bool Ativo)> ObterMetadadosProjetos(IEnumerable<TbProjeto> projetos)
         {
             var resultado = new Dictionary<int, (int, string?, bool)>();
@@ -93,7 +105,7 @@ namespace QoreAnalytics.Repositories
         {
             var empId = projeto.EmpresaId > 0
                 ? projeto.EmpresaId
-                : (int)(projeto.Usuarios.FirstOrDefault()?.Empresa ?? TpEmpresa.ALFA_SOLUCOES);
+                : (int)TpEmpresa.ALFA_SOLUCOES;
 
             var empNome = projeto.EmpresaNavigation?.Nome
                 ?? (Enum.IsDefined(typeof(TpEmpresa), empId) ? ((TpEmpresa)empId).NomeExibicao() : null);
