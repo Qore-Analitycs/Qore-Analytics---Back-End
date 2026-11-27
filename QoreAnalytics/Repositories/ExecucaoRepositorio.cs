@@ -105,9 +105,8 @@ namespace QoreAnalytics.Repositories
                 ? null
                 : NormalizarEValidarAssinaturaBase64(assinaturaBase64);
 
-            await _context.Database.ExecuteSqlRawAsync(
-                "UPDATE public.tb_usuarios SET assinatura_padrao = {0} WHERE id = {1}",
-                new object?[] { (object?)assinaturaNormalizada ?? DBNull.Value, usuarioId },
+            await _context.Database.ExecuteSqlInterpolatedAsync(
+                $"UPDATE public.tb_usuarios SET assinatura_padrao = {assinaturaNormalizada} WHERE id = {usuarioId}",
                 ct);
 
             return (await ObterAssinaturaPerfilAsync(usuarioId, ct))!;
@@ -117,6 +116,8 @@ namespace QoreAnalytics.Repositories
             SalvarRoteiroDbCommand command,
             CancellationToken ct = default)
         {
+            await GarantirSchemaAtualizadoAsync(ct);
+
             if (command.ProjetoId <= 0)
             {
                 throw new DomainException("Informe um projetoId válido para salvar o roteiro.");
@@ -201,6 +202,8 @@ namespace QoreAnalytics.Repositories
             CriarExecucaoDbCommand command,
             CancellationToken ct = default)
         {
+            await GarantirSchemaAtualizadoAsync(ct);
+
             AutorExecucaoDto? autor = null;
             if (command.UsuarioId.HasValue)
             {
@@ -618,6 +621,8 @@ namespace QoreAnalytics.Repositories
 
         public async Task<int> RecuperarExecucoesOrfasStartupAsync(CancellationToken ct = default)
         {
+            await GarantirSchemaAtualizadoAsync(ct);
+
             var orfas = await _context.TbExecucoesTestes
                 .AsNoTracking()
                 .Where(e => e.StatusExecucao == TpStatusExecucao.PENDENTE ||
@@ -644,150 +649,181 @@ namespace QoreAnalytics.Repositories
             return orfas.Count;
         }
 
-        private static bool _schemaVerificado;
+        private static readonly SemaphoreSlim _schemaLock = new(1, 1);
+        private static volatile bool _schemaVerificado;
 
-        public async Task GarantirSchemaAtualizadoAsync(CancellationToken ct = default)
+        private const string SqlMigracaoIdempotente = """
+            ALTER TABLE public.tb_usuarios
+                ADD COLUMN IF NOT EXISTS assinatura_padrao text NULL;
+
+            ALTER TABLE public.tb_avaliacoes_dod
+                ADD COLUMN IF NOT EXISTS assinatura_imagem text NULL,
+                ADD COLUMN IF NOT EXISTS termo_aceito boolean NOT NULL DEFAULT true,
+                ADD COLUMN IF NOT EXISTS endereco_ip inet NULL;
+
+            DO $$
+            BEGIN
+                IF NOT EXISTS (
+                    SELECT 1 FROM pg_constraint WHERE conname = 'ck_avaliacoes_dod_termo_aceito'
+                ) THEN
+                    ALTER TABLE public.tb_avaliacoes_dod
+                        ADD CONSTRAINT ck_avaliacoes_dod_termo_aceito CHECK (termo_aceito IS TRUE);
+                END IF;
+            END $$;
+
+            CREATE INDEX IF NOT EXISTS idx_avaliacoes_dod_execucao_assinado
+                ON public.tb_avaliacoes_dod (execucao_teste_id, assinado_em DESC);
+
+            CREATE TABLE IF NOT EXISTS public.tb_empresas (
+                id integer GENERATED ALWAYS AS IDENTITY,
+                nome text NOT NULL,
+                codigo text NOT NULL,
+                criado_em timestamptz NOT NULL DEFAULT now(),
+                CONSTRAINT pk_empresas PRIMARY KEY (id),
+                CONSTRAINT ck_empresas_nome_tamanho CHECK (char_length(btrim(nome)) BETWEEN 2 AND 120)
+            );
+
+            CREATE UNIQUE INDEX IF NOT EXISTS uq_empresas_nome_normalizado
+                ON public.tb_empresas (lower(btrim(nome)));
+
+            CREATE UNIQUE INDEX IF NOT EXISTS uq_empresas_codigo
+                ON public.tb_empresas (codigo);
+
+            INSERT INTO public.tb_empresas (id, nome, codigo, criado_em)
+            OVERRIDING SYSTEM VALUE
+            VALUES
+                (1, 'Alfa Soluções',   'ALFA_SOLUCOES',   TIMESTAMPTZ '2026-01-01 00:00:00+00'),
+                (2, 'Beta Sistemas',   'BETA_SISTEMAS',   TIMESTAMPTZ '2026-01-01 00:00:00+00'),
+                (3, 'Gama Tecnologia', 'GAMA_TECNOLOGIA', TIMESTAMPTZ '2026-01-01 00:00:00+00')
+            ON CONFLICT (id) DO NOTHING;
+
+            INSERT INTO public.tb_empresas (id, nome, codigo, criado_em)
+            OVERRIDING SYSTEM VALUE
+            SELECT DISTINCT ON ((dados_detalhes_json->>'Id')::integer)
+                (dados_detalhes_json->>'Id')::integer,
+                btrim(dados_detalhes_json->>'Nome'),
+                COALESCE(NULLIF(dados_detalhes_json->>'Codigo', ''), upper(regexp_replace(btrim(dados_detalhes_json->>'Nome'), '[^A-Za-z0-9]+', '_', 'g'))),
+                criado_em
+            FROM public.tb_logs_auditoria
+            WHERE nome_acao = 'EMPRESA_CADASTRO'
+              AND dados_detalhes_json ? 'Id'
+              AND (dados_detalhes_json->>'Id')::integer > 3
+            ORDER BY (dados_detalhes_json->>'Id')::integer, id DESC
+            ON CONFLICT (id) DO NOTHING;
+
+            SELECT setval(
+                pg_get_serial_sequence('public.tb_empresas', 'id'),
+                COALESCE((SELECT MAX(id) FROM public.tb_empresas), 1),
+                true
+            );
+
+            ALTER TABLE public.tb_projetos
+                ADD COLUMN IF NOT EXISTS empresa_id integer NOT NULL DEFAULT 1,
+                ADD COLUMN IF NOT EXISTS ativo boolean NOT NULL DEFAULT true;
+
+            ALTER TABLE public.tb_projetos
+                ALTER COLUMN url_alvo DROP NOT NULL;
+
+            WITH meta_projetos AS (
+                SELECT DISTINCT ON ((dados_detalhes_json->>'ProjetoId')::integer)
+                    (dados_detalhes_json->>'ProjetoId')::integer AS projeto_id,
+                    COALESCE((dados_detalhes_json->>'Empresa')::integer, 1) AS empresa_id,
+                    COALESCE((dados_detalhes_json->>'Ativo')::boolean, true) AS ativo
+                FROM public.tb_logs_auditoria
+                WHERE nome_acao = 'PROJETO_META'
+                  AND dados_detalhes_json ? 'ProjetoId'
+                ORDER BY (dados_detalhes_json->>'ProjetoId')::integer, id DESC
+            )
+            UPDATE public.tb_projetos p
+               SET empresa_id = CASE
+                                    WHEN EXISTS (SELECT 1 FROM public.tb_empresas e WHERE e.id = m.empresa_id)
+                                    THEN m.empresa_id
+                                    ELSE 1
+                                END,
+                   ativo = m.ativo
+              FROM meta_projetos m
+             WHERE p.id = m.projeto_id;
+
+            DO $$
+            BEGIN
+                IF NOT EXISTS (
+                    SELECT 1 FROM pg_constraint WHERE conname = 'fk_projetos_empresa'
+                ) THEN
+                    ALTER TABLE public.tb_projetos
+                        ADD CONSTRAINT fk_projetos_empresa
+                            FOREIGN KEY (empresa_id) REFERENCES public.tb_empresas(id) ON DELETE RESTRICT;
+                END IF;
+            END $$;
+
+            CREATE INDEX IF NOT EXISTS idx_projetos_empresa_ativo
+                ON public.tb_projetos (empresa_id, ativo);
+
+            ALTER TABLE public.tb_midias_execucao
+                ADD COLUMN IF NOT EXISTS conteudo_base64 text NULL;
+
+            WITH video_backup AS (
+                SELECT DISTINCT ON ((dados_detalhes_json->>'execucaoId')::integer)
+                    (dados_detalhes_json->>'execucaoId')::integer AS execucao_id,
+                    agente_usuario AS video_base64
+                FROM public.tb_logs_auditoria
+                WHERE nome_acao = 'MIDIA_VIDEO_BACKUP'
+                  AND dados_detalhes_json ? 'execucaoId'
+                  AND agente_usuario IS NOT NULL
+                ORDER BY (dados_detalhes_json->>'execucaoId')::integer, id DESC
+            )
+            UPDATE public.tb_midias_execucao m
+               SET conteudo_base64 = vb.video_base64
+              FROM video_backup vb
+             WHERE m.execucao_teste_id = vb.execucao_id
+               AND m.tipo_midia = 'VIDEO_WEBM'
+               AND m.conteudo_base64 IS NULL;
+
+            DELETE FROM public.tb_logs_auditoria
+            WHERE nome_acao IN ('EMPRESA_CADASTRO', 'PROJETO_META', 'MIDIA_VIDEO_BACKUP');
+            """;
+
+        public Task GarantirSchemaAtualizadoAsync(CancellationToken ct = default) =>
+            GarantirSchemaAtualizadoAsync(_context, ct);
+
+        public static async Task GarantirSchemaAtualizadoAsync(QaAnalitycsContext context, CancellationToken ct = default)
         {
             if (_schemaVerificado) return;
 
-            const string sqlMigracao = """
-                ALTER TABLE public.tb_usuarios
-                    ADD COLUMN IF NOT EXISTS assinatura_padrao text NULL;
-
-                ALTER TABLE public.tb_avaliacoes_dod
-                    ADD COLUMN IF NOT EXISTS assinatura_imagem text NULL,
-                    ADD COLUMN IF NOT EXISTS termo_aceito boolean NOT NULL DEFAULT true,
-                    ADD COLUMN IF NOT EXISTS endereco_ip inet NULL;
-
-                DO $$
-                BEGIN
-                    IF NOT EXISTS (
-                        SELECT 1 FROM pg_constraint WHERE conname = 'ck_avaliacoes_dod_termo_aceito'
-                    ) THEN
-                        ALTER TABLE public.tb_avaliacoes_dod
-                            ADD CONSTRAINT ck_avaliacoes_dod_termo_aceito CHECK (termo_aceito IS TRUE);
-                    END IF;
-                END $$;
-
-                CREATE INDEX IF NOT EXISTS idx_avaliacoes_dod_execucao_assinado
-                    ON public.tb_avaliacoes_dod (execucao_teste_id, assinado_em DESC);
-
-                CREATE TABLE IF NOT EXISTS public.tb_empresas (
-                    id integer GENERATED ALWAYS AS IDENTITY,
-                    nome text NOT NULL,
-                    codigo text NOT NULL,
-                    criado_em timestamptz NOT NULL DEFAULT now(),
-                    CONSTRAINT pk_empresas PRIMARY KEY (id),
-                    CONSTRAINT ck_empresas_nome_tamanho CHECK (char_length(btrim(nome)) BETWEEN 2 AND 120)
-                );
-
-                CREATE UNIQUE INDEX IF NOT EXISTS uq_empresas_nome_normalizado
-                    ON public.tb_empresas (lower(btrim(nome)));
-
-                CREATE UNIQUE INDEX IF NOT EXISTS uq_empresas_codigo
-                    ON public.tb_empresas (codigo);
-
-                INSERT INTO public.tb_empresas (id, nome, codigo, criado_em)
-                OVERRIDING SYSTEM VALUE
-                VALUES
-                    (1, 'Alfa Soluções',   'ALFA_SOLUCOES',   TIMESTAMPTZ '2026-01-01 00:00:00+00'),
-                    (2, 'Beta Sistemas',   'BETA_SISTEMAS',   TIMESTAMPTZ '2026-01-01 00:00:00+00'),
-                    (3, 'Gama Tecnologia', 'GAMA_TECNOLOGIA', TIMESTAMPTZ '2026-01-01 00:00:00+00')
-                ON CONFLICT (id) DO NOTHING;
-
-                INSERT INTO public.tb_empresas (id, nome, codigo, criado_em)
-                OVERRIDING SYSTEM VALUE
-                SELECT DISTINCT ON ((dados_detalhes_json->>'Id')::integer)
-                    (dados_detalhes_json->>'Id')::integer,
-                    btrim(dados_detalhes_json->>'Nome'),
-                    COALESCE(NULLIF(dados_detalhes_json->>'Codigo', ''), upper(regexp_replace(btrim(dados_detalhes_json->>'Nome'), '[^A-Za-z0-9]+', '_', 'g'))),
-                    criado_em
-                FROM public.tb_logs_auditoria
-                WHERE nome_acao = 'EMPRESA_CADASTRO'
-                  AND dados_detalhes_json ? 'Id'
-                  AND (dados_detalhes_json->>'Id')::integer > 3
-                ORDER BY (dados_detalhes_json->>'Id')::integer, id DESC
-                ON CONFLICT (id) DO NOTHING;
-
-                SELECT setval(
-                    pg_get_serial_sequence('public.tb_empresas', 'id'),
-                    COALESCE((SELECT MAX(id) FROM public.tb_empresas), 1),
-                    true
-                );
-
-                ALTER TABLE public.tb_projetos
-                    ADD COLUMN IF NOT EXISTS empresa_id integer NOT NULL DEFAULT 1,
-                    ADD COLUMN IF NOT EXISTS ativo boolean NOT NULL DEFAULT true;
-
-                ALTER TABLE public.tb_projetos
-                    ALTER COLUMN url_alvo DROP NOT NULL;
-
-                WITH meta_projetos AS (
-                    SELECT DISTINCT ON ((dados_detalhes_json->>'ProjetoId')::integer)
-                        (dados_detalhes_json->>'ProjetoId')::integer AS projeto_id,
-                        COALESCE((dados_detalhes_json->>'Empresa')::integer, 1) AS empresa_id,
-                        COALESCE((dados_detalhes_json->>'Ativo')::boolean, true) AS ativo
-                    FROM public.tb_logs_auditoria
-                    WHERE nome_acao = 'PROJETO_META'
-                      AND dados_detalhes_json ? 'ProjetoId'
-                    ORDER BY (dados_detalhes_json->>'ProjetoId')::integer, id DESC
-                )
-                UPDATE public.tb_projetos p
-                   SET empresa_id = CASE
-                                        WHEN EXISTS (SELECT 1 FROM public.tb_empresas e WHERE e.id = m.empresa_id)
-                                        THEN m.empresa_id
-                                        ELSE 1
-                                    END,
-                       ativo = m.ativo
-                  FROM meta_projetos m
-                 WHERE p.id = m.projeto_id;
-
-                DO $$
-                BEGIN
-                    IF NOT EXISTS (
-                        SELECT 1 FROM pg_constraint WHERE conname = 'fk_projetos_empresa'
-                    ) THEN
-                        ALTER TABLE public.tb_projetos
-                            ADD CONSTRAINT fk_projetos_empresa
-                                FOREIGN KEY (empresa_id) REFERENCES public.tb_empresas(id) ON DELETE RESTRICT;
-                    END IF;
-                END $$;
-
-                CREATE INDEX IF NOT EXISTS idx_projetos_empresa_ativo
-                    ON public.tb_projetos (empresa_id, ativo);
-
-                ALTER TABLE public.tb_midias_execucao
-                    ADD COLUMN IF NOT EXISTS conteudo_base64 text NULL;
-
-                WITH video_backup AS (
-                    SELECT DISTINCT ON ((dados_detalhes_json->>'execucaoId')::integer)
-                        (dados_detalhes_json->>'execucaoId')::integer AS execucao_id,
-                        agente_usuario AS video_base64
-                    FROM public.tb_logs_auditoria
-                    WHERE nome_acao = 'MIDIA_VIDEO_BACKUP'
-                      AND dados_detalhes_json ? 'execucaoId'
-                      AND agente_usuario IS NOT NULL
-                    ORDER BY (dados_detalhes_json->>'execucaoId')::integer, id DESC
-                )
-                UPDATE public.tb_midias_execucao m
-                   SET conteudo_base64 = vb.video_base64
-                  FROM video_backup vb
-                 WHERE m.execucao_teste_id = vb.execucao_id
-                   AND m.tipo_midia = 'VIDEO_WEBM'
-                   AND m.conteudo_base64 IS NULL;
-
-                DELETE FROM public.tb_logs_auditoria
-                WHERE nome_acao IN ('EMPRESA_CADASTRO', 'PROJETO_META', 'MIDIA_VIDEO_BACKUP');
-                """;
-
+            await _schemaLock.WaitAsync(ct);
             try
             {
-                await _context.Database.ExecuteSqlRawAsync(sqlMigracao, ct);
+                if (_schemaVerificado) return;
+                await context.Database.ExecuteSqlRawAsync(SqlMigracaoIdempotente, ct);
                 _schemaVerificado = true;
             }
             catch
             {
                 // Ignora se o banco estiver temporariamente inacessível; tentará novamente na próxima chamada
+            }
+            finally
+            {
+                _schemaLock.Release();
+            }
+        }
+
+        public static void GarantirSchemaAtualizado(QaAnalitycsContext context)
+        {
+            if (_schemaVerificado) return;
+
+            _schemaLock.Wait();
+            try
+            {
+                if (_schemaVerificado) return;
+                context.Database.ExecuteSqlRaw(SqlMigracaoIdempotente);
+                _schemaVerificado = true;
+            }
+            catch
+            {
+                // Ignora se o banco estiver temporariamente inacessível; tentará novamente na próxima chamada
+            }
+            finally
+            {
+                _schemaLock.Release();
             }
         }
 
@@ -852,6 +888,8 @@ namespace QoreAnalytics.Repositories
             Guid? usuarioId,
             CancellationToken ct = default)
         {
+            await GarantirSchemaAtualizadoAsync(ct);
+
             var query = _context.TbExecucoesTestes
                 .AsNoTracking()
                 .Include(e => e.PlanoTeste)
@@ -978,10 +1016,173 @@ namespace QoreAnalytics.Repositories
             return resultado;
         }
 
+        public async Task<List<HistoricoLogTesteDto>> ListarHistoricoLogsAsync(
+            int? projetoId,
+            Guid? usuarioId,
+            CancellationToken ct = default)
+        {
+            await GarantirSchemaAtualizadoAsync(ct);
+
+            var query = _context.TbExecucoesTestes
+                .AsNoTracking()
+                .Include(e => e.PlanoTeste)
+                    .ThenInclude(p => p!.Projeto)
+                .Include(e => e.TbPassosExecucaos)
+                    .ThenInclude(pe => pe.PassoTeste)
+                .AsQueryable();
+
+            if (projetoId.HasValue && projetoId.Value > 0)
+            {
+                query = query.Where(e => e.PlanoTeste != null && e.PlanoTeste.ProjetoId == projetoId.Value);
+            }
+
+            var execucoes = await query
+                .OrderByDescending(e => e.IniciadoEm)
+                .ToListAsync(ct);
+
+            if (execucoes.Count == 0)
+            {
+                return new List<HistoricoLogTesteDto>();
+            }
+
+            var recursos = execucoes.Select(e => FormatarRecursoExecucao(e.Id)).ToList();
+            var logsAuditoria = await _context.TbLogsAuditoria
+                .AsNoTracking()
+                .Include(l => l.Usuario)
+                    .ThenInclude(u => u!.Perfil)
+                .Where(l => l.NomeAcao == AcaoExecucao && recursos.Contains(l.RecursoAfetado))
+                .OrderByDescending(l => l.CriadoEm)
+                .ToListAsync(ct);
+
+            var autorPorRecurso = logsAuditoria
+                .GroupBy(l => l.RecursoAfetado)
+                .ToDictionary(g => g.Key, g => g.First().Usuario);
+
+            var historico = new List<HistoricoLogTesteDto>(execucoes.Count);
+
+            foreach (var e in execucoes)
+            {
+                autorPorRecurso.TryGetValue(FormatarRecursoExecucao(e.Id), out var usuarioAutor);
+                if (usuarioId.HasValue && usuarioAutor?.Id != usuarioId.Value)
+                {
+                    continue;
+                }
+
+                var snapshot = DeserializarSnapshot(e.LogsBrutos);
+                var extrasPorNumero = snapshot?.PassosExtras.ToDictionary(p => p.NumeroPasso)
+                                      ?? new Dictionary<short, PassoExtraJson>();
+
+                var totalPassos = e.TotalPassos ?? (short)(e.PassosAprovados + e.PassosFalhos + e.PassosAutoCurados + e.PassosIgnorados);
+                var statusGeral = MapearStatusGeral(e.StatusExecucao, e.StatusDod);
+                var conformidade = totalPassos > 0
+                    ? (int)Math.Round(e.PassosAprovados * 100.0 / totalPassos)
+                    : 0;
+                var duracaoMs = snapshot?.DuracaoTotalMs ?? CalcularDuracaoMs(e.IniciadoEm, e.FinalizadoEm);
+                var duracaoSeg = Math.Max(0.0, Math.Round(duracaoMs / 1000.0, 1));
+                var (dataStr, horaStr, dataHoraStr) = FormatarDataHoraBrasilia(e.IniciadoEm);
+
+                var autorMapeado = usuarioAutor == null ? null : MapearAutor(usuarioAutor);
+                var nomeAutor = !string.IsNullOrWhiteSpace(autorMapeado?.Nome)
+                    ? autorMapeado.Nome.Trim()
+                    : (!string.IsNullOrWhiteSpace(snapshot?.CommitInfo?.NomeAutor)
+                        ? snapshot.CommitInfo.NomeAutor.Trim()
+                        : "Execução Automatizada");
+                var cargoAutor = autorMapeado?.Cargo?.Trim() ?? string.Empty;
+                var emailAutor = autorMapeado?.Email?.Trim() ?? string.Empty;
+                var resumoAutor = !string.IsNullOrWhiteSpace(cargoAutor)
+                    ? $"{nomeAutor} ({cargoAutor})"
+                    : nomeAutor;
+
+                var statusBadge = statusGeral switch
+                {
+                    "Aprovado" or "AprovadoComRessalvas" => "PASSOU",
+                    "Executando" => "EXECUTANDO",
+                    "Pendente" => "PENDENTE",
+                    _ => "NÃO PASSOU"
+                };
+
+                var passosLog = e.TbPassosExecucaos
+                    .OrderBy(p => p.NumeroPasso)
+                    .Select(pe =>
+                    {
+                        extrasPorNumero.TryGetValue(pe.NumeroPasso, out var extra);
+                        var num = (int)pe.NumeroPasso;
+                        var statusPasso = MapearStatusPasso(pe.StatusPasso);
+                        var passou = string.Equals(statusPasso, "Aprovado", StringComparison.OrdinalIgnoreCase);
+                        var seg = Math.Max(0.1, Math.Round(pe.DuracaoMs / 1000.0, 1));
+                        return new HistoricoPassoLogDto
+                        {
+                            Numero = num,
+                            Codigo = pe.PassoTeste?.CodigoIdentificador ?? extra?.Codigo ?? $"TC-{num:D2}",
+                            Titulo = pe.PassoTeste?.TituloPasso ?? extra?.Titulo ?? $"Passo {num}",
+                            Status = statusPasso,
+                            StatusBadge = passou
+                                ? "PASSOU"
+                                : (string.Equals(statusPasso, "Executando", StringComparison.OrdinalIgnoreCase) ? "EXECUTANDO" : "NÃO PASSOU"),
+                            CriterioMinimo = pe.PassoTeste?.EhCriterioCriticoDod ?? extra?.CriterioMinimo ?? true,
+                            DuracaoSegundosTexto = $"{seg.ToString("0.0", CultureInfo.InvariantCulture)}s",
+                            Erro = pe.DetalhesErro
+                        };
+                    })
+                    .ToList();
+
+                var tituloTeste = e.PlanoTeste?.Titulo ?? snapshot?.Titulo ?? $"Execução E2E #{e.Id}";
+                var logsFocados = (snapshot?.Logs ?? new List<string>())
+                    .Where(l => !string.IsNullOrWhiteSpace(l) &&
+                                !l.Contains("Abrindo navegador Chromium", StringComparison.OrdinalIgnoreCase) &&
+                                !l.Contains("Gravação de vídeo", StringComparison.OrdinalIgnoreCase))
+                    .ToList();
+
+                if (logsFocados.Count == 0)
+                {
+                    logsFocados.Add($"[{horaStr}] Teste '{tituloTeste}' executado por {resumoAutor} ({e.PassosAprovados}/{totalPassos} passos aprovados).");
+                }
+
+                historico.Add(new HistoricoLogTesteDto
+                {
+                    ExecucaoId = e.Id,
+                    PlanoTesteId = e.PlanoTesteId,
+                    ProjetoId = e.PlanoTeste?.ProjetoId,
+                    ProjetoNome = e.PlanoTeste?.Projeto?.Nome,
+                    TituloTeste = tituloTeste,
+                    UrlAlvo = e.PlanoTeste?.UrlAlvo ?? snapshot?.UrlAlvo ?? string.Empty,
+                    FocoTeste = string.IsNullOrWhiteSpace(snapshot?.FocoTeste) ? "Caminho Feliz" : snapshot.FocoTeste,
+                    Impacto = string.IsNullOrWhiteSpace(snapshot?.Impacto) ? "Médio" : snapshot.Impacto,
+                    StatusTeste = statusGeral,
+                    StatusBadge = statusBadge,
+                    TotalPassos = totalPassos,
+                    PassosAprovados = e.PassosAprovados,
+                    PassosFalhos = e.PassosFalhos,
+                    TaxaSucessoPercentual = conformidade,
+                    TaxaSucessoTexto = $"{conformidade}% ({e.PassosAprovados}/{totalPassos})",
+                    ExecutadoPorId = autorMapeado?.Id,
+                    ExecutadoPorNome = nomeAutor,
+                    ExecutadoPorCargo = cargoAutor,
+                    ExecutadoPorEmail = emailAutor,
+                    ExecutadoPorResumo = resumoAutor,
+                    IniciadoEm = e.IniciadoEm,
+                    FinalizadoEm = e.FinalizadoEm,
+                    DataExecucao = dataStr,
+                    HoraExecucao = horaStr,
+                    DataHoraExecucaoFormatada = dataHoraStr,
+                    DuracaoTotalMs = duracaoMs,
+                    DuracaoFormatada = $"{duracaoSeg.ToString("0.0", CultureInfo.InvariantCulture)}s",
+                    Passos = passosLog,
+                    Logs = logsFocados,
+                    RelatorioUrl = $"/api/Playwright/execucoes/{e.Id}/relatorio",
+                    ExportarRelatorioUrl = $"/api/Playwright/execucoes/{e.Id}/relatorio/exportar"
+                });
+            }
+
+            return historico;
+        }
+
         public async Task<RelatorioExecucaoMcpDto?> ObterExecucaoDetalhadaAsync(
             int execucaoId,
             CancellationToken ct = default)
         {
+            await GarantirSchemaAtualizadoAsync(ct);
+
             var e = await _context.TbExecucoesTestes
                 .AsNoTracking()
                 .Include(x => x.PlanoTeste)
@@ -1104,11 +1305,14 @@ namespace QoreAnalytics.Repositories
                 throw new DomainException("É obrigatório confirmar que leu e concorda com o conteúdo deste documento para assinar.");
             }
 
-            var execucaoExiste = await _context.TbExecucoesTestes
+            var execucao = await _context.TbExecucoesTestes
                 .AsNoTracking()
-                .AnyAsync(e => e.Id == command.ExecucaoId, ct);
+                .Include(e => e.PlanoTeste)
+                    .ThenInclude(p => p!.Projeto)
+                        .ThenInclude(pr => pr!.EmpresaNavigation)
+                .FirstOrDefaultAsync(e => e.Id == command.ExecucaoId, ct);
 
-            if (!execucaoExiste)
+            if (execucao == null)
             {
                 throw new KeyNotFoundException($"Execução #{command.ExecucaoId} não encontrada.");
             }
@@ -1125,7 +1329,8 @@ namespace QoreAnalytics.Repositories
             }
 
             string? assinaturaEfetiva = null;
-            if (!string.IsNullOrWhiteSpace(command.AssinaturaBase64))
+            if (!string.IsNullOrWhiteSpace(command.AssinaturaBase64) &&
+                !command.AssinaturaBase64.Trim().Equals("string", StringComparison.OrdinalIgnoreCase))
             {
                 assinaturaEfetiva = NormalizarEValidarAssinaturaBase64(command.AssinaturaBase64);
             }
@@ -1135,13 +1340,22 @@ namespace QoreAnalytics.Repositories
                 assinaturaEfetiva = perfilAssinatura?.AssinaturaBase64;
             }
 
-            if (command.SalvarAssinatura && !string.IsNullOrWhiteSpace(assinaturaEfetiva))
+            if (string.IsNullOrWhiteSpace(assinaturaEfetiva))
+            {
+                throw new DomainException("Desenhe sua assinatura no quadro ou utilize uma assinatura salva antes de assinar o documento.");
+            }
+
+            if (command.SalvarAssinatura)
             {
                 await SalvarAssinaturaPadraoUsuarioAsync(avaliador.Id, assinaturaEfetiva, ct);
             }
 
             var cargoStr = avaliador.Perfil.Nome.ToString();
-            var empresaStr = avaliador.Empresa.NomeExibicao();
+            var empresaProjeto = execucao.PlanoTeste?.Projeto?.EmpresaNavigation?.Nome;
+            var empresaIdProjeto = execucao.PlanoTeste?.Projeto?.EmpresaId;
+            var empresaStr = !string.IsNullOrWhiteSpace(empresaProjeto)
+                ? empresaProjeto.Trim()
+                : avaliador.Empresa.NomeExibicao();
             var justificativa = (command.JustificativaTecnica ?? string.Empty).Trim();
             if (justificativa.Equals("string", StringComparison.OrdinalIgnoreCase))
             {
@@ -1201,6 +1415,15 @@ namespace QoreAnalytics.Repositories
             await _context.SaveChangesAsync(ct);
 
             var (_, _, dataHoraStr) = FormatarDataHoraBrasilia(entidade.AssinadoEm);
+            var autorAvaliacao = MapearAutor(avaliador);
+            if (!string.IsNullOrWhiteSpace(empresaProjeto))
+            {
+                autorAvaliacao.Empresa = empresaProjeto.Trim();
+                if (empresaIdProjeto is > 0)
+                {
+                    autorAvaliacao.EmpresaId = empresaIdProjeto.Value;
+                }
+            }
             return new AvaliacaoDodDto
             {
                 Id = entidade.Id,
@@ -1211,12 +1434,14 @@ namespace QoreAnalytics.Repositories
                 TermoAceito = entidade.TermoAceito,
                 AssinadoEm = entidade.AssinadoEm,
                 AssinadoEmFormatado = dataHoraStr,
-                AvaliadoPor = MapearAutor(avaliador)
+                AvaliadoPor = autorAvaliacao
             };
         }
 
         public async Task<List<PlanoListAllDto>> ListarPlanosAsync(int? projetoId, CancellationToken ct = default)
         {
+            await GarantirSchemaAtualizadoAsync(ct);
+
             var query = _context.TbPlanosTestes
                 .AsNoTracking()
                 .Include(p => p.Projeto)
@@ -1237,6 +1462,8 @@ namespace QoreAnalytics.Repositories
 
         public async Task<PlanoListAllDto?> ObterPlanoPorIdAsync(int planoId, CancellationToken ct = default)
         {
+            await GarantirSchemaAtualizadoAsync(ct);
+
             var plano = await _context.TbPlanosTestes
                 .AsNoTracking()
                 .Include(p => p.Projeto)
@@ -1310,7 +1537,8 @@ namespace QoreAnalytics.Repositories
 
         private static string NormalizarEValidarAssinaturaBase64(string entrada)
         {
-            const int limiteCaracteres = 1_500_000;
+            const int limiteCaracteres = 750_000;
+            const int limiteBytesImagem = 512 * 1024;
             var limpo = entrada.Trim();
             if (limpo.Equals("string", StringComparison.OrdinalIgnoreCase))
             {
@@ -1318,7 +1546,7 @@ namespace QoreAnalytics.Repositories
             }
             if (limpo.Length > limiteCaracteres)
             {
-                throw new DomainException("A imagem da assinatura excede o tamanho máximo permitido (1 MB).");
+                throw new DomainException("A imagem da assinatura excede o tamanho máximo permitido (500 KB).");
             }
 
             var mime = "image/png";
@@ -1358,6 +1586,20 @@ namespace QoreAnalytics.Repositories
             {
                 throw new DomainException("A imagem da assinatura enviada está vazia ou incompleta.");
             }
+
+            if (bytes.Length > limiteBytesImagem)
+            {
+                throw new DomainException("A imagem da assinatura excede o tamanho máximo permitido (500 KB).");
+            }
+
+            bool ehPng = bytes[0] == 0x89 && bytes[1] == 0x50 && bytes[2] == 0x4E && bytes[3] == 0x47;
+            bool ehJpeg = bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF;
+            bool ehWebp = bytes[0] == 0x52 && bytes[1] == 0x49 && bytes[2] == 0x46 && bytes[3] == 0x46 &&
+                          bytes[8] == 0x57 && bytes[9] == 0x45 && bytes[10] == 0x42 && bytes[11] == 0x50;
+
+            if (ehPng) mime = "image/png";
+            else if (ehJpeg) mime = "image/jpeg";
+            else if (ehWebp) mime = "image/webp";
 
             return $"data:{mime};base64,{Convert.ToBase64String(bytes)}";
         }

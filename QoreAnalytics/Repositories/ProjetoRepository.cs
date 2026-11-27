@@ -17,6 +17,8 @@ namespace QoreAnalytics.Repositories
 
         public List<TbProjeto> Listar()
         {
+            ExecucaoRepositorio.GarantirSchemaAtualizado(_context);
+
             return _context.TbProjetos
                 .Include(p => p.EmpresaNavigation)
                 .Include(p => p.Usuarios)
@@ -28,6 +30,8 @@ namespace QoreAnalytics.Repositories
 
         public TbProjeto? ObterPorId(int id)
         {
+            ExecucaoRepositorio.GarantirSchemaAtualizado(_context);
+
             return _context.TbProjetos
                 .Include(p => p.EmpresaNavigation)
                 .Include(p => p.Usuarios)
@@ -37,6 +41,8 @@ namespace QoreAnalytics.Repositories
 
         public bool NomeExiste(string nome, int? idIgnorar = null)
         {
+            ExecucaoRepositorio.GarantirSchemaAtualizado(_context);
+
             string nomeLimpo = nome.Trim().ToLower();
             return _context.TbProjetos
                 .Any(p => p.Nome.ToLower() == nomeLimpo && (!idIgnorar.HasValue || p.Id != idIgnorar.Value));
@@ -44,17 +50,23 @@ namespace QoreAnalytics.Repositories
 
         public void Adicionar(TbProjeto projeto)
         {
+            ExecucaoRepositorio.GarantirSchemaAtualizado(_context);
+
             _context.TbProjetos.Add(projeto);
             _context.SaveChanges();
         }
 
         public void Atualizar(TbProjeto projeto)
         {
+            ExecucaoRepositorio.GarantirSchemaAtualizado(_context);
+
             _context.SaveChanges();
         }
 
         public void Remover(TbProjeto projeto)
         {
+            ExecucaoRepositorio.GarantirSchemaAtualizado(_context);
+
             _context.TbProjetos.Remove(projeto);
             _context.SaveChanges();
         }

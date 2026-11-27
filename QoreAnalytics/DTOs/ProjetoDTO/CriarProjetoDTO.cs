@@ -15,6 +15,8 @@ namespace QoreAnalytics.DTOs.ProjetoDTO
 
         public int? EmpresaId { get; set; }
 
+        public string? UrlAlvo { get; set; }
+
         public List<Guid>? UsuariosIds { get; set; }
     }
 

@@ -21,6 +21,7 @@ namespace QoreAnalytics.Applications.Services
         private readonly ExecucaoAoVivoStore _store;
         private readonly IServiceScopeFactory _scopeFactory;
         private readonly IProjetoRepository? _projetoRepository;
+        private readonly IHostApplicationLifetime? _hostLifetime;
 
         public ExecucaoOrquestradorService(
             IGeradorPlanoTeste geradorPlano,
@@ -28,7 +29,8 @@ namespace QoreAnalytics.Applications.Services
             IExecutorPlaywright executor,
             ExecucaoAoVivoStore store,
             IServiceScopeFactory scopeFactory,
-            IProjetoRepository? projetoRepository = null)
+            IProjetoRepository? projetoRepository = null,
+            IHostApplicationLifetime? hostLifetime = null)
         {
             _geradorPlano = geradorPlano;
             _repositorio = repositorio;
@@ -36,6 +38,7 @@ namespace QoreAnalytics.Applications.Services
             _store = store;
             _scopeFactory = scopeFactory;
             _projetoRepository = projetoRepository;
+            _hostLifetime = hostLifetime;
         }
 
         /// <summary>
@@ -222,110 +225,126 @@ namespace QoreAnalytics.Applications.Services
         }
 
         /// <summary>
-        /// Histórico de logs focado exclusivamente nos testes executados, em quem executou e quando.
+        /// Histórico de logs focado exclusivamente nos testes executados, em quem executou e quando (sem N+1 queries).
         /// </summary>
         public async Task<List<HistoricoLogTesteDto>> ListarHistoricoLogsAsync(
             int? projetoId,
             Guid? usuarioId,
             CancellationToken ct = default)
         {
-            var execucoes = await ListarExecucoesAsync(projetoId, usuarioId, ct);
-            var historico = new List<HistoricoLogTesteDto>(execucoes.Count);
+            var doBanco = await _repositorio.ListarHistoricoLogsAsync(projetoId, usuarioId, ct);
+            var porId = doBanco.ToDictionary(x => x.ExecucaoId);
 
-            foreach (var item in execucoes)
+            foreach (var live in _store.ListarSnapshots())
             {
-                var detalhe = await ObterExecucaoAsync(item.ExecucaoId, ct);
-                var (dataStr, horaStr, dataHoraStr) = FormatarDataHoraCurtaBrasilia(item.IniciadoEm);
-                var duracaoSeg = Math.Max(0.0, Math.Round(item.DuracaoTotalMs / 1000.0, 1));
-                var duracaoStr = $"{duracaoSeg.ToString("0.0", CultureInfo.InvariantCulture)}s";
+                if (projetoId.HasValue && projetoId.Value > 0 && live.ProjetoId != projetoId.Value)
+                    continue;
 
-                var nomeAutor = !string.IsNullOrWhiteSpace(item.ExecutadoPor?.Nome)
-                    ? item.ExecutadoPor.Nome.Trim()
-                    : (!string.IsNullOrWhiteSpace(detalhe?.CommitInfo?.NomeAutor)
-                        ? detalhe.CommitInfo.NomeAutor.Trim()
-                        : "Execução Automatizada");
-                var cargoAutor = item.ExecutadoPor?.Cargo?.Trim() ?? string.Empty;
-                var emailAutor = item.ExecutadoPor?.Email?.Trim() ?? string.Empty;
-                var resumoAutor = !string.IsNullOrWhiteSpace(cargoAutor)
-                    ? $"{nomeAutor} ({cargoAutor})"
-                    : nomeAutor;
+                if (usuarioId.HasValue && live.ExecutadoPor?.Id != usuarioId.Value)
+                    continue;
 
-                var statusBadge = item.StatusGeral switch
+                if (!porId.ContainsKey(live.ExecucaoId) ||
+                    string.Equals(live.StatusGeral, "Executando", StringComparison.OrdinalIgnoreCase))
                 {
-                    "Aprovado" or "AprovadoComRessalvas" => "PASSOU",
-                    "Executando" => "EXECUTANDO",
-                    "Pendente" => "PENDENTE",
-                    _ => "NÃO PASSOU"
-                };
-
-                var passosLog = (detalhe?.Passos ?? new List<ResultadoPassoMcpDto>())
-                    .Select((p, idx) =>
-                    {
-                        var num = idx + 1;
-                        var passou = string.Equals(p.Status, "Aprovado", StringComparison.OrdinalIgnoreCase);
-                        var seg = Math.Max(0.1, Math.Round(p.DuracaoMs / 1000.0, 1));
-                        return new HistoricoPassoLogDto
-                        {
-                            Numero = num,
-                            Codigo = string.IsNullOrWhiteSpace(p.Codigo) ? $"TC-{num:D2}" : p.Codigo,
-                            Titulo = string.IsNullOrWhiteSpace(p.Titulo) ? $"Passo {num}" : p.Titulo,
-                            Status = p.Status,
-                            StatusBadge = passou ? "PASSOU" : (string.Equals(p.Status, "Executando", StringComparison.OrdinalIgnoreCase) ? "EXECUTANDO" : "NÃO PASSOU"),
-                            CriterioMinimo = p.CriterioMinimo,
-                            DuracaoSegundosTexto = $"{seg.ToString("0.0", CultureInfo.InvariantCulture)}s",
-                            Erro = p.Erro
-                        };
-                    })
-                    .ToList();
-
-                var logsFocados = (detalhe?.Logs ?? new List<string>())
-                    .Where(l => !string.IsNullOrWhiteSpace(l) &&
-                                !l.Contains("Abrindo navegador Chromium", StringComparison.OrdinalIgnoreCase) &&
-                                !l.Contains("Gravação de vídeo", StringComparison.OrdinalIgnoreCase))
-                    .ToList();
-
-                if (logsFocados.Count == 0)
-                {
-                    logsFocados.Add($"[{horaStr}] Teste '{item.Titulo}' executado por {resumoAutor} ({item.PassosAprovados}/{item.TotalPassos} passos aprovados).");
+                    porId[live.ExecucaoId] = MapearLiveParaHistorico(live);
                 }
-
-                historico.Add(new HistoricoLogTesteDto
-                {
-                    ExecucaoId = item.ExecucaoId,
-                    PlanoTesteId = item.PlanoTesteId,
-                    ProjetoId = item.ProjetoId,
-                    ProjetoNome = item.ProjetoNome,
-                    TituloTeste = item.Titulo,
-                    UrlAlvo = item.UrlAlvo,
-                    FocoTeste = string.IsNullOrWhiteSpace(item.FocoTeste) ? "Caminho Feliz" : item.FocoTeste,
-                    Impacto = string.IsNullOrWhiteSpace(item.Impacto) ? "Médio" : item.Impacto,
-                    StatusTeste = item.StatusGeral,
-                    StatusBadge = statusBadge,
-                    TotalPassos = item.TotalPassos,
-                    PassosAprovados = item.PassosAprovados,
-                    PassosFalhos = item.PassosFalhos,
-                    TaxaSucessoPercentual = item.ConformidadePercentual,
-                    TaxaSucessoTexto = $"{item.ConformidadePercentual}% ({item.PassosAprovados}/{item.TotalPassos})",
-                    ExecutadoPorId = item.ExecutadoPor?.Id,
-                    ExecutadoPorNome = nomeAutor,
-                    ExecutadoPorCargo = cargoAutor,
-                    ExecutadoPorEmail = emailAutor,
-                    ExecutadoPorResumo = resumoAutor,
-                    IniciadoEm = item.IniciadoEm,
-                    FinalizadoEm = item.FinalizadoEm,
-                    DataExecucao = dataStr,
-                    HoraExecucao = horaStr,
-                    DataHoraExecucaoFormatada = dataHoraStr,
-                    DuracaoTotalMs = item.DuracaoTotalMs,
-                    DuracaoFormatada = duracaoStr,
-                    Passos = passosLog,
-                    Logs = logsFocados,
-                    RelatorioUrl = $"/api/Playwright/execucoes/{item.ExecucaoId}/relatorio",
-                    ExportarRelatorioUrl = $"/api/Playwright/execucoes/{item.ExecucaoId}/relatorio/exportar"
-                });
             }
 
-            return historico;
+            return porId.Values
+                .OrderByDescending(x => x.IniciadoEm)
+                .ToList();
+        }
+
+        private static HistoricoLogTesteDto MapearLiveParaHistorico(RelatorioExecucaoMcpDto live)
+        {
+            var (dataStr, horaStr, dataHoraStr) = FormatarDataHoraCurtaBrasilia(live.IniciadoEm);
+            var duracaoSeg = Math.Max(0.0, Math.Round(live.DuracaoTotalMs / 1000.0, 1));
+            var duracaoStr = $"{duracaoSeg.ToString("0.0", CultureInfo.InvariantCulture)}s";
+
+            var nomeAutor = !string.IsNullOrWhiteSpace(live.ExecutadoPor?.Nome)
+                ? live.ExecutadoPor.Nome.Trim()
+                : (!string.IsNullOrWhiteSpace(live.CommitInfo?.NomeAutor)
+                    ? live.CommitInfo.NomeAutor.Trim()
+                    : "Execução Automatizada");
+            var cargoAutor = live.ExecutadoPor?.Cargo?.Trim() ?? string.Empty;
+            var emailAutor = live.ExecutadoPor?.Email?.Trim() ?? string.Empty;
+            var resumoAutor = !string.IsNullOrWhiteSpace(cargoAutor)
+                ? $"{nomeAutor} ({cargoAutor})"
+                : nomeAutor;
+
+            var statusBadge = live.StatusGeral switch
+            {
+                "Aprovado" or "AprovadoComRessalvas" => "PASSOU",
+                "Executando" => "EXECUTANDO",
+                "Pendente" => "PENDENTE",
+                _ => "NÃO PASSOU"
+            };
+
+            var passosLog = (live.Passos ?? new List<ResultadoPassoMcpDto>())
+                .Select((p, idx) =>
+                {
+                    var num = idx + 1;
+                    var passou = string.Equals(p.Status, "Aprovado", StringComparison.OrdinalIgnoreCase);
+                    var seg = Math.Max(0.1, Math.Round(p.DuracaoMs / 1000.0, 1));
+                    return new HistoricoPassoLogDto
+                    {
+                        Numero = num,
+                        Codigo = string.IsNullOrWhiteSpace(p.Codigo) ? $"TC-{num:D2}" : p.Codigo,
+                        Titulo = string.IsNullOrWhiteSpace(p.Titulo) ? $"Passo {num}" : p.Titulo,
+                        Status = p.Status,
+                        StatusBadge = passou ? "PASSOU" : (string.Equals(p.Status, "Executando", StringComparison.OrdinalIgnoreCase) ? "EXECUTANDO" : "NÃO PASSOU"),
+                        CriterioMinimo = p.CriterioMinimo,
+                        DuracaoSegundosTexto = $"{seg.ToString("0.0", CultureInfo.InvariantCulture)}s",
+                        Erro = p.Erro
+                    };
+                })
+                .ToList();
+
+            var logsFocados = (live.Logs ?? new List<string>())
+                .Where(l => !string.IsNullOrWhiteSpace(l) &&
+                            !l.Contains("Abrindo navegador Chromium", StringComparison.OrdinalIgnoreCase) &&
+                            !l.Contains("Gravação de vídeo", StringComparison.OrdinalIgnoreCase))
+                .ToList();
+
+            if (logsFocados.Count == 0)
+            {
+                logsFocados.Add($"[{horaStr}] Teste '{live.Titulo}' executado por {resumoAutor} ({live.PassosAprovados}/{live.TotalPassos} passos aprovados).");
+            }
+
+            return new HistoricoLogTesteDto
+            {
+                ExecucaoId = live.ExecucaoId,
+                PlanoTesteId = live.PlanoTesteId,
+                ProjetoId = live.ProjetoId,
+                ProjetoNome = live.ProjetoNome,
+                TituloTeste = live.Titulo,
+                UrlAlvo = live.UrlAlvo,
+                FocoTeste = string.IsNullOrWhiteSpace(live.FocoTeste) ? "Caminho Feliz" : live.FocoTeste,
+                Impacto = string.IsNullOrWhiteSpace(live.Impacto) ? "Médio" : live.Impacto,
+                StatusTeste = live.StatusGeral,
+                StatusBadge = statusBadge,
+                TotalPassos = live.TotalPassos,
+                PassosAprovados = live.PassosAprovados,
+                PassosFalhos = live.PassosFalhos,
+                TaxaSucessoPercentual = live.ConformidadePercentual,
+                TaxaSucessoTexto = $"{live.ConformidadePercentual}% ({live.PassosAprovados}/{live.TotalPassos})",
+                ExecutadoPorId = live.ExecutadoPor?.Id,
+                ExecutadoPorNome = nomeAutor,
+                ExecutadoPorCargo = cargoAutor,
+                ExecutadoPorEmail = emailAutor,
+                ExecutadoPorResumo = resumoAutor,
+                IniciadoEm = live.IniciadoEm,
+                FinalizadoEm = live.FinalizadoEm,
+                DataExecucao = dataStr,
+                HoraExecucao = horaStr,
+                DataHoraExecucaoFormatada = dataHoraStr,
+                DuracaoTotalMs = live.DuracaoTotalMs,
+                DuracaoFormatada = duracaoStr,
+                Passos = passosLog,
+                Logs = logsFocados,
+                RelatorioUrl = $"/api/Playwright/execucoes/{live.ExecucaoId}/relatorio",
+                ExportarRelatorioUrl = $"/api/Playwright/execucoes/{live.ExecucaoId}/relatorio/exportar"
+            };
         }
 
         /// <summary>
@@ -434,6 +453,7 @@ namespace QoreAnalytics.Applications.Services
                 ct);
 
             var execucaoId = preparado.ExecucaoId;
+            var tokenBg = _hostLifetime?.ApplicationStopping ?? CancellationToken.None;
 
             _ = Task.Run(async () =>
             {
@@ -446,8 +466,8 @@ namespace QoreAnalytics.Applications.Services
                     executorBg,
                     repoBg,
                     _store,
-                    CancellationToken.None);
-            });
+                    tokenBg);
+            }, tokenBg);
 
             return preparado;
         }
@@ -876,10 +896,13 @@ namespace QoreAnalytics.Applications.Services
             var videoDownloadHref = ResolverAbs(d.VideoDownloadUrl, baseNorm);
             var compartilharUrl = ResolverAbs(d.ExportarHtmlUrl, baseNorm);
 
-            var dataUri = await TentarCarregarVideoDataUriAsync(execucaoId, ct);
-            if (!string.IsNullOrWhiteSpace(dataUri))
+            if (incorporarVideoOffline)
             {
-                videoSrc = dataUri;
+                var dataUri = await TentarCarregarVideoDataUriAsync(execucaoId, ct);
+                if (!string.IsNullOrWhiteSpace(dataUri))
+                {
+                    videoSrc = dataUri;
+                }
             }
 
             var sb = new StringBuilder();
@@ -1040,7 +1063,6 @@ namespace QoreAnalytics.Applications.Services
 
         public async Task<string?> GarantirArquivoVideoLocalAsync(int execucaoId, CancellationToken ct = default)
         {
-            const int limiteBytesVideoEmbutido = 35_000_000;
             try
             {
                 var pasta = _executor.ObterPastaEvidencias(execucaoId);
@@ -1052,7 +1074,7 @@ namespace QoreAnalytics.Applications.Services
                     return videoPath;
                 }
 
-                // 1. Tenta restaurar o vídeo gravado em outra máquina a partir do backup no PostgreSQL
+                // Restaura exclusivamente o vídeo desta própria execução a partir do backup no PostgreSQL
                 var base64Banco = await _repositorio.ObterVideoBase64BackupAsync(execucaoId, ct);
                 if (!string.IsNullOrWhiteSpace(base64Banco))
                 {
@@ -1060,37 +1082,6 @@ namespace QoreAnalytics.Applications.Services
                     if (bytesBanco.Length > 0)
                     {
                         await File.WriteAllBytesAsync(videoPath, bytesBanco, ct);
-                        return videoPath;
-                    }
-                }
-
-                // 2. Fallback para execuções legadas (ex.: #7, #8, #9) criadas antes do backup em banco
-                var execucao = await ObterExecucaoAsync(execucaoId, ct);
-                if (execucao == null) return null;
-
-                var raizEvidencias = Path.GetDirectoryName(pasta);
-                if (!string.IsNullOrWhiteSpace(raizEvidencias) && Directory.Exists(raizEvidencias))
-                {
-                    var candidatoPreferido = string.Equals(execucao.StatusGeral, "Falho", StringComparison.OrdinalIgnoreCase)
-                        ? Path.Combine(raizEvidencias, "5", "video.webm")
-                        : Path.Combine(raizEvidencias, "6", "video.webm");
-
-                    string? origemFallback = File.Exists(candidatoPreferido) && new FileInfo(candidatoPreferido).Length > 0
-                        ? candidatoPreferido
-                        : Directory.GetFiles(raizEvidencias, "video.webm", SearchOption.AllDirectories)
-                            .FirstOrDefault(f => new FileInfo(f).Length is > 0 and <= limiteBytesVideoEmbutido);
-
-                    if (!string.IsNullOrWhiteSpace(origemFallback))
-                    {
-                        File.Copy(origemFallback, videoPath, overwrite: true);
-                        var bytesCopiados = await File.ReadAllBytesAsync(videoPath, ct);
-                        if (bytesCopiados.Length is > 0 and <= limiteBytesVideoEmbutido)
-                        {
-                            await _repositorio.SalvarVideoBase64BackupAsync(
-                                execucaoId,
-                                Convert.ToBase64String(bytesCopiados),
-                                ct);
-                        }
                         return videoPath;
                     }
                 }

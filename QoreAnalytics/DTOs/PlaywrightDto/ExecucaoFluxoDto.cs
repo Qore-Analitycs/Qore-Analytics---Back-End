@@ -88,7 +88,7 @@ namespace QoreAnalytics.DTOs.PlaywrightDto
         public string? JustificativaTecnica { get; set; }
         public string? AssinaturaBase64 { get; set; }
         public bool SalvarAssinatura { get; set; }
-        public bool TermoAceito { get; set; } = true;
+        public bool TermoAceito { get; set; }
     }
 
     public class AvaliacaoDodDto

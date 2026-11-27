@@ -83,7 +83,7 @@ namespace QoreAnalytics.Interfaces
         public string? JustificativaTecnica { get; set; }
         public string? AssinaturaBase64 { get; set; }
         public bool SalvarAssinatura { get; set; }
-        public bool TermoAceito { get; set; } = true;
+        public bool TermoAceito { get; set; }
         public IPAddress EnderecoIp { get; set; } = IPAddress.Loopback;
         public string? AgenteUsuario { get; set; }
     }
@@ -101,6 +101,7 @@ namespace QoreAnalytics.Interfaces
         Task AtualizarPassoExecucaoAsync(AtualizarPassoExecucaoDbCommand command, CancellationToken ct = default);
         Task<string> FinalizarExecucaoAsync(FinalizarExecucaoDbCommand command, CancellationToken ct = default);
         Task<List<ExecucaoResumoDto>> ListarExecucoesAsync(int? projetoId, Guid? usuarioId, CancellationToken ct = default);
+        Task<List<HistoricoLogTesteDto>> ListarHistoricoLogsAsync(int? projetoId, Guid? usuarioId, CancellationToken ct = default);
         Task<RelatorioExecucaoMcpDto?> ObterExecucaoDetalhadaAsync(int execucaoId, CancellationToken ct = default);
         Task<AvaliacaoDodDto> RegistrarAvaliacaoDodAsync(RegistrarAvaliacaoDodDbCommand command, CancellationToken ct = default);
         Task<List<PlanoListAllDto>> ListarPlanosAsync(int? projetoId, CancellationToken ct = default);

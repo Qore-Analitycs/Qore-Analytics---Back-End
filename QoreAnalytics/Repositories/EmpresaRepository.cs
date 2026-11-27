@@ -20,6 +20,8 @@ namespace QoreAnalytics.Repositories
 
         public List<EmpresaRegistro> Listar()
         {
+            ExecucaoRepositorio.GarantirSchemaAtualizado(_context);
+
             var porId = new Dictionary<int, EmpresaRegistro>();
 
             foreach (var valor in Enum.GetValues<TpEmpresa>())
@@ -57,7 +59,7 @@ namespace QoreAnalytics.Repositories
             }
             catch
             {
-                // Se tb_empresas ainda não foi criada na instância, mantém as 3 empresas base
+                // Se o banco estiver temporariamente inacessível, mantém as 3 empresas base
             }
 
             return porId.Values.OrderBy(e => e.Id).ToList();
@@ -78,21 +80,32 @@ namespace QoreAnalytics.Repositories
                 return empresas.FirstOrDefault(e => e.Id == id);
 
             var norm = NormalizarTexto(termo);
+            var cod = GerarCodigo(termo);
             return empresas.FirstOrDefault(e =>
                 NormalizarTexto(e.Nome).Equals(norm, StringComparison.OrdinalIgnoreCase) ||
-                e.Codigo.Equals(termo, StringComparison.OrdinalIgnoreCase));
+                e.Codigo.Equals(termo, StringComparison.OrdinalIgnoreCase) ||
+                (!string.IsNullOrWhiteSpace(cod) && e.Codigo.Equals(cod, StringComparison.OrdinalIgnoreCase)));
         }
 
         public bool NomeExiste(string nome)
         {
             var norm = NormalizarTexto(nome);
-            return Listar().Any(e => NormalizarTexto(e.Nome).Equals(norm, StringComparison.OrdinalIgnoreCase));
+            var cod = GerarCodigo(nome);
+            return Listar().Any(e =>
+                NormalizarTexto(e.Nome).Equals(norm, StringComparison.OrdinalIgnoreCase) ||
+                (!string.IsNullOrWhiteSpace(cod) && e.Codigo.Equals(cod, StringComparison.OrdinalIgnoreCase)));
         }
 
         public EmpresaRegistro Adicionar(string nome)
         {
+            ExecucaoRepositorio.GarantirSchemaAtualizado(_context);
+
             var nomeLimpo = nome.Trim();
             var codigo = GerarCodigo(nomeLimpo);
+            if (string.IsNullOrWhiteSpace(codigo))
+            {
+                codigo = $"EMP_{DateTimeOffset.UtcNow.ToUnixTimeSeconds()}";
+            }
             var agora = DateTime.UtcNow;
 
             var entidade = new TbEmpresa

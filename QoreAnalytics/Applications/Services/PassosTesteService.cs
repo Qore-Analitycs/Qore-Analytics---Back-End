@@ -245,7 +245,7 @@ namespace QoreAnalytics.Applications.Services
                     {
                         plano.UrlAlvo = urlAlvoLimpa;
                     }
-                    EnriquecerPlanoComFallbacks(plano, gitCtx, shaGit);
+                    EnriquecerPlanoComFallbacks(plano, gitCtx, shaGit, ObterNomeUsuarioDoProjeto(request.ProjetoId));
                     return plano;
                 }
             }
@@ -285,6 +285,22 @@ namespace QoreAnalytics.Applications.Services
             {
                 var projeto = _projetoRepository.ObterPorId(projetoId.Value);
                 return ExtrairUrlAlvoDoTexto(projeto?.UrlAlvo);
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        private string? ObterNomeUsuarioDoProjeto(int? projetoId)
+        {
+            if (projetoId is not > 0 || _projetoRepository == null) return null;
+
+            try
+            {
+                var projeto = _projetoRepository.ObterPorId(projetoId.Value);
+                var nomeUsuario = projeto?.Usuarios.FirstOrDefault()?.Nome;
+                return string.IsNullOrWhiteSpace(nomeUsuario) ? null : nomeUsuario.Trim();
             }
             catch
             {
@@ -398,7 +414,8 @@ namespace QoreAnalytics.Applications.Services
         private static void EnriquecerPlanoComFallbacks(
             GerarPlanoTesteDto plano,
             GitHubDiffContextoDto? gitCtx,
-            string? shaGit = null)
+            string? shaGit = null,
+            string? nomeUsuarioProjeto = null)
         {
             if (gitCtx != null)
             {
@@ -438,7 +455,9 @@ namespace QoreAnalytics.Applications.Services
 
             if (string.IsNullOrWhiteSpace(plano.Nome))
             {
-                plano.Nome = "QA Automation";
+                plano.Nome = !string.IsNullOrWhiteSpace(nomeUsuarioProjeto)
+                    ? nomeUsuarioProjeto
+                    : "QA Automation";
             }
 
             for (var i = 0; i < plano.Passos.Count; i++)

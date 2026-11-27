@@ -87,11 +87,16 @@ namespace QoreAnalytics.Applications.Services
             List<TbUsuario> usuariosVinculados = ValidarEObterUsuarios(dto.UsuariosIds);
             EmpresaRegistro empresa = ResolverEmpresaObrigatoria(dto.Empresa, dto.EmpresaId);
 
+            var urlAlvoLimpa = !string.IsNullOrWhiteSpace(dto.UrlAlvo) &&
+                               !dto.UrlAlvo.Trim().Equals("string", StringComparison.OrdinalIgnoreCase)
+                ? dto.UrlAlvo.Trim()
+                : string.Empty;
+
             TbProjeto novoProjeto = new TbProjeto
             {
                 Nome = dto.Nome.Trim(),
                 CriadoEm = DateTime.UtcNow,
-                UrlAlvo = string.Empty,
+                UrlAlvo = urlAlvoLimpa,
                 UrlSwagger = null,
                 EmpresaId = empresa.Id,
                 Ativo = true,
@@ -129,7 +134,15 @@ namespace QoreAnalytics.Applications.Services
             bool novoAtivo = dto.Ativo ?? metaAtual.Ativo;
 
             projetoBanco.Nome = dto.Nome.Trim();
-            projetoBanco.UrlAlvo ??= string.Empty;
+            if (!string.IsNullOrWhiteSpace(dto.UrlAlvo) &&
+                !dto.UrlAlvo.Trim().Equals("string", StringComparison.OrdinalIgnoreCase))
+            {
+                projetoBanco.UrlAlvo = dto.UrlAlvo.Trim();
+            }
+            else
+            {
+                projetoBanco.UrlAlvo ??= string.Empty;
+            }
             projetoBanco.EmpresaId = novaEmpresaId;
             projetoBanco.Ativo = novoAtivo;
 
