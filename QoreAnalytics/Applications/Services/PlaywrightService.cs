@@ -70,6 +70,11 @@ namespace QoreAnalytics.Applications.Services
                 argumentos.Add("--isolated");
             }
 
+            if (_settings.AllowUnrestrictedFileAccess)
+            {
+                argumentos.Add("--allow-unrestricted-file-access");
+            }
+
             var transportOptions = new StdioClientTransportOptions
             {
                 Name = "playwright-mcp",
@@ -204,6 +209,85 @@ namespace QoreAnalytics.Applications.Services
             var args = CriarArgsAlvo(target, element);
             args["values"] = new[] { valor };
             return ExecutarToolAsync(client, "browser_select_option", args, ct);
+        }
+
+        /// <summary>
+        /// Garante que a imagem fixa única do bot ("O Quantum está testando") esteja disponível para upload pelo Playwright MCP.
+        /// </summary>
+        public string GarantirImagemFixaBot(int execucaoId)
+        {
+            var candidatos = new[]
+            {
+                Path.Combine(_env.ContentRootPath, "Assets", "quantum_testando.png"),
+                Path.Combine(AppContext.BaseDirectory, "Assets", "quantum_testando.png")
+            };
+
+            var origem = candidatos.FirstOrDefault(File.Exists);
+            var pastaDestino = ObterPastaEvidencias(execucaoId);
+            Directory.CreateDirectory(pastaDestino);
+
+            var destino = Path.Combine(pastaDestino, "quantum_testando.png");
+            if (!string.IsNullOrWhiteSpace(origem))
+            {
+                if (!File.Exists(destino) || new FileInfo(destino).Length != new FileInfo(origem).Length)
+                {
+                    File.Copy(origem, destino, overwrite: true);
+                }
+                return destino;
+            }
+
+            throw new DomainException("Imagem fixa do Quantum ('Assets/quantum_testando.png') não encontrada no servidor.");
+        }
+
+        /// <summary>
+        /// Envia arquivos para o seletor de arquivos ativo no navegador (browser_file_upload)
+        /// ou cancela um seletor aberto quando paths for nulo/vazio.
+        /// </summary>
+        public Task<string> UploadArquivoAsync(
+            McpClient client,
+            string[]? paths,
+            CancellationToken ct = default)
+        {
+            var args = new Dictionary<string, object?>();
+            if (paths is { Length: > 0 })
+            {
+                args["paths"] = paths;
+            }
+
+            return ExecutarToolAsync(client, "browser_file_upload", args, ct);
+        }
+
+        /// <summary>
+        /// Limpa estados modais pendentes (File chooser ou Dialog JS) para evitar que travem os próximos passos.
+        /// </summary>
+        public async Task LimparModaisPendentesAsync(
+            McpClient client,
+            string? contextoErroOuSnapshot = null,
+            CancellationToken ct = default)
+        {
+            var ctx = contextoErroOuSnapshot ?? string.Empty;
+
+            if (ctx.Contains("fileChooser", StringComparison.OrdinalIgnoreCase) ||
+                ctx.Contains("File chooser", StringComparison.OrdinalIgnoreCase) ||
+                string.IsNullOrWhiteSpace(ctx))
+            {
+                try { await UploadArquivoAsync(client, null, ct); } catch { }
+            }
+
+            if (ctx.Contains("dialog", StringComparison.OrdinalIgnoreCase) ||
+                ctx.Contains("alert", StringComparison.OrdinalIgnoreCase) ||
+                ctx.Contains("confirm", StringComparison.OrdinalIgnoreCase))
+            {
+                try
+                {
+                    await ExecutarToolAsync(
+                        client,
+                        "browser_handle_dialog",
+                        new Dictionary<string, object?> { ["accept"] = false },
+                        ct);
+                }
+                catch { }
+            }
         }
 
         /// <summary>

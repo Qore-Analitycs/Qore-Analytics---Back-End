@@ -22,7 +22,7 @@ namespace QoreAnalytics.Applications.Services
             PropertyNameCaseInsensitive = true
         };
 
-        private const string SystemPromptAgente = @"Você é um agente autônomo de testes E2E usando o Playwright MCP.
+        private const string SystemPromptAgente = @"Você é o Quantum, agente autônomo de testes E2E usando o Playwright MCP.
 A cada rodada você recebe:
 1. O objetivo ou caso de teste atual (com descrição, dados e resultado esperado);
 2. O histórico das ações já executadas;
@@ -30,10 +30,10 @@ A cada rodada você recebe:
 
 Responda SOMENTE com um objeto JSON válido neste formato exato:
 {
-  ""acao"": ""clicar | digitar | selecionar | tecla | navegar | aguardar | concluir | falhar"",
-  ""target"": ""ref exata do snapshot (ex: e12), obrigatória para clicar, digitar e selecionar"",
+  ""acao"": ""clicar | digitar | selecionar | upload | tecla | navegar | aguardar | concluir | falhar"",
+  ""target"": ""ref exata do snapshot (ex: e12), obrigatória para clicar, digitar e selecionar (e opcional em upload)"",
   ""element"": ""descrição curta do elemento (opcional)"",
-  ""valor"": ""texto para digitar, opção para selecionar, tecla (ex: Enter), URL para navegar ou segundos para aguardar"",
+  ""valor"": ""texto para digitar, caminho da imagem fixa para upload, opção para selecionar, tecla (ex: Enter), URL para navegar ou segundos para aguardar"",
   ""submit"": false,
   ""motivo"": ""explicação curta do motivo desta decisão ou diagnóstico da validação""
 }
@@ -41,9 +41,14 @@ Responda SOMENTE com um objeto JSON válido neste formato exato:
 Regras:
 - Execute apenas UMA ação por rodada usando exclusivamente refs [ref=e...] presentes no snapshot atual.
 - Se uma ação anterior falhou, observe o erro e o novo snapshot para corrigir a estratégia.
+- UPLOAD DE IMAGEM / ARQUIVO (obrigatório quando houver campo <input type=""file"">, capa, foto ou anexo):
+  * NUNCA peça imagem ao usuário nem deixe campo obrigatório de imagem sem envio.
+  * Utilize SEMPRE o caminho da imagem fixa do Quantum informada no bloco de massa (""O Quantum está testando"").
+  * Se o snapshot já mostrar '[Modal state: File chooser]' ou seletor de arquivos aberto, responda imediatamente com acao=""upload"" e valor=""<caminho_fixo>"".
+  * Caso contrário, envie acao=""upload"" com target=""<ref do botão ou input de arquivo>"" e valor=""<caminho_fixo>"" (ou clique no botão de upload e na rodada seguinte use acao=""upload"").
 - Em testes do tipo 'Negativo' ou 'Borda', se o sistema bloquear ou exibir a mensagem de erro esperada, use ""concluir"".
 - Use ""concluir"" apenas quando o snapshot comprovar que todo o resultado esperado do passo foi atingido.
-- Use ""falhar"" se encontrar erro bloqueante (ex.: HTTP 500/502, elemento inexistente após tentativas ou comportamento diferente do esperado).";
+- Use ""falhar"" apenas para encerrar o passo atual se houver erro realmente bloqueante nesse passo; a suíte continuará automaticamente para os próximos testes.";
 
         private readonly PlaywrightService _playwright;
         private readonly GeminiClientService _gemini;
@@ -72,13 +77,14 @@ Regras:
             var acoes = new List<RegistroAcaoMcpDto>();
 
             await using var mcp = await _playwright.IniciarSessaoAsync(request.ExecucaoId, ct);
+            var imagemFixaBot = PrepararImagemFixaSegura(request.ExecucaoId);
 
             await _playwright.NavegarAsync(mcp, request.UrlAlvo, ct);
             var snapshotAtual = await _playwright.CapturarSnapshotAsync(mcp, ct);
 
             for (var iteracao = 1; iteracao <= maxIteracoes; iteracao++)
             {
-                var prompt = MontarPrompt(request.Objetivo, acoes, snapshotAtual);
+                var prompt = MontarPrompt(request.Objetivo, acoes, snapshotAtual, request.ExecucaoId, imagemFixaBot);
                 var decisao = await DecidirProximaAcaoAsync(prompt, ct);
                 var acaoNormalizada = NormalizarAcao(decisao.Acao);
 
@@ -108,9 +114,10 @@ Regras:
                     };
                 }
 
-                var registro = await TentarExecutarAcaoAsync(mcp, iteracao, acaoNormalizada, decisao, ct);
+                var registro = await TentarExecutarAcaoAsync(
+                    mcp, iteracao, acaoNormalizada, decisao, snapshotAtual, request.ExecucaoId, imagemFixaBot, ct);
                 acoes.Add(registro);
-                snapshotAtual = await _playwright.CapturarSnapshotAsync(mcp, ct);
+                snapshotAtual = await CapturarSnapshotResilienteAsync(mcp, snapshotAtual, ct);
             }
 
             return new ResultadoAgenteMcpDto
@@ -230,6 +237,11 @@ Regras:
 
                 await _playwright.AtualizarFrameAoVivoAsync(mcp, execucaoId, ct);
                 var snapshotAtual = await _playwright.CapturarSnapshotAsync(mcp, ct);
+                var imagemFixaBot = PrepararImagemFixaSegura(execucaoId);
+                if (!string.IsNullOrWhiteSpace(imagemFixaBot))
+                {
+                    _store.AdicionarLog(execucaoId, "Imagem fixa do bot ('O Quantum está testando') pronta para uploads automáticos.");
+                }
 
                 for (var idx = 0; idx < request.Passos.Count; idx++)
                 {
@@ -241,27 +253,52 @@ Regras:
                     _store.Atualizar(execucaoId, r => r.Passos[idx].Status = "Executando");
                     _store.AdicionarLog(execucaoId, $"[{codigo}] Iniciando: {tituloPasso}");
 
-                    if (videoAtivo)
-                    {
-                        await _playwright.MarcarCapituloVideoAsync(mcp, codigo, passo.Titulo, ct);
-                    }
-
                     var swPasso = Stopwatch.StartNew();
                     var acoesPasso = new List<RegistroAcaoMcpDto>();
+                    string? printAntes = null;
+                    string? printDepois = null;
+                    bool ok = false;
+                    string diagnostico = string.Empty;
+                    string? erro = null;
 
-                    var printAntes = await _playwright.CapturarEvidenciaPassoAsync(
-                        mcp, execucaoId, $"tc_{numeroPasso:D2}_antes.png", atualizarLive: true, ct);
-                    _store.Atualizar(execucaoId, r => r.Passos[idx].ScreenshotAntesUrl = printAntes);
+                    try
+                    {
+                        if (videoAtivo)
+                        {
+                            await _playwright.MarcarCapituloVideoAsync(mcp, codigo, passo.Titulo, ct);
+                        }
 
-                    var (ok, diagnostico, erro, novoSnapshot) = await ExecutarUmPassoComIaAsync(
-                        mcp, execucaoId, passo, codigo, snapshotAtual, acoesPasso, maxIteracoes, ct);
+                        printAntes = await _playwright.CapturarEvidenciaPassoAsync(
+                            mcp, execucaoId, $"tc_{numeroPasso:D2}_antes.png", atualizarLive: true, ct);
+                        _store.Atualizar(execucaoId, r => r.Passos[idx].ScreenshotAntesUrl = printAntes);
 
-                    snapshotAtual = novoSnapshot;
+                        (ok, diagnostico, erro, snapshotAtual) = await ExecutarUmPassoComIaAsync(
+                            mcp, execucaoId, passo, codigo, snapshotAtual, imagemFixaBot, acoesPasso, maxIteracoes, ct);
 
-                    var printDepois = await _playwright.CapturarEvidenciaPassoAsync(
-                        mcp, execucaoId, $"tc_{numeroPasso:D2}_depois.png", atualizarLive: true, ct);
+                        printDepois = await _playwright.CapturarEvidenciaPassoAsync(
+                            mcp, execucaoId, $"tc_{numeroPasso:D2}_depois.png", atualizarLive: true, ct);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        throw;
+                    }
+                    catch (Exception passoEx)
+                    {
+                        ok = false;
+                        erro = passoEx.Message;
+                        diagnostico = $"Falha isolada no passo {codigo} (os próximos passos continuarão): {passoEx.Message}";
+                        _store.AdicionarLog(execucaoId, $"[{codigo}] EXCEÇÃO ISOLADA: {passoEx.Message}");
+                    }
+                    finally
+                    {
+                        swPasso.Stop();
+                    }
 
-                    swPasso.Stop();
+                    if (!ok && idx < request.Passos.Count - 1)
+                    {
+                        (mcp, snapshotAtual, videoAtivo) = await RecuperarEstadoParaProximoPassoAsync(
+                            mcp, execucaoId, codigo, request.UrlAlvo, snapshotAtual, videoAtivo, ct);
+                    }
 
                     _store.Atualizar(execucaoId, r =>
                     {
@@ -270,7 +307,7 @@ Regras:
                         item.DuracaoMs = swPasso.ElapsedMilliseconds;
                         item.Diagnostico = diagnostico;
                         item.Erro = erro;
-                        item.ScreenshotDepoisUrl = printDepois;
+                        item.ScreenshotDepoisUrl = printDepois ?? printAntes;
                         item.Acoes = acoesPasso;
                         r.PassosAprovados = r.Passos.Count(p => p.Status == "Aprovado");
                         r.PassosFalhos = r.Passos.Count(p => p.Status == "Falho");
@@ -386,6 +423,7 @@ Regras:
             PassoTesteDto passo,
             string codigo,
             string snapshotAtual,
+            string? imagemFixaBot,
             List<RegistroAcaoMcpDto> acoesPasso,
             int maxIteracoes,
             CancellationToken ct)
@@ -394,8 +432,8 @@ Regras:
 
             for (var iteracao = 1; iteracao <= maxIteracoes; iteracao++)
             {
-                var prompt = MontarPrompt(objetivoPasso, acoesPasso, snapshotAtual);
-                var decisao = await DecidirProximaAcaoAsync(prompt, ct);
+                var prompt = MontarPrompt(objetivoPasso, acoesPasso, snapshotAtual, execucaoId, imagemFixaBot);
+                var decisao = await DecidirProximaAcaoResilienteAsync(prompt, ct);
                 var acaoNormalizada = NormalizarAcao(decisao.Acao);
 
                 if (acaoNormalizada is "concluir" or "falhar")
@@ -417,15 +455,42 @@ Regras:
                     return (ok, motivo, ok ? null : motivo, snapshotAtual);
                 }
 
-                var registro = await TentarExecutarAcaoAsync(mcp, iteracao, acaoNormalizada, decisao, ct);
+                var registro = await TentarExecutarAcaoAsync(
+                    mcp, iteracao, acaoNormalizada, decisao, snapshotAtual, execucaoId, imagemFixaBot, ct);
                 acoesPasso.Add(registro);
 
                 await _playwright.AtualizarFrameAoVivoAsync(mcp, execucaoId, ct);
-                snapshotAtual = await _playwright.CapturarSnapshotAsync(mcp, ct);
+                snapshotAtual = await CapturarSnapshotResilienteAsync(mcp, snapshotAtual, ct);
             }
 
             var timeoutMsg = $"Limite de {maxIteracoes} interações atingido no passo {codigo} sem concluir.";
             return (false, timeoutMsg, timeoutMsg, snapshotAtual);
+        }
+
+        private async Task<DecisaoAgenteMcp> DecidirProximaAcaoResilienteAsync(string prompt, CancellationToken ct)
+        {
+            Exception? ultimaEx = null;
+            for (var tentativa = 1; tentativa <= 2; tentativa++)
+            {
+                try
+                {
+                    return await DecidirProximaAcaoAsync(prompt, ct);
+                }
+                catch (OperationCanceledException)
+                {
+                    throw;
+                }
+                catch (Exception ex)
+                {
+                    ultimaEx = ex;
+                    if (tentativa < 2)
+                    {
+                        await Task.Delay(500, ct);
+                    }
+                }
+            }
+
+            throw ultimaEx!;
         }
 
         private async Task<DecisaoAgenteMcp> DecidirProximaAcaoAsync(string prompt, CancellationToken ct)
@@ -448,6 +513,9 @@ Regras:
             int iteracao,
             string acaoNormalizada,
             DecisaoAgenteMcp decisao,
+            string snapshotAtual,
+            int execucaoId,
+            string? imagemFixaBot,
             CancellationToken ct)
         {
             var registro = new RegistroAcaoMcpDto
@@ -455,17 +523,27 @@ Regras:
                 Iteracao = iteracao,
                 Acao = acaoNormalizada,
                 Target = decisao.Target,
-                Valor = decisao.Valor,
+                Valor = acaoNormalizada == "upload" && !string.IsNullOrWhiteSpace(imagemFixaBot)
+                    ? imagemFixaBot
+                    : decisao.Valor,
                 Motivo = decisao.Motivo ?? string.Empty
             };
 
             try
             {
-                await ExecutarAcaoMcpAsync(mcp, acaoNormalizada, decisao, ct);
+                await ExecutarAcaoMcpAsync(mcp, acaoNormalizada, decisao, snapshotAtual, execucaoId, imagemFixaBot, ct);
                 registro.Sucesso = true;
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
+                // Se alguma tool falhou por haver um modal (ex.: fileChooser) aberto, limpa/atende o modal para não travar as próximas rodadas
+                if (ex.Message.Contains("modal state", StringComparison.OrdinalIgnoreCase) ||
+                    ex.Message.Contains("fileChooser", StringComparison.OrdinalIgnoreCase) ||
+                    ex.Message.Contains("File chooser", StringComparison.OrdinalIgnoreCase))
+                {
+                    await _playwright.LimparModaisPendentesAsync(mcp, ex.Message, ct);
+                }
+
                 registro.Sucesso = false;
                 registro.Erro = ex.Message;
             }
@@ -477,6 +555,9 @@ Regras:
             McpClient mcp,
             string acao,
             DecisaoAgenteMcp decisao,
+            string snapshotAtual,
+            int execucaoId,
+            string? imagemFixaBot,
             CancellationToken ct)
         {
             switch (acao)
@@ -501,6 +582,31 @@ Regras:
                         decisao.Element,
                         ct);
                     break;
+                case "upload":
+                    var caminhoUpload = !string.IsNullOrWhiteSpace(imagemFixaBot)
+                        ? imagemFixaBot
+                        : _playwright.GarantirImagemFixaBot(execucaoId);
+
+                    var fileChooserJaAberto =
+                        snapshotAtual.Contains("File chooser", StringComparison.OrdinalIgnoreCase) ||
+                        snapshotAtual.Contains("fileChooser", StringComparison.OrdinalIgnoreCase);
+
+                    if (!fileChooserJaAberto && !string.IsNullOrWhiteSpace(decisao.Target))
+                    {
+                        try
+                        {
+                            await _playwright.UploadArquivoAsync(mcp, new[] { caminhoUpload }, ct);
+                            break;
+                        }
+                        catch (DomainException)
+                        {
+                            // Ainda não havia fileChooser aberto; clica no alvo para abrir o seletor e em seguida envia a imagem fixa
+                            await _playwright.ClicarAsync(mcp, decisao.Target, decisao.Element, ct);
+                        }
+                    }
+
+                    await _playwright.UploadArquivoAsync(mcp, new[] { caminhoUpload }, ct);
+                    break;
                 case "tecla":
                     await _playwright.PressionarTeclaAsync(mcp, decisao.Valor ?? "Enter", ct);
                     break;
@@ -513,6 +619,74 @@ Regras:
                     break;
                 default:
                     throw new DomainException($"Ação '{acao}' não reconhecida para o Playwright MCP.");
+            }
+        }
+
+        private string? PrepararImagemFixaSegura(int execucaoId)
+        {
+            try
+            {
+                return _playwright.GarantirImagemFixaBot(execucaoId);
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        private async Task<string> CapturarSnapshotResilienteAsync(McpClient mcp, string fallbackSnapshot, CancellationToken ct)
+        {
+            try
+            {
+                return await _playwright.CapturarSnapshotAsync(mcp, ct);
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                await _playwright.LimparModaisPendentesAsync(mcp, ex.Message, ct);
+                try
+                {
+                    return await _playwright.CapturarSnapshotAsync(mcp, ct);
+                }
+                catch
+                {
+                    return fallbackSnapshot;
+                }
+            }
+        }
+
+        private async Task<(McpClient Mcp, string Snapshot, bool VideoAtivo)> RecuperarEstadoParaProximoPassoAsync(
+            McpClient mcpAtual,
+            int execucaoId,
+            string codigoPassoFalho,
+            string urlAlvo,
+            string snapshotAtual,
+            bool videoAtivo,
+            CancellationToken ct)
+        {
+            try
+            {
+                await _playwright.LimparModaisPendentesAsync(mcpAtual, snapshotAtual, ct);
+                var snap = await _playwright.CapturarSnapshotAsync(mcpAtual, ct);
+                return (mcpAtual, snap, videoAtivo);
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch
+            {
+                // Se a sessão do navegador/MCP travou após o erro, reinicia a sessão mantendo o restante da suíte rodando
+                _store.AdicionarLog(execucaoId, $"[{codigoPassoFalho}] Recuperando navegador para continuar os próximos testes...");
+                try { await mcpAtual.DisposeAsync(); } catch { }
+
+                var novoMcp = await _playwright.IniciarSessaoAsync(execucaoId, ct);
+                await _playwright.NavegarAsync(novoMcp, urlAlvo, ct);
+                var novoSnap = await _playwright.CapturarSnapshotAsync(novoMcp, ct);
+                return (novoMcp, novoSnap, false);
             }
         }
 
@@ -562,7 +736,12 @@ Regras:
 
         private static string NormalizarAcao(string? acao)
         {
-            return (acao ?? string.Empty).Trim().ToLowerInvariant();
+            var norm = (acao ?? string.Empty).Trim().ToLowerInvariant();
+            return norm switch
+            {
+                "anexar" or "enviar_arquivo" or "file_upload" or "upload_arquivo" or "imagem" => "upload",
+                _ => norm
+            };
         }
 
         private static string MontarObjetivoDoPasso(PassoTesteDto passo, string codigo)
@@ -586,11 +765,15 @@ Regras:
         private static string MontarPrompt(
             string objetivo,
             List<RegistroAcaoMcpDto> historico,
-            string snapshotAtual)
+            string snapshotAtual,
+            int execucaoId,
+            string? imagemFixaBot)
         {
             var sb = new StringBuilder();
             sb.AppendLine($"OBJETIVO DO TESTE:\n{objetivo}\n");
-            sb.AppendLine(TestDataGerador.GerarBlocoPrompt(historico.Count + 1));
+            sb.AppendLine(TestDataGerador.GerarBlocoPrompt(
+                execucaoId > 0 ? execucaoId : historico.Count + 1,
+                imagemFixaBot));
 
             if (historico.Count > 0)
             {
