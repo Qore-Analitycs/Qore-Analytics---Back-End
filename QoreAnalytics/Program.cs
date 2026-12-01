@@ -47,7 +47,7 @@ var connectionStringBuilder = new NpgsqlConnectionStringBuilder(
     ConnectionIdleLifetime = 30,
     ConnectionPruningInterval = 10,
     Timeout = 15,
-    CommandTimeout = 30
+    CommandTimeout = 60
 };
 var dataSourceBuilder = new NpgsqlDataSourceBuilder(connectionStringBuilder.ConnectionString);
 dataSourceBuilder.MapearEnumsPostgres();
@@ -63,7 +63,9 @@ builder.Services.AddDbContext<QaAnalitycsContext>(options =>
             errorCodesToAdd: null);
     }));
 
-// Projetos
+// Projetos & Empresas
+builder.Services.AddScoped<IEmpresaRepository, EmpresaRepository>();
+builder.Services.AddScoped<EmpresaService>();
 builder.Services.AddScoped<IProjetoRepository, ProjetoRepository>();
 builder.Services.AddScoped<ProjetoService>();
 
@@ -91,7 +93,7 @@ builder.Services.AddScoped<IGeradorPlanoTeste>(sp => sp.GetRequiredService<Passo
 builder.Services.Configure<PlaywrightMcpSettings>(
     builder.Configuration.GetSection("PlaywrightMcp"));
 builder.Services.AddSingleton<ExecucaoAoVivoStore>();
-builder.Services.AddSingleton<EnumService>();
+builder.Services.AddScoped<EnumService>();
 builder.Services.AddScoped<PlaywrightService>();
 builder.Services.AddScoped<PlaywrightAgenteService>();
 builder.Services.AddScoped<IExecutorPlaywright>(sp => sp.GetRequiredService<PlaywrightAgenteService>());

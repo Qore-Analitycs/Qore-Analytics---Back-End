@@ -17,6 +17,8 @@ public partial class QaAnalitycsContext : DbContext
 
     public virtual DbSet<TbCommitsGit> TbCommitsGits { get; set; }
 
+    public virtual DbSet<TbEmpresa> TbEmpresas { get; set; }
+
     public virtual DbSet<TbExecucoesTeste> TbExecucoesTestes { get; set; }
 
     public virtual DbSet<TbLogsAuditorium> TbLogsAuditoria { get; set; }
@@ -82,6 +84,11 @@ public partial class QaAnalitycsContext : DbContext
             entity.Property(e => e.ExecucaoTesteId).HasColumnName("execucao_teste_id");
             entity.Property(e => e.HashAssinatura).HasColumnName("hash_assinatura");
             entity.Property(e => e.JustificativaTecnica).HasColumnName("justificativa_tecnica");
+            entity.Property(e => e.AssinaturaImagem).HasColumnName("assinatura_imagem");
+            entity.Property(e => e.TermoAceito)
+                .HasDefaultValue(true)
+                .HasColumnName("termo_aceito");
+            entity.Property(e => e.EnderecoIp).HasColumnName("endereco_ip");
 
             entity.HasOne(d => d.AvaliadoPorUsuario).WithMany(p => p.TbAvaliacoesDods)
                 .HasForeignKey(d => d.AvaliadoPorUsuarioId)
@@ -287,6 +294,7 @@ public partial class QaAnalitycsContext : DbContext
             entity.Property(e => e.ExpiraEm).HasColumnName("expira_em");
             entity.Property(e => e.TamanhoBytes).HasColumnName("tamanho_bytes");
             entity.Property(e => e.TipoMidia).HasColumnName("tipo_midia");
+            entity.Property(e => e.ConteudoBase64).HasColumnName("conteudo_base64");
 
             entity.HasOne(d => d.ExecucaoTeste).WithMany(p => p.TbMidiasExecucaos)
                 .HasForeignKey(d => d.ExecucaoTesteId)
@@ -393,6 +401,22 @@ public partial class QaAnalitycsContext : DbContext
                 .HasConstraintName("fk_planos_teste_projeto");
         });
 
+        modelBuilder.Entity<TbEmpresa>(entity =>
+        {
+            entity.HasKey(e => e.Id).HasName("pk_empresas");
+
+            entity.ToTable("tb_empresas");
+
+            entity.Property(e => e.Id)
+                .UseIdentityAlwaysColumn()
+                .HasColumnName("id");
+            entity.Property(e => e.Nome).HasColumnName("nome");
+            entity.Property(e => e.Codigo).HasColumnName("codigo");
+            entity.Property(e => e.CriadoEm)
+                .HasDefaultValueSql("now()")
+                .HasColumnName("criado_em");
+        });
+
         modelBuilder.Entity<TbProjeto>(entity =>
         {
             entity.HasKey(e => e.Id).HasName("pk_projetos");
@@ -408,6 +432,17 @@ public partial class QaAnalitycsContext : DbContext
             entity.Property(e => e.Nome).HasColumnName("nome");
             entity.Property(e => e.UrlAlvo).HasColumnName("url_alvo");
             entity.Property(e => e.UrlSwagger).HasColumnName("url_swagger");
+            entity.Property(e => e.EmpresaId)
+                .HasDefaultValue(1)
+                .HasColumnName("empresa_id");
+            entity.Property(e => e.Ativo)
+                .HasDefaultValue(true)
+                .HasColumnName("ativo");
+            entity.HasOne(p => p.EmpresaNavigation)
+                .WithMany(e => e.TbProjetos)
+                .HasForeignKey(p => p.EmpresaId)
+                .OnDelete(DeleteBehavior.Restrict)
+                .HasConstraintName("fk_projetos_empresa");
             entity.HasMany(p => p.Usuarios).WithMany().UsingEntity<TbProjetosUsuario>();
         });
 
@@ -506,9 +541,6 @@ public partial class QaAnalitycsContext : DbContext
                 .HasDefaultValueSql("now()")
                 .HasColumnName("criado_em");
             entity.Property(e => e.Email).HasColumnName("email");
-            entity.Property(e => e.Empresa)
-    .           HasColumnName("empresa")
-                .HasDefaultValue(TpEmpresa.ALFA_SOLUCOES);
             entity.Property(e => e.EstaAtivo)
                 .HasDefaultValue(true)
                 .HasColumnName("esta_ativo");

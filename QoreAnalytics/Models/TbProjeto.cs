@@ -11,9 +11,15 @@ public partial class TbProjeto
 
     public string Nome { get; set; } = null!;
 
-    public string UrlAlvo { get; set; } = null!;
+    public string? UrlAlvo { get; set; }
 
     public string? UrlSwagger { get; set; }
+
+    public int EmpresaId { get; set; } = 1;
+
+    public bool Ativo { get; set; } = true;
+
+    public virtual TbEmpresa? EmpresaNavigation { get; set; }
 
     public virtual ICollection<TbMapeamentosDependencium> TbMapeamentosDependencia { get; set; } = new List<TbMapeamentosDependencium>();
 

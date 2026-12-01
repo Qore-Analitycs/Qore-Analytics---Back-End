@@ -8,9 +8,15 @@ namespace QoreAnalytics.DTOs.ProjetoDTO
 
         public string Nome { get; set; } = null!;
 
-        public string UrlAlvo { get; set; } = null!;
+        public int EmpresaId { get; set; }
 
-        public string? UrlSwagger { get; set; }
+        public string Empresa { get; set; } = string.Empty;
+
+        public bool Ativo { get; set; } = true;
+
+        public string Status => Ativo ? "Ativo" : "Inativo";
+
+        public int TotalUsuarios => Usuarios?.Count ?? 0;
 
         public List<UsuarioResumoDTO> Usuarios { get; set; } = new();
     }
@@ -24,5 +30,7 @@ namespace QoreAnalytics.DTOs.ProjetoDTO
         public string Email { get; set; } = null!;
 
         public string Cargo { get; set; } = string.Empty;
+
+        public bool Ativo { get; set; }
     }
 }

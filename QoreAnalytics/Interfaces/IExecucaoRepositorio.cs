@@ -72,6 +72,7 @@ namespace QoreAnalytics.Interfaces
         public int ExecucaoId { get; set; }
         public RelatorioExecucaoMcpDto Relatorio { get; set; } = null!;
         public List<MidiaExecucaoDbItem> Midias { get; set; } = new();
+        public string? VideoBase64Backup { get; set; }
     }
 
     public class RegistrarAvaliacaoDodDbCommand
@@ -79,7 +80,10 @@ namespace QoreAnalytics.Interfaces
         public int ExecucaoId { get; set; }
         public Guid UsuarioId { get; set; }
         public TpDecisaoDod DecisaoParecer { get; set; }
-        public string JustificativaTecnica { get; set; } = string.Empty;
+        public string? JustificativaTecnica { get; set; }
+        public string? AssinaturaBase64 { get; set; }
+        public bool SalvarAssinatura { get; set; }
+        public bool TermoAceito { get; set; }
         public IPAddress EnderecoIp { get; set; } = IPAddress.Loopback;
         public string? AgenteUsuario { get; set; }
     }
@@ -90,15 +94,21 @@ namespace QoreAnalytics.Interfaces
     public interface IExecucaoRepositorio
     {
         Task<AutorExecucaoDto?> ObterAutorPorIdAsync(Guid usuarioId, CancellationToken ct = default);
+        Task<AssinaturaPerfilDto?> ObterAssinaturaPerfilAsync(Guid usuarioId, CancellationToken ct = default);
+        Task<AssinaturaPerfilDto> SalvarAssinaturaPadraoUsuarioAsync(Guid usuarioId, string? assinaturaBase64, CancellationToken ct = default);
         Task<ExecucaoInicialCriada> CriarExecucaoInicialAsync(CriarExecucaoDbCommand command, CancellationToken ct = default);
         Task<PlanoListAllDto> SalvarPlanoRoteiroAsync(SalvarRoteiroDbCommand command, CancellationToken ct = default);
         Task AtualizarPassoExecucaoAsync(AtualizarPassoExecucaoDbCommand command, CancellationToken ct = default);
         Task<string> FinalizarExecucaoAsync(FinalizarExecucaoDbCommand command, CancellationToken ct = default);
         Task<List<ExecucaoResumoDto>> ListarExecucoesAsync(int? projetoId, Guid? usuarioId, CancellationToken ct = default);
+        Task<List<HistoricoLogTesteDto>> ListarHistoricoLogsAsync(int? projetoId, Guid? usuarioId, CancellationToken ct = default);
         Task<RelatorioExecucaoMcpDto?> ObterExecucaoDetalhadaAsync(int execucaoId, CancellationToken ct = default);
         Task<AvaliacaoDodDto> RegistrarAvaliacaoDodAsync(RegistrarAvaliacaoDodDbCommand command, CancellationToken ct = default);
         Task<List<PlanoListAllDto>> ListarPlanosAsync(int? projetoId, CancellationToken ct = default);
         Task<PlanoListAllDto?> ObterPlanoPorIdAsync(int planoId, CancellationToken ct = default);
         Task<int> RecuperarExecucoesOrfasStartupAsync(CancellationToken ct = default);
+        Task GarantirSchemaAtualizadoAsync(CancellationToken ct = default);
+        Task<string?> ObterVideoBase64BackupAsync(int execucaoId, CancellationToken ct = default);
+        Task SalvarVideoBase64BackupAsync(int execucaoId, string videoBase64, CancellationToken ct = default);
     }
 }

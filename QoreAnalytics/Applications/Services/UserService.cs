@@ -25,13 +25,13 @@ namespace QoreAnalytics.Applications.Services
         }
 
         public UsuarioPaginadoDto ObterUsuarios(
-    int? pagina, int? tamanhoPagina, string? nome, int? cargo, bool? status, TpEmpresa? empresa)
+            int? pagina, int? tamanhoPagina, string? nome, int? cargo, bool? status, int? projetoId)
         {
             int paginaAtual = Math.Max(pagina ?? 1, 1);
             int tamanho = Math.Clamp(tamanhoPagina ?? 10, 1, 100);
 
-            UsuarioPaginadoDto resultado = _userRepository.ObterUsuarios(paginaAtual, tamanho, nome, cargo, status, empresa);
-            
+            UsuarioPaginadoDto resultado = _userRepository.ObterUsuarios(paginaAtual, tamanho, nome, cargo, status, projetoId);
+
             resultado.PorCargo = _userRepository.ContarPorCargo();
             return resultado;
         }
@@ -43,6 +43,11 @@ namespace QoreAnalytics.Applications.Services
             {
                 throw new DomainException("Usuário não encontrado.");
             }
+
+            var vinculo = usuario.TbProjetosUsuarios
+                .OrderByDescending(pu => pu.AtribuidoEm)
+                .FirstOrDefault();
+
             return new ListarUsuarioDto
             {
                 Id = usuario.Id,
@@ -55,8 +60,8 @@ namespace QoreAnalytics.Applications.Services
                     Nome = usuario.Perfil.Nome.ToString()
                 },
                 Imagem = usuario.FotoCaminho ?? null,
-                Empresa = usuario.Empresa.NomeExibicao(),
-                EmpresaId = (int)usuario.Empresa
+                ProjetoId = vinculo?.ProjetoId,
+                Projeto = vinculo?.Projeto?.Nome
             };
         }
 
@@ -67,16 +72,30 @@ namespace QoreAnalytics.Applications.Services
             {
                 throw new DomainException("Usuário já existe.");
             }
+
+            if (criarUsuarioDto.ProjetoId.HasValue)
+            {
+                if (criarUsuarioDto.ProjetoId.Value <= 0 || !_userRepository.ProjetoExiste(criarUsuarioDto.ProjetoId.Value))
+                {
+                    throw new DomainException($"Projeto com ID {criarUsuarioDto.ProjetoId.Value} não foi encontrado.");
+                }
+            }
+
             var novoUsuario = new TbUsuario
             {
                 Nome = criarUsuarioDto.Nome,
                 Email = criarUsuarioDto.Email,
                 EstaAtivo = true,
                 HashSenha = CriptografiaUsuario.CriptografarSenha(criarUsuarioDto.Senha),
-                PerfilId = criarUsuarioDto.PerfilId,
-                Empresa = criarUsuarioDto.Empresa ?? TpEmpresa.ALFA_SOLUCOES
+                PerfilId = criarUsuarioDto.PerfilId
             };
+
             _userRepository.CriarUsuario(novoUsuario);
+
+            if (criarUsuarioDto.ProjetoId is > 0)
+            {
+                _userRepository.DefinirProjetoUnico(novoUsuario.Id, criarUsuarioDto.ProjetoId.Value);
+            }
         }
 
         public void DesativarUsuario(Guid id)
@@ -112,6 +131,18 @@ namespace QoreAnalytics.Applications.Services
             if (!string.IsNullOrWhiteSpace(dto.Email))
                 usuario.Email = dto.Email;
 
+            if (dto.PerfilId is > 0)
+                usuario.PerfilId = dto.PerfilId.Value;
+
+            if (dto.ProjetoId.HasValue)
+            {
+                if (dto.ProjetoId.Value > 0 && !_userRepository.ProjetoExiste(dto.ProjetoId.Value))
+                    throw new DomainException($"Projeto com ID {dto.ProjetoId.Value} não foi encontrado.");
+
+                if (dto.ProjetoId.Value < 0)
+                    throw new DomainException("Informe um ID de projeto válido.");
+            }
+
             if (!string.IsNullOrEmpty(dto.NovaSenha))
             {
                 if (string.IsNullOrEmpty(dto.SenhaAtual))
@@ -129,6 +160,28 @@ namespace QoreAnalytics.Applications.Services
             }
 
             _userRepository.AlterarUsuario(usuario);
+
+            if (dto.ProjetoId.HasValue)
+            {
+                _userRepository.DefinirProjetoUnico(id, dto.ProjetoId.Value > 0 ? dto.ProjetoId.Value : null);
+            }
+        }
+
+        public ListarUsuarioDto AlterarProjetoUsuario(Guid usuarioId, int? projetoId)
+        {
+            var usuario = _userRepository.ObterUsuarioPorId(usuarioId)
+                ?? throw new KeyNotFoundException("Usuário não encontrado.");
+
+            if (projetoId.HasValue && projetoId.Value != 0)
+            {
+                if (projetoId.Value < 0 || !_userRepository.ProjetoExiste(projetoId.Value))
+                {
+                    throw new DomainException($"Projeto com ID {projetoId.Value} não foi encontrado.");
+                }
+            }
+
+            _userRepository.DefinirProjetoUnico(usuario.Id, projetoId is > 0 ? projetoId.Value : null);
+            return ObterUsuarioPorId(usuario.Id);
         }
 
         public async Task<string> AtualizarAsync(Guid usuarioId, IFormFile arquivo)

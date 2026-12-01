@@ -1,9 +1,7 @@
 using Microsoft.EntityFrameworkCore;
-using OpenTelemetry.Trace;
 using QoreAnalytics.Context;
 using QoreAnalytics.DTOs.PaginadoDto.UsuarioPaginadoDto;
 using QoreAnalytics.DTOs.UserDto;
-using QoreAnalytics.Enums;
 using QoreAnalytics.Interfaces;
 using QoreAnalytics.Models;
 
@@ -18,7 +16,7 @@ namespace QoreAnalytics.Repositories
             _context = context;
         }
 
-        public void AlterarFoto(Guid usuarioId, string caminho)
+        public void AlterarFoto(Guid usuarioId, string? caminho)
         {
             _context.TbUsuarios
                 .Where(u => u.Id == usuarioId)
@@ -27,12 +25,15 @@ namespace QoreAnalytics.Repositories
 
         public void AlterarUsuario(TbUsuario usuario)
         {
+            ExecucaoRepositorio.GarantirSchemaAtualizado(_context);
+
             TbUsuario? usuarioExistente = _context.Find<TbUsuario>(usuario.Id);
             if (usuarioExistente != null)
             {
                 usuarioExistente.Nome = usuario.Nome;
                 usuarioExistente.Email = usuario.Email;
                 usuarioExistente.HashSenha = usuario.HashSenha;
+                usuarioExistente.PerfilId = usuario.PerfilId;
 
                 _context.SaveChanges();
             }
@@ -42,40 +43,85 @@ namespace QoreAnalytics.Repositories
         {
             TbUsuario? usuario = _context.TbUsuarios.Find(id);
 
-            usuario?.EstaAtivo = true;
-
-            _context.SaveChanges();
+            if (usuario != null)
+            {
+                usuario.EstaAtivo = true;
+                _context.SaveChanges();
+            }
         }
 
         public void CriarUsuario(TbUsuario usuario)
         {
+            ExecucaoRepositorio.GarantirSchemaAtualizado(_context);
+
             _context.TbUsuarios.Add(usuario);
             _context.SaveChanges();
+        }
+
+        public bool ProjetoExiste(int projetoId)
+        {
+            ExecucaoRepositorio.GarantirSchemaAtualizado(_context);
+            return _context.TbProjetos.AsNoTracking().Any(p => p.Id == projetoId);
+        }
+
+        public void DefinirProjetoUnico(Guid usuarioId, int? projetoId)
+        {
+            ExecucaoRepositorio.GarantirSchemaAtualizado(_context);
+
+            _context.TbProjetosUsuarios
+                .Where(pu => pu.UsuarioId == usuarioId)
+                .ExecuteDelete();
+
+            if (projetoId is > 0)
+            {
+                _context.TbProjetosUsuarios.Add(new TbProjetosUsuario
+                {
+                    ProjetoId = projetoId.Value,
+                    UsuarioId = usuarioId,
+                    AtribuidoEm = DateTime.UtcNow
+                });
+                _context.SaveChanges();
+            }
         }
 
         public void DesativarUsuario(Guid id)
         {
             TbUsuario? usuario = _context.TbUsuarios.Find(id);
 
-            usuario?.EstaAtivo = false;
-
-            _context.SaveChanges();
+            if (usuario != null)
+            {
+                usuario.EstaAtivo = false;
+                _context.SaveChanges();
+            }
         }
+
         public TbUsuario? ObterUsuarioPorEmail(string email)
         {
-            return _context.TbUsuarios.Include(u => u.Perfil).FirstOrDefault(u => u.Email == email);
+            return _context.TbUsuarios
+                .Include(u => u.Perfil)
+                .Include(u => u.TbProjetosUsuarios)
+                    .ThenInclude(pu => pu.Projeto)
+                .FirstOrDefault(u => u.Email == email);
         }
 
         public TbUsuario? ObterUsuarioPorId(Guid id)
         {
-            return _context.TbUsuarios.Include(u => u.Perfil).FirstOrDefault(u => u.Id == id);
+            return _context.TbUsuarios
+                .Include(u => u.Perfil)
+                .Include(u => u.TbProjetosUsuarios)
+                    .ThenInclude(pu => pu.Projeto)
+                .FirstOrDefault(u => u.Id == id);
         }
 
         public UsuarioPaginadoDto ObterUsuarios(
-    int pagina, int tamanhoPagina, string? nome, int? cargo, bool? status, TpEmpresa? empresa)
+            int pagina, int tamanhoPagina, string? nome, int? cargo, bool? status, int? projetoId)
         {
+            ExecucaoRepositorio.GarantirSchemaAtualizado(_context);
+
             var query = _context.TbUsuarios
                 .Include(u => u.Perfil)
+                .Include(u => u.TbProjetosUsuarios)
+                    .ThenInclude(pu => pu.Projeto)
                 .AsNoTracking()
                 .AsQueryable();
 
@@ -88,8 +134,8 @@ namespace QoreAnalytics.Repositories
             if (!string.IsNullOrWhiteSpace(nome))
                 query = query.Where(u => EF.Functions.ILike(u.Nome, $"%{nome}%"));
 
-            if (empresa.HasValue)
-                query = query.Where(u => u.Empresa == empresa.Value);
+            if (projetoId.HasValue && projetoId.Value > 0)
+                query = query.Where(u => u.TbProjetosUsuarios.Any(pu => pu.ProjetoId == projetoId.Value));
 
             var total = query.Count();
 
@@ -103,16 +149,23 @@ namespace QoreAnalytics.Repositories
             return new UsuarioPaginadoDto
             {
                 TotalItens = total,
-                Itens = itens.Select(u => new ListarUsuarioDto
+                Itens = itens.Select(u =>
                 {
-                    Id = u.Id,
-                    Nome = u.Nome,
-                    Email = u.Email,
-                    Ativo = u.EstaAtivo,
-                    Cargo = new CargoDto { Id = u.PerfilId, Nome = u.Perfil.Nome.ToString() },
-                    Empresa = u.Empresa.NomeExibicao(),
-                    EmpresaId = (int)u.Empresa,
-                    Imagem = u.FotoCaminho != null ? $"https://localhost:7268{u.FotoCaminho}" : null
+                    var vinculo = u.TbProjetosUsuarios
+                        .OrderByDescending(pu => pu.AtribuidoEm)
+                        .FirstOrDefault();
+
+                    return new ListarUsuarioDto
+                    {
+                        Id = u.Id,
+                        Nome = u.Nome,
+                        Email = u.Email,
+                        Ativo = u.EstaAtivo,
+                        Cargo = new CargoDto { Id = u.PerfilId, Nome = u.Perfil.Nome.ToString() },
+                        ProjetoId = vinculo?.ProjetoId,
+                        Projeto = vinculo?.Projeto?.Nome,
+                        Imagem = u.FotoCaminho != null ? $"https://localhost:7268{u.FotoCaminho}" : null
+                    };
                 }).ToList()
             };
         }

@@ -24,10 +24,10 @@ namespace QoreAnalytics.Controllers
             [FromQuery] int? pagina,
             [FromQuery] int? cargo,
             [FromQuery] bool? status,
-            [FromQuery] TpEmpresa? empresa,
+            [FromQuery] int? projetoId,
             [FromQuery] int? tamanhoPagina)
         {
-            PaginadoDto<ListarUsuarioDto> usuarios = _userService.ObterUsuarios(pagina, tamanhoPagina, nome, cargo, status, empresa);
+            PaginadoDto<ListarUsuarioDto> usuarios = _userService.ObterUsuarios(pagina, tamanhoPagina, nome, cargo, status, projetoId);
             return Ok(usuarios);
         }
 
@@ -38,11 +38,11 @@ namespace QoreAnalytics.Controllers
             {
                 _userService.CriarUsuario(criarUsuarioDto);
                 return Created();
-            }catch (Exception e)
-            {
-                return BadRequest(e);
             }
-           
+            catch (Exception e)
+            {
+                return BadRequest(new { mensagem = e.Message });
+            }
         }
 
         [HttpGet("usuarios/{id}")]
@@ -97,7 +97,25 @@ namespace QoreAnalytics.Controllers
             }
             catch (Exception e)
             {
-                return NotFound(e.Message);
+                return BadRequest(new { mensagem = e.Message });
+            }
+        }
+
+        [HttpPatch("usuarios/{id}/projeto")]
+        public ActionResult<ListarUsuarioDto> AlterarProjetoUsuario(Guid id, [FromBody] AlterarProjetoUsuarioDto dto)
+        {
+            try
+            {
+                var atualizado = _userService.AlterarProjetoUsuario(id, dto.ProjetoId);
+                return Ok(atualizado);
+            }
+            catch (KeyNotFoundException e)
+            {
+                return NotFound(new { mensagem = e.Message });
+            }
+            catch (Exception e)
+            {
+                return BadRequest(new { mensagem = e.Message });
             }
         }
 

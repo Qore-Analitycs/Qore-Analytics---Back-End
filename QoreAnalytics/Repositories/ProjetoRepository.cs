@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using QoreAnalytics.Context;
+using QoreAnalytics.Enums;
 using QoreAnalytics.Interfaces;
 using QoreAnalytics.Models;
 
@@ -16,7 +17,10 @@ namespace QoreAnalytics.Repositories
 
         public List<TbProjeto> Listar()
         {
+            ExecucaoRepositorio.GarantirSchemaAtualizado(_context);
+
             return _context.TbProjetos
+                .Include(p => p.EmpresaNavigation)
                 .Include(p => p.Usuarios)
                     .ThenInclude(u => u.Perfil)
                 .AsNoTracking()
@@ -26,7 +30,10 @@ namespace QoreAnalytics.Repositories
 
         public TbProjeto? ObterPorId(int id)
         {
+            ExecucaoRepositorio.GarantirSchemaAtualizado(_context);
+
             return _context.TbProjetos
+                .Include(p => p.EmpresaNavigation)
                 .Include(p => p.Usuarios)
                     .ThenInclude(u => u.Perfil)
                 .FirstOrDefault(p => p.Id == id);
@@ -34,6 +41,8 @@ namespace QoreAnalytics.Repositories
 
         public bool NomeExiste(string nome, int? idIgnorar = null)
         {
+            ExecucaoRepositorio.GarantirSchemaAtualizado(_context);
+
             string nomeLimpo = nome.Trim().ToLower();
             return _context.TbProjetos
                 .Any(p => p.Nome.ToLower() == nomeLimpo && (!idIgnorar.HasValue || p.Id != idIgnorar.Value));
@@ -41,17 +50,23 @@ namespace QoreAnalytics.Repositories
 
         public void Adicionar(TbProjeto projeto)
         {
+            ExecucaoRepositorio.GarantirSchemaAtualizado(_context);
+
             _context.TbProjetos.Add(projeto);
             _context.SaveChanges();
         }
 
         public void Atualizar(TbProjeto projeto)
         {
+            ExecucaoRepositorio.GarantirSchemaAtualizado(_context);
+
             _context.SaveChanges();
         }
 
         public void Remover(TbProjeto projeto)
         {
+            ExecucaoRepositorio.GarantirSchemaAtualizado(_context);
+
             _context.TbProjetos.Remove(projeto);
             _context.SaveChanges();
         }
@@ -59,8 +74,52 @@ namespace QoreAnalytics.Repositories
         public List<TbUsuario> ObterUsuariosPorIds(List<Guid> ids)
         {
             return _context.TbUsuarios
+                .Include(u => u.Perfil)
                 .Where(u => ids.Contains(u.Id) && u.EstaAtivo)
                 .ToList();
+        }
+
+        public List<TbProjetosUsuario> ObterVinculosDeUsuarios(List<Guid> usuariosIds)
+        {
+            ExecucaoRepositorio.GarantirSchemaAtualizado(_context);
+
+            return _context.TbProjetosUsuarios
+                .AsNoTracking()
+                .Include(pu => pu.Projeto)
+                .Include(pu => pu.Usuario)
+                .Where(pu => usuariosIds.Contains(pu.UsuarioId))
+                .ToList();
+        }
+
+        public Dictionary<int, (int EmpresaId, string? EmpresaNome, bool Ativo)> ObterMetadadosProjetos(IEnumerable<TbProjeto> projetos)
+        {
+            var resultado = new Dictionary<int, (int, string?, bool)>();
+            foreach (var p in projetos)
+            {
+                resultado[p.Id] = ObterMetadadosProjeto(p);
+            }
+            return resultado;
+        }
+
+        public (int EmpresaId, string? EmpresaNome, bool Ativo) ObterMetadadosProjeto(TbProjeto projeto)
+        {
+            var empId = projeto.EmpresaId > 0
+                ? projeto.EmpresaId
+                : (int)TpEmpresa.ALFA_SOLUCOES;
+
+            var empNome = projeto.EmpresaNavigation?.Nome
+                ?? (Enum.IsDefined(typeof(TpEmpresa), empId) ? ((TpEmpresa)empId).NomeExibicao() : null);
+
+            return (empId, empNome, projeto.Ativo);
+        }
+
+        public void SalvarMetadadosProjeto(int projetoId, int empresaId, string empresaNome, bool ativo)
+        {
+            _context.TbProjetos
+                .Where(p => p.Id == projetoId)
+                .ExecuteUpdate(s => s
+                    .SetProperty(p => p.EmpresaId, empresaId)
+                    .SetProperty(p => p.Ativo, ativo));
         }
     }
 }

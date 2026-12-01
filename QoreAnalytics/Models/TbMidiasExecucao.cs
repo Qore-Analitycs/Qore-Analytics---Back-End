@@ -20,5 +20,7 @@ public partial class TbMidiasExecucao
 
     public string CaminhoArmazenamento { get; set; } = null!;
 
+    public string? ConteudoBase64 { get; set; }
+
     public virtual TbExecucoesTeste ExecucaoTeste { get; set; } = null!;
 }

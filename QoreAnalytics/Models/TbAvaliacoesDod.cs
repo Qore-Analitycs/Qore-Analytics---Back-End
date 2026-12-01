@@ -1,6 +1,7 @@
 ﻿using QoreAnalytics.Enums;
 using System;
 using System.Collections.Generic;
+using System.Net;
 
 namespace QoreAnalytics.Models;
 
@@ -19,6 +20,12 @@ public partial class TbAvaliacoesDod
     public string HashAssinatura { get; set; } = null!;
 
     public string JustificativaTecnica { get; set; } = null!;
+
+    public string? AssinaturaImagem { get; set; }
+
+    public bool TermoAceito { get; set; } = true;
+
+    public IPAddress? EnderecoIp { get; set; }
 
     public virtual TbUsuario AvaliadoPorUsuario { get; set; } = null!;
 

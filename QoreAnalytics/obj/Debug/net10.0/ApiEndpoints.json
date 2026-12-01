@@ -36,6 +36,115 @@
     "ReturnTypes": []
   },
   {
+    "ContainingType": "QoreAnalytics.Controllers.EmpresaController",
+    "Method": "Listar",
+    "RelativePath": "api/Empresa",
+    "HttpMethod": "GET",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "nome",
+        "Type": "System.String",
+        "IsRequired": false
+      },
+      {
+        "Name": "busca",
+        "Type": "System.String",
+        "IsRequired": false
+      }
+    ],
+    "ReturnTypes": [
+      {
+        "Type": "System.Collections.Generic.List\u00601[[QoreAnalytics.DTOs.EmpresaDto.ListarEmpresaDTO, QoreAnalytics, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]]",
+        "MediaTypes": [
+          "text/plain",
+          "application/json",
+          "text/json"
+        ],
+        "StatusCode": 200
+      }
+    ]
+  },
+  {
+    "ContainingType": "QoreAnalytics.Controllers.EmpresaController",
+    "Method": "Criar",
+    "RelativePath": "api/Empresa",
+    "HttpMethod": "POST",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "dto",
+        "Type": "QoreAnalytics.DTOs.EmpresaDto.CriarEmpresaDTO",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": [
+      {
+        "Type": "QoreAnalytics.DTOs.EmpresaDto.ListarEmpresaDTO",
+        "MediaTypes": [
+          "text/plain",
+          "application/json",
+          "text/json"
+        ],
+        "StatusCode": 200
+      }
+    ]
+  },
+  {
+    "ContainingType": "QoreAnalytics.Controllers.EmpresaController",
+    "Method": "ObterPorId",
+    "RelativePath": "api/Empresa/{id}",
+    "HttpMethod": "GET",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "id",
+        "Type": "System.Int32",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": [
+      {
+        "Type": "QoreAnalytics.DTOs.EmpresaDto.ListarEmpresaDTO",
+        "MediaTypes": [
+          "text/plain",
+          "application/json",
+          "text/json"
+        ],
+        "StatusCode": 200
+      }
+    ]
+  },
+  {
+    "ContainingType": "QoreAnalytics.Controllers.EmpresaController",
+    "Method": "ListarProjetosDaEmpresa",
+    "RelativePath": "api/Empresa/{id}/projetos",
+    "HttpMethod": "GET",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "id",
+        "Type": "System.Int32",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": [
+      {
+        "Type": "System.Collections.Generic.List\u00601[[QoreAnalytics.DTOs.ProjetoDTO.LerProjetosDTO, QoreAnalytics, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]]",
+        "MediaTypes": [
+          "text/plain",
+          "application/json",
+          "text/json"
+        ],
+        "StatusCode": 200
+      }
+    ]
+  },
+  {
     "ContainingType": "QoreAnalytics.Controllers.EnumController",
     "Method": "ObterEmpresas",
     "RelativePath": "api/Enum/empresa",
@@ -192,6 +301,52 @@
   },
   {
     "ContainingType": "QoreAnalytics.Controllers.PlaywrightController",
+    "Method": "ObterMinhaAssinatura",
+    "RelativePath": "api/Playwright/assinatura",
+    "HttpMethod": "GET",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [],
+    "ReturnTypes": [
+      {
+        "Type": "QoreAnalytics.DTOs.PlaywrightDto.AssinaturaPerfilDto",
+        "MediaTypes": [
+          "text/plain",
+          "application/json",
+          "text/json"
+        ],
+        "StatusCode": 200
+      }
+    ]
+  },
+  {
+    "ContainingType": "QoreAnalytics.Controllers.PlaywrightController",
+    "Method": "SalvarMinhaAssinatura",
+    "RelativePath": "api/Playwright/assinatura",
+    "HttpMethod": "PUT",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "request",
+        "Type": "QoreAnalytics.DTOs.PlaywrightDto.SalvarAssinaturaPadraoRequest",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": [
+      {
+        "Type": "QoreAnalytics.DTOs.PlaywrightDto.AssinaturaPerfilDto",
+        "MediaTypes": [
+          "text/plain",
+          "application/json",
+          "text/json"
+        ],
+        "StatusCode": 200
+      }
+    ]
+  },
+  {
+    "ContainingType": "QoreAnalytics.Controllers.PlaywrightController",
     "Method": "ListarExecucoes",
     "RelativePath": "api/Playwright/execucoes",
     "HttpMethod": "GET",
@@ -238,6 +393,37 @@
     "ReturnTypes": [
       {
         "Type": "QoreAnalytics.DTOs.PlaywrightDto.RelatorioExecucaoMcpDto",
+        "MediaTypes": [
+          "text/plain",
+          "application/json",
+          "text/json"
+        ],
+        "StatusCode": 200
+      }
+    ]
+  },
+  {
+    "ContainingType": "QoreAnalytics.Controllers.PlaywrightController",
+    "Method": "AvaliarDod",
+    "RelativePath": "api/Playwright/execucoes/{id}/assinar",
+    "HttpMethod": "POST",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "id",
+        "Type": "System.Int32",
+        "IsRequired": true
+      },
+      {
+        "Name": "request",
+        "Type": "QoreAnalytics.DTOs.PlaywrightDto.AvaliarDodRequest",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": [
+      {
+        "Type": "QoreAnalytics.DTOs.PlaywrightDto.AvaliacaoDodDto",
         "MediaTypes": [
           "text/plain",
           "application/json",
@@ -364,6 +550,37 @@
   },
   {
     "ContainingType": "QoreAnalytics.Controllers.PlaywrightController",
+    "Method": "ListarHistoricoLogs",
+    "RelativePath": "api/Playwright/execucoes/historico",
+    "HttpMethod": "GET",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "projetoId",
+        "Type": "System.Nullable\u00601[[System.Int32, System.Private.CoreLib, Version=10.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]]",
+        "IsRequired": false
+      },
+      {
+        "Name": "usuarioId",
+        "Type": "System.Nullable\u00601[[System.Guid, System.Private.CoreLib, Version=10.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]]",
+        "IsRequired": false
+      }
+    ],
+    "ReturnTypes": [
+      {
+        "Type": "System.Collections.Generic.List\u00601[[QoreAnalytics.DTOs.PlaywrightDto.HistoricoLogTesteDto, QoreAnalytics, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]]",
+        "MediaTypes": [
+          "text/plain",
+          "application/json",
+          "text/json"
+        ],
+        "StatusCode": 200
+      }
+    ]
+  },
+  {
+    "ContainingType": "QoreAnalytics.Controllers.PlaywrightController",
     "Method": "IniciarExecucaoPassos",
     "RelativePath": "api/Playwright/executar-passos/iniciar",
     "HttpMethod": "POST",
@@ -389,13 +606,75 @@
     ]
   },
   {
+    "ContainingType": "QoreAnalytics.Controllers.PlaywrightController",
+    "Method": "ListarHistoricoLogs",
+    "RelativePath": "api/Playwright/historico",
+    "HttpMethod": "GET",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "projetoId",
+        "Type": "System.Nullable\u00601[[System.Int32, System.Private.CoreLib, Version=10.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]]",
+        "IsRequired": false
+      },
+      {
+        "Name": "usuarioId",
+        "Type": "System.Nullable\u00601[[System.Guid, System.Private.CoreLib, Version=10.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]]",
+        "IsRequired": false
+      }
+    ],
+    "ReturnTypes": [
+      {
+        "Type": "System.Collections.Generic.List\u00601[[QoreAnalytics.DTOs.PlaywrightDto.HistoricoLogTesteDto, QoreAnalytics, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]]",
+        "MediaTypes": [
+          "text/plain",
+          "application/json",
+          "text/json"
+        ],
+        "StatusCode": 200
+      }
+    ]
+  },
+  {
     "ContainingType": "QoreAnalytics.Controllers.ProjetoController",
     "Method": "Listar",
     "RelativePath": "api/Projeto",
     "HttpMethod": "GET",
     "IsController": true,
     "Order": 0,
-    "Parameters": [],
+    "Parameters": [
+      {
+        "Name": "nome",
+        "Type": "System.String",
+        "IsRequired": false
+      },
+      {
+        "Name": "busca",
+        "Type": "System.String",
+        "IsRequired": false
+      },
+      {
+        "Name": "empresa",
+        "Type": "System.String",
+        "IsRequired": false
+      },
+      {
+        "Name": "empresaId",
+        "Type": "System.Nullable\u00601[[System.Int32, System.Private.CoreLib, Version=10.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]]",
+        "IsRequired": false
+      },
+      {
+        "Name": "status",
+        "Type": "System.Nullable\u00601[[System.Boolean, System.Private.CoreLib, Version=10.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]]",
+        "IsRequired": false
+      },
+      {
+        "Name": "ativo",
+        "Type": "System.Nullable\u00601[[System.Boolean, System.Private.CoreLib, Version=10.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]]",
+        "IsRequired": false
+      }
+    ],
     "ReturnTypes": [
       {
         "Type": "System.Collections.Generic.List\u00601[[QoreAnalytics.DTOs.ProjetoDTO.LerProjetosDTO, QoreAnalytics, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]]",
@@ -508,6 +787,151 @@
     "ReturnTypes": []
   },
   {
+    "ContainingType": "QoreAnalytics.Controllers.ProjetoController",
+    "Method": "Ativar",
+    "RelativePath": "api/Projeto/{id}/ativar",
+    "HttpMethod": "PATCH",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "id",
+        "Type": "System.Int32",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": [
+      {
+        "Type": "QoreAnalytics.DTOs.ProjetoDTO.LerProjetosDTO",
+        "MediaTypes": [
+          "text/plain",
+          "application/json",
+          "text/json"
+        ],
+        "StatusCode": 200
+      }
+    ]
+  },
+  {
+    "ContainingType": "QoreAnalytics.Controllers.ProjetoController",
+    "Method": "Desativar",
+    "RelativePath": "api/Projeto/{id}/desativar",
+    "HttpMethod": "PATCH",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "id",
+        "Type": "System.Int32",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": [
+      {
+        "Type": "QoreAnalytics.DTOs.ProjetoDTO.LerProjetosDTO",
+        "MediaTypes": [
+          "text/plain",
+          "application/json",
+          "text/json"
+        ],
+        "StatusCode": 200
+      }
+    ]
+  },
+  {
+    "ContainingType": "QoreAnalytics.Controllers.ProjetoController",
+    "Method": "DefinirUsuarios",
+    "RelativePath": "api/Projeto/{id}/usuarios",
+    "HttpMethod": "PUT",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "id",
+        "Type": "System.Int32",
+        "IsRequired": true
+      },
+      {
+        "Name": "dto",
+        "Type": "QoreAnalytics.DTOs.ProjetoDTO.VincularUsuariosProjetoDTO",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": [
+      {
+        "Type": "QoreAnalytics.DTOs.ProjetoDTO.LerProjetosDTO",
+        "MediaTypes": [
+          "text/plain",
+          "application/json",
+          "text/json"
+        ],
+        "StatusCode": 200
+      }
+    ]
+  },
+  {
+    "ContainingType": "QoreAnalytics.Controllers.ProjetoController",
+    "Method": "AdicionarUsuario",
+    "RelativePath": "api/Projeto/{id}/usuarios/{usuarioId}",
+    "HttpMethod": "POST",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "id",
+        "Type": "System.Int32",
+        "IsRequired": true
+      },
+      {
+        "Name": "usuarioId",
+        "Type": "System.Guid",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": [
+      {
+        "Type": "QoreAnalytics.DTOs.ProjetoDTO.LerProjetosDTO",
+        "MediaTypes": [
+          "text/plain",
+          "application/json",
+          "text/json"
+        ],
+        "StatusCode": 200
+      }
+    ]
+  },
+  {
+    "ContainingType": "QoreAnalytics.Controllers.ProjetoController",
+    "Method": "RemoverUsuario",
+    "RelativePath": "api/Projeto/{id}/usuarios/{usuarioId}",
+    "HttpMethod": "DELETE",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "id",
+        "Type": "System.Int32",
+        "IsRequired": true
+      },
+      {
+        "Name": "usuarioId",
+        "Type": "System.Guid",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": [
+      {
+        "Type": "QoreAnalytics.DTOs.ProjetoDTO.LerProjetosDTO",
+        "MediaTypes": [
+          "text/plain",
+          "application/json",
+          "text/json"
+        ],
+        "StatusCode": 200
+      }
+    ]
+  },
+  {
     "ContainingType": "QoreAnalytics.Controllers.RepositorioController",
     "Method": "criarRepositorio",
     "RelativePath": "api/Repositorio",
@@ -588,8 +1012,8 @@
         "IsRequired": false
       },
       {
-        "Name": "empresa",
-        "Type": "System.Nullable\u00601[[QoreAnalytics.Enums.TpEmpresa, QoreAnalytics, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]]",
+        "Name": "projetoId",
+        "Type": "System.Nullable\u00601[[System.Int32, System.Private.CoreLib, Version=10.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]]",
         "IsRequired": false
       },
       {
@@ -654,6 +1078,37 @@
   },
   {
     "ContainingType": "QoreAnalytics.Controllers.UserController",
+    "Method": "AlterarProjetoUsuario",
+    "RelativePath": "api/usuarios/{id}/projeto",
+    "HttpMethod": "PATCH",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "id",
+        "Type": "System.Guid",
+        "IsRequired": true
+      },
+      {
+        "Name": "dto",
+        "Type": "QoreAnalytics.DTOs.UserDto.AlterarProjetoUsuarioDto",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": [
+      {
+        "Type": "QoreAnalytics.DTOs.UserDto.ListarUsuarioDto",
+        "MediaTypes": [
+          "text/plain",
+          "application/json",
+          "text/json"
+        ],
+        "StatusCode": 200
+      }
+    ]
+  },
+  {
+    "ContainingType": "QoreAnalytics.Controllers.UserController",
     "Method": "AlterarUsuario",
     "RelativePath": "api/usuarios/alterar/{id}",
     "HttpMethod": "PATCH",
@@ -673,6 +1128,16 @@
       {
         "Name": "Nome",
         "Type": "System.String",
+        "IsRequired": false
+      },
+      {
+        "Name": "PerfilId",
+        "Type": "System.Nullable\u00601[[System.Int16, System.Private.CoreLib, Version=10.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]]",
+        "IsRequired": false
+      },
+      {
+        "Name": "ProjetoId",
+        "Type": "System.Nullable\u00601[[System.Int32, System.Private.CoreLib, Version=10.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]]",
         "IsRequired": false
       },
       {

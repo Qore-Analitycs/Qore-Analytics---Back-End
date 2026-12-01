@@ -25,8 +25,9 @@ namespace QoreAnalytics.DTOs.PlanosTesteDto.GerarPlanoTesteDto
 
     public class GerarPlanoTesteDto
     {
+        public int? ProjetoId { get; set; }
         public string Titulo { get; set; } = "";
-        public string Commit { get; set; } = "";
+        public string Commit { get; set; } = "N/A";
         public string Nome { get; set; } = "";
         public string Data { get; set; } = DateTime.Now.ToString("dd/MM/yyyy");
         public string FocoTeste { get; set; } = "Caminho Feliz e Validação";

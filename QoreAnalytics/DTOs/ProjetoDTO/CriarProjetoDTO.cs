@@ -1,4 +1,6 @@
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace QoreAnalytics.DTOs.ProjetoDTO
 {
@@ -8,15 +10,47 @@ namespace QoreAnalytics.DTOs.ProjetoDTO
         [StringLength(150, MinimumLength = 2, ErrorMessage = "O nome deve ter entre 2 e 150 caracteres.")]
         public string Nome { get; set; } = null!;
 
-        [Required(ErrorMessage = "A URL Alvo é obrigatória.")]
-        [MaxLength(300, ErrorMessage = "A URL Alvo não pode exceder 300 caracteres.")]
-        public string UrlAlvo { get; set; } = null!;
+        [JsonConverter(typeof(EmpresaReferenciaJsonConverter))]
+        public string? Empresa { get; set; }
 
-        [MaxLength(300, ErrorMessage = "A URL Swagger não pode exceder 300 caracteres.")]
-        public string? UrlSwagger { get; set; }
+        public int? EmpresaId { get; set; }
 
-        [Required(ErrorMessage = "O projeto deve estar vinculado a pelo menos um usuário.")]
-        [MinLength(1, ErrorMessage = "Informe ao menos um ID de usuário.")]
-        public List<Guid> UsuariosIds { get; set; } = new();
+        public string? UrlAlvo { get; set; }
+
+        public List<Guid>? UsuariosIds { get; set; }
+    }
+
+    public sealed class EmpresaReferenciaJsonConverter : JsonConverter<string?>
+    {
+        public override string? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            if (reader.TokenType == JsonTokenType.Null)
+                return null;
+
+            if (reader.TokenType == JsonTokenType.Number && reader.TryGetInt64(out var numero))
+                return numero > 0 ? numero.ToString() : null;
+
+            if (reader.TokenType == JsonTokenType.String)
+            {
+                var texto = reader.GetString()?.Trim();
+                if (string.IsNullOrWhiteSpace(texto) ||
+                    texto.Equals("string", StringComparison.OrdinalIgnoreCase) ||
+                    texto.Equals("null", StringComparison.OrdinalIgnoreCase))
+                {
+                    return null;
+                }
+                return texto;
+            }
+
+            throw new JsonException("Formato inválido para o campo 'empresa'. Envie o ID numérico ou o nome da empresa.");
+        }
+
+        public override void Write(Utf8JsonWriter writer, string? value, JsonSerializerOptions options)
+        {
+            if (value == null)
+                writer.WriteNullValue();
+            else
+                writer.WriteStringValue(value);
+        }
     }
 }

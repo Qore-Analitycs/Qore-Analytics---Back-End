@@ -24,10 +24,11 @@ namespace QoreAnalytics.Applications.Services
             try
             {
                 using var cts = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
-                cts.CancelAfter(TimeSpan.FromSeconds(5));
+                cts.CancelAfter(TimeSpan.FromSeconds(30));
 
                 await using var scope = _scopeFactory.CreateAsyncScope();
                 var repositorio = scope.ServiceProvider.GetRequiredService<IExecucaoRepositorio>();
+                await repositorio.GarantirSchemaAtualizadoAsync(cts.Token);
                 var recuperadas = await repositorio.RecuperarExecucoesOrfasStartupAsync(cts.Token);
                 if (recuperadas > 0)
                 {

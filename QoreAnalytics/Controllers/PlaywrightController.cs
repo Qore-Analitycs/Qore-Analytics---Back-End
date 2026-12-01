@@ -141,6 +141,19 @@ namespace QoreAnalytics.Controllers
             return Ok(execucoes);
         }
 
+        // GET: api/Playwright/historico?projetoId=&usuarioId=
+        // Histórico de logs focado exclusivamente nos testes executados, quem executou e quando
+        [HttpGet("historico")]
+        [HttpGet("execucoes/historico")]
+        public async Task<ActionResult<List<HistoricoLogTesteDto>>> ListarHistoricoLogs(
+            [FromQuery] int? projetoId = null,
+            [FromQuery] Guid? usuarioId = null,
+            CancellationToken ct = default)
+        {
+            var historico = await _orquestrador.ListarHistoricoLogsAsync(projetoId, usuarioId, ct);
+            return Ok(historico);
+        }
+
         // GET: api/Playwright/execucoes/{id}
         [HttpGet("execucoes/{id}")]
         public async Task<ActionResult<RelatorioExecucaoMcpDto>> ObterExecucao(int id, CancellationToken ct)
@@ -152,8 +165,10 @@ namespace QoreAnalytics.Controllers
         }
 
         // POST: api/Playwright/execucoes/{id}/avaliar-dod
-        // Homologação/reprovação DoD restrita a usuários com perfil QA ou ADMIN (validado via JWT NameIdentifier no banco)
+        // POST: api/Playwright/execucoes/{id}/assinar
+        // Homologação/assinatura digital do documento restrita a usuários com perfil QA ou ADMIN (validado via JWT NameIdentifier no banco)
         [HttpPost("execucoes/{id}/avaliar-dod")]
+        [HttpPost("execucoes/{id}/assinar")]
         [Authorize]
         public async Task<ActionResult<AvaliacaoDodDto>> AvaliarDod(
             int id,
@@ -168,6 +183,34 @@ namespace QoreAnalytics.Controllers
                     ExtrairContextoCaller(),
                     ct);
                 return Ok(resultado);
+            });
+        }
+
+        // GET: api/Playwright/assinatura
+        // Retorna os dados do assinante logado ("Nome - Cargo - Empresa") e o preview da assinatura salva no perfil
+        [HttpGet("assinatura")]
+        [Authorize]
+        public async Task<ActionResult<AssinaturaPerfilDto>> ObterMinhaAssinatura(CancellationToken ct)
+        {
+            return await ExecutarSeguroAsync(async () =>
+            {
+                var perfil = await _orquestrador.ObterAssinaturaPerfilAsync(ExtrairContextoCaller(), ct);
+                return Ok(perfil);
+            });
+        }
+
+        // PUT: api/Playwright/assinatura
+        // Salva ou atualiza a assinatura padrão do usuário logado (checkbox "Salvar Assinatura")
+        [HttpPut("assinatura")]
+        [Authorize]
+        public async Task<ActionResult<AssinaturaPerfilDto>> SalvarMinhaAssinatura(
+            [FromBody] SalvarAssinaturaPadraoRequest request,
+            CancellationToken ct)
+        {
+            return await ExecutarSeguroAsync(async () =>
+            {
+                var perfil = await _orquestrador.SalvarAssinaturaPadraoAsync(request, ExtrairContextoCaller(), ct);
+                return Ok(perfil);
             });
         }
 
@@ -187,12 +230,13 @@ namespace QoreAnalytics.Controllers
 
         // GET: api/Playwright/execucoes/{id}/video
         [HttpGet("execucoes/{id}/video")]
-        public IActionResult ObterVideo(int id, [FromQuery] bool download = false)
+        public async Task<IActionResult> ObterVideo(
+            int id,
+            [FromQuery] bool download = false,
+            CancellationToken ct = default)
         {
-            var pasta = _playwrightService.ObterPastaEvidencias(id);
-            var videoPath = Path.Combine(pasta, "video.webm");
-
-            if (!System.IO.File.Exists(videoPath))
+            var videoPath = await _orquestrador.GarantirArquivoVideoLocalAsync(id, ct);
+            if (string.IsNullOrWhiteSpace(videoPath) || !System.IO.File.Exists(videoPath))
                 return NotFound(new { mensagem = $"Vídeo da execução #{id} não disponível." });
 
             return download
@@ -223,7 +267,7 @@ namespace QoreAnalytics.Controllers
             var html = await _orquestrador.GerarHtmlRelatorioExportacaoAsync(
                 id,
                 baseUrl,
-                incorporarVideoOffline: download,
+                incorporarVideoOffline: true,
                 ct);
             if (html == null)
                 return NotFound(new { mensagem = $"Execução #{id} não encontrada." });

@@ -21,6 +21,7 @@ namespace QoreAnalytics.Applications.Services
         private readonly ExecucaoAoVivoStore _store;
         private readonly IServiceScopeFactory _scopeFactory;
         private readonly IProjetoRepository? _projetoRepository;
+        private readonly IHostApplicationLifetime? _hostLifetime;
 
         public ExecucaoOrquestradorService(
             IGeradorPlanoTeste geradorPlano,
@@ -28,7 +29,8 @@ namespace QoreAnalytics.Applications.Services
             IExecutorPlaywright executor,
             ExecucaoAoVivoStore store,
             IServiceScopeFactory scopeFactory,
-            IProjetoRepository? projetoRepository = null)
+            IProjetoRepository? projetoRepository = null,
+            IHostApplicationLifetime? hostLifetime = null)
         {
             _geradorPlano = geradorPlano;
             _repositorio = repositorio;
@@ -36,6 +38,7 @@ namespace QoreAnalytics.Applications.Services
             _store = store;
             _scopeFactory = scopeFactory;
             _projetoRepository = projetoRepository;
+            _hostLifetime = hostLifetime;
         }
 
         /// <summary>
@@ -222,6 +225,129 @@ namespace QoreAnalytics.Applications.Services
         }
 
         /// <summary>
+        /// Histórico de logs focado exclusivamente nos testes executados, em quem executou e quando (sem N+1 queries).
+        /// </summary>
+        public async Task<List<HistoricoLogTesteDto>> ListarHistoricoLogsAsync(
+            int? projetoId,
+            Guid? usuarioId,
+            CancellationToken ct = default)
+        {
+            var doBanco = await _repositorio.ListarHistoricoLogsAsync(projetoId, usuarioId, ct);
+            var porId = doBanco.ToDictionary(x => x.ExecucaoId);
+
+            foreach (var live in _store.ListarSnapshots())
+            {
+                if (projetoId.HasValue && projetoId.Value > 0 && live.ProjetoId != projetoId.Value)
+                    continue;
+
+                if (usuarioId.HasValue && live.ExecutadoPor?.Id != usuarioId.Value)
+                    continue;
+
+                if (!porId.ContainsKey(live.ExecucaoId) ||
+                    string.Equals(live.StatusGeral, "Executando", StringComparison.OrdinalIgnoreCase))
+                {
+                    porId[live.ExecucaoId] = MapearLiveParaHistorico(live);
+                }
+            }
+
+            return porId.Values
+                .OrderByDescending(x => x.IniciadoEm)
+                .ToList();
+        }
+
+        private static HistoricoLogTesteDto MapearLiveParaHistorico(RelatorioExecucaoMcpDto live)
+        {
+            var (dataStr, horaStr, dataHoraStr) = FormatarDataHoraCurtaBrasilia(live.IniciadoEm);
+            var duracaoSeg = Math.Max(0.0, Math.Round(live.DuracaoTotalMs / 1000.0, 1));
+            var duracaoStr = $"{duracaoSeg.ToString("0.0", CultureInfo.InvariantCulture)}s";
+
+            var nomeAutor = !string.IsNullOrWhiteSpace(live.ExecutadoPor?.Nome)
+                ? live.ExecutadoPor.Nome.Trim()
+                : (!string.IsNullOrWhiteSpace(live.CommitInfo?.NomeAutor)
+                    ? live.CommitInfo.NomeAutor.Trim()
+                    : "Execução Automatizada");
+            var cargoAutor = live.ExecutadoPor?.Cargo?.Trim() ?? string.Empty;
+            var emailAutor = live.ExecutadoPor?.Email?.Trim() ?? string.Empty;
+            var resumoAutor = !string.IsNullOrWhiteSpace(cargoAutor)
+                ? $"{nomeAutor} ({cargoAutor})"
+                : nomeAutor;
+
+            var statusBadge = live.StatusGeral switch
+            {
+                "Aprovado" or "AprovadoComRessalvas" => "PASSOU",
+                "Executando" => "EXECUTANDO",
+                "Pendente" => "PENDENTE",
+                _ => "NÃO PASSOU"
+            };
+
+            var passosLog = (live.Passos ?? new List<ResultadoPassoMcpDto>())
+                .Select((p, idx) =>
+                {
+                    var num = idx + 1;
+                    var passou = string.Equals(p.Status, "Aprovado", StringComparison.OrdinalIgnoreCase);
+                    var seg = Math.Max(0.1, Math.Round(p.DuracaoMs / 1000.0, 1));
+                    return new HistoricoPassoLogDto
+                    {
+                        Numero = num,
+                        Codigo = string.IsNullOrWhiteSpace(p.Codigo) ? $"TC-{num:D2}" : p.Codigo,
+                        Titulo = string.IsNullOrWhiteSpace(p.Titulo) ? $"Passo {num}" : p.Titulo,
+                        Status = p.Status,
+                        StatusBadge = passou ? "PASSOU" : (string.Equals(p.Status, "Executando", StringComparison.OrdinalIgnoreCase) ? "EXECUTANDO" : "NÃO PASSOU"),
+                        CriterioMinimo = p.CriterioMinimo,
+                        DuracaoSegundosTexto = $"{seg.ToString("0.0", CultureInfo.InvariantCulture)}s",
+                        Erro = p.Erro
+                    };
+                })
+                .ToList();
+
+            var logsFocados = (live.Logs ?? new List<string>())
+                .Where(l => !string.IsNullOrWhiteSpace(l) &&
+                            !l.Contains("Abrindo navegador Chromium", StringComparison.OrdinalIgnoreCase) &&
+                            !l.Contains("Gravação de vídeo", StringComparison.OrdinalIgnoreCase))
+                .ToList();
+
+            if (logsFocados.Count == 0)
+            {
+                logsFocados.Add($"[{horaStr}] Teste '{live.Titulo}' executado por {resumoAutor} ({live.PassosAprovados}/{live.TotalPassos} passos aprovados).");
+            }
+
+            return new HistoricoLogTesteDto
+            {
+                ExecucaoId = live.ExecucaoId,
+                PlanoTesteId = live.PlanoTesteId,
+                ProjetoId = live.ProjetoId,
+                ProjetoNome = live.ProjetoNome,
+                TituloTeste = live.Titulo,
+                UrlAlvo = live.UrlAlvo,
+                FocoTeste = string.IsNullOrWhiteSpace(live.FocoTeste) ? "Caminho Feliz" : live.FocoTeste,
+                Impacto = string.IsNullOrWhiteSpace(live.Impacto) ? "Médio" : live.Impacto,
+                StatusTeste = live.StatusGeral,
+                StatusBadge = statusBadge,
+                TotalPassos = live.TotalPassos,
+                PassosAprovados = live.PassosAprovados,
+                PassosFalhos = live.PassosFalhos,
+                TaxaSucessoPercentual = live.ConformidadePercentual,
+                TaxaSucessoTexto = $"{live.ConformidadePercentual}% ({live.PassosAprovados}/{live.TotalPassos})",
+                ExecutadoPorId = live.ExecutadoPor?.Id,
+                ExecutadoPorNome = nomeAutor,
+                ExecutadoPorCargo = cargoAutor,
+                ExecutadoPorEmail = emailAutor,
+                ExecutadoPorResumo = resumoAutor,
+                IniciadoEm = live.IniciadoEm,
+                FinalizadoEm = live.FinalizadoEm,
+                DataExecucao = dataStr,
+                HoraExecucao = horaStr,
+                DataHoraExecucaoFormatada = dataHoraStr,
+                DuracaoTotalMs = live.DuracaoTotalMs,
+                DuracaoFormatada = duracaoStr,
+                Passos = passosLog,
+                Logs = logsFocados,
+                RelatorioUrl = $"/api/Playwright/execucoes/{live.ExecucaoId}/relatorio",
+                ExportarRelatorioUrl = $"/api/Playwright/execucoes/{live.ExecucaoId}/relatorio/exportar"
+            };
+        }
+
+        /// <summary>
         /// Consulta detalhes completos de uma execução (em tempo real se rodando, ou reconstruído do PostgreSQL).
         /// </summary>
         public async Task<RelatorioExecucaoMcpDto?> ObterExecucaoAsync(
@@ -239,7 +365,7 @@ namespace QoreAnalytics.Applications.Services
         }
 
         /// <summary>
-        /// Registra parecer formal DoD (restrito a QA ou ADMIN) e atualiza estado em memória/banco.
+        /// Registra parecer formal DoD / assinatura digital do documento (restrito a QA ou ADMIN) e atualiza estado em memória/banco.
         /// </summary>
         public async Task<AvaliacaoDodDto> AvaliarDodAsync(
             int execucaoId,
@@ -249,7 +375,7 @@ namespace QoreAnalytics.Applications.Services
         {
             if (!caller.UsuarioId.HasValue)
             {
-                throw new UnauthorizedAccessException("É necessário estar autenticado como QA ou ADMIN para homologar o DoD.");
+                throw new UnauthorizedAccessException("É necessário estar autenticado como QA ou ADMIN para assinar e homologar o documento.");
             }
 
             var resultado = await _repositorio.RegistrarAvaliacaoDodAsync(new RegistrarAvaliacaoDodDbCommand
@@ -258,6 +384,9 @@ namespace QoreAnalytics.Applications.Services
                 UsuarioId = caller.UsuarioId.Value,
                 DecisaoParecer = request.DecisaoParecer,
                 JustificativaTecnica = request.JustificativaTecnica,
+                AssinaturaBase64 = request.AssinaturaBase64,
+                SalvarAssinatura = request.SalvarAssinatura,
+                TermoAceito = request.TermoAceito,
                 EnderecoIp = caller.EnderecoIp,
                 AgenteUsuario = caller.AgenteUsuario
             }, ct);
@@ -270,6 +399,35 @@ namespace QoreAnalytics.Applications.Services
             });
 
             return resultado;
+        }
+
+        public async Task<AssinaturaPerfilDto> ObterAssinaturaPerfilAsync(
+            ContextoCallerExecucao caller,
+            CancellationToken ct = default)
+        {
+            if (!caller.UsuarioId.HasValue)
+            {
+                throw new UnauthorizedAccessException("É necessário estar autenticado para consultar sua assinatura.");
+            }
+
+            return await _repositorio.ObterAssinaturaPerfilAsync(caller.UsuarioId.Value, ct)
+                ?? throw new KeyNotFoundException("Usuário autenticado não encontrado.");
+        }
+
+        public async Task<AssinaturaPerfilDto> SalvarAssinaturaPadraoAsync(
+            SalvarAssinaturaPadraoRequest request,
+            ContextoCallerExecucao caller,
+            CancellationToken ct = default)
+        {
+            if (!caller.UsuarioId.HasValue)
+            {
+                throw new UnauthorizedAccessException("É necessário estar autenticado para salvar sua assinatura.");
+            }
+
+            return await _repositorio.SalvarAssinaturaPadraoUsuarioAsync(
+                caller.UsuarioId.Value,
+                request.AssinaturaBase64,
+                ct);
         }
 
         public Task<List<PlanoListAllDto>> ListarPlanosAsync(int? projetoId, CancellationToken ct = default) =>
@@ -295,6 +453,7 @@ namespace QoreAnalytics.Applications.Services
                 ct);
 
             var execucaoId = preparado.ExecucaoId;
+            var tokenBg = _hostLifetime?.ApplicationStopping ?? CancellationToken.None;
 
             _ = Task.Run(async () =>
             {
@@ -307,8 +466,8 @@ namespace QoreAnalytics.Applications.Services
                     executorBg,
                     repoBg,
                     _store,
-                    CancellationToken.None);
-            });
+                    tokenBg);
+            }, tokenBg);
 
             return preparado;
         }
@@ -328,6 +487,21 @@ namespace QoreAnalytics.Applications.Services
             var tituloEfetivo = string.IsNullOrWhiteSpace(request.Titulo)
                 ? "Execução E2E Automatizada"
                 : request.Titulo.Trim();
+
+            if (request.CommitInfo == null &&
+                (!string.IsNullOrWhiteSpace(request.Commit) || !string.IsNullOrWhiteSpace(request.Nome)))
+            {
+                var commitLimpo = (request.Commit ?? string.Empty).Trim();
+                if (!string.IsNullOrWhiteSpace(commitLimpo) &&
+                    !commitLimpo.Equals("N/A", StringComparison.OrdinalIgnoreCase))
+                {
+                    request.CommitInfo = new GitHubCommitInfoDto
+                    {
+                        HashCommit = commitLimpo,
+                        NomeAutor = (request.Nome ?? string.Empty).Trim()
+                    };
+                }
+            }
 
             var inicioDb = await _repositorio.CriarExecucaoInicialAsync(new CriarExecucaoDbCommand
             {
@@ -429,12 +603,15 @@ namespace QoreAnalytics.Applications.Services
                 {
                     try
                     {
-                        var midias = ColetarMidiasGeradas(executor.ObterPastaEvidencias(execucaoId), relatorioFinal);
+                        var pastaEvidencias = executor.ObterPastaEvidencias(execucaoId);
+                        var midias = ColetarMidiasGeradas(pastaEvidencias, relatorioFinal);
+                        var videoBase64 = await TentarLerVideoBase64DiscoAsync(pastaEvidencias);
                         var statusDod = await repositorio.FinalizarExecucaoAsync(new FinalizarExecucaoDbCommand
                         {
                             ExecucaoId = execucaoId,
                             Relatorio = relatorioFinal,
-                            Midias = midias
+                            Midias = midias,
+                            VideoBase64Backup = videoBase64
                         }, CancellationToken.None);
 
                         store.Atualizar(execucaoId, r => r.StatusDod = statusDod);
@@ -498,6 +675,12 @@ namespace QoreAnalytics.Applications.Services
 
         private static ExecucaoResumoDto ConverterParaResumo(RelatorioExecucaoMcpDto r)
         {
+            var (dataStr, horaStr, dataHoraStr) = FormatarDataHoraCurtaBrasilia(r.IniciadoEm);
+            var duracaoSeg = Math.Max(0.0, Math.Round(r.DuracaoTotalMs / 1000.0, 1));
+            var nomeAutor = !string.IsNullOrWhiteSpace(r.ExecutadoPor?.Nome)
+                ? r.ExecutadoPor.Nome.Trim()
+                : (!string.IsNullOrWhiteSpace(r.CommitInfo?.NomeAutor) ? r.CommitInfo.NomeAutor.Trim() : "Execução Automatizada");
+
             return new ExecucaoResumoDto
             {
                 ExecucaoId = r.ExecucaoId,
@@ -510,14 +693,21 @@ namespace QoreAnalytics.Applications.Services
                 StatusDod = r.StatusDod,
                 CriteriosMinimosAtingidos = r.CriteriosMinimosAtingidos,
                 ConformidadePercentual = r.ConformidadePercentual,
+                TaxaSucessoTexto = $"{r.ConformidadePercentual}% ({r.PassosAprovados}/{r.TotalPassos})",
                 FocoTeste = r.FocoTeste,
                 Impacto = r.Impacto,
                 IniciadoEm = r.IniciadoEm,
                 FinalizadoEm = r.FinalizadoEm,
+                DataExecucao = dataStr,
+                HoraExecucao = horaStr,
+                DataHoraExecucaoFormatada = dataHoraStr,
                 DuracaoTotalMs = r.DuracaoTotalMs,
+                DuracaoFormatada = $"{duracaoSeg.ToString("0.0", CultureInfo.InvariantCulture)}s",
                 TotalPassos = r.TotalPassos,
                 PassosAprovados = r.PassosAprovados,
                 PassosFalhos = r.PassosFalhos,
+                ExecutadoPorNome = nomeAutor,
+                ExecutadoPorCargo = r.ExecutadoPor?.Cargo ?? string.Empty,
                 ExecutadoPor = r.ExecutadoPor,
                 AvaliacaoDod = r.AvaliacaoDod,
                 LiveUrl = r.LiveUrl,
@@ -537,9 +727,7 @@ namespace QoreAnalytics.Applications.Services
             var rel = await ObterExecucaoAsync(execucaoId, ct);
             if (rel == null) return null;
 
-            var videoUrl = !string.IsNullOrWhiteSpace(rel.VideoUrl)
-                ? rel.VideoUrl
-                : $"/api/Playwright/execucoes/{execucaoId}/video";
+            var videoUrl = $"/api/Playwright/execucoes/{execucaoId}/video";
             var videoDownloadUrl = $"/api/Playwright/execucoes/{execucaoId}/video?download=true";
             var duracaoFormatada = FormatarDuracaoRelatorio(rel.DuracaoTotalMs);
             var dataFormatada = FormatarDataBrasiliaRelatorio(rel.IniciadoEm);
@@ -667,7 +855,8 @@ namespace QoreAnalytics.Applications.Services
                         NaoPassaram = naoPassaram
                     },
                     Passos = passosResultado
-                }
+                },
+                AssinaturaDocumento = rel.AvaliacaoDod
             };
         }
 
@@ -677,7 +866,7 @@ namespace QoreAnalytics.Applications.Services
         public Task<string?> GerarHtmlRelatorioExportacaoAsync(
             int execucaoId,
             CancellationToken ct = default)
-            => GerarHtmlRelatorioExportacaoAsync(execucaoId, baseUrl: null, incorporarVideoOffline: false, ct);
+            => GerarHtmlRelatorioExportacaoAsync(execucaoId, baseUrl: null, incorporarVideoOffline: true, ct);
 
         public async Task<string?> GerarHtmlRelatorioExportacaoAsync(
             int execucaoId,
@@ -837,7 +1026,31 @@ namespace QoreAnalytics.Applications.Services
                 sb.AppendLine("</div>");
             }
 
-            sb.AppendLine("</div></div>");
+            sb.AppendLine("</div>");
+
+            if (d.AssinaturaDocumento != null)
+            {
+                var ass = d.AssinaturaDocumento;
+                var assinante = ass.AvaliadoPor?.AssinandoComoTexto ?? "QA / Responsável Técnico";
+                sb.AppendLine("<div class=\"card\"><div class=\"card-head\"><div>Assinatura e Homologação Interna do Documento</div>");
+                sb.AppendLine($"<div style=\"color:#16a34a;font-weight:700\">{H(ass.Decisao)}</div></div>");
+                sb.AppendLine("<div class=\"res-body\" style=\"display:flex;justify-content:space-between;align-items:center;gap:24px;flex-wrap:wrap\">");
+                sb.AppendLine("<div>");
+                sb.AppendLine($"<div style=\"font-size:15px;font-weight:700;color:#111827;margin-bottom:4px\">Assinado por: {H(assinante)}</div>");
+                sb.AppendLine($"<div style=\"font-size:13px;color:#52525b;margin-bottom:6px\">Data e hora: {H(ass.AssinadoEmFormatado)} BRT</div>");
+                sb.AppendLine($"<div style=\"font-size:13px;color:#3f3f46;margin-bottom:6px\">{H(ass.JustificativaTecnica)}</div>");
+                sb.AppendLine($"<div style=\"font-size:11px;color:#71717a;font-family:monospace\">Hash SHA-256: {H(ass.HashAssinatura)}</div>");
+                sb.AppendLine("</div>");
+                if (!string.IsNullOrWhiteSpace(ass.AssinaturaBase64))
+                {
+                    sb.AppendLine($"<div style=\"border:1px dashed #d4d4d8;border-radius:8px;padding:10px 18px;background:#fafafa;text-align:center\">");
+                    sb.AppendLine($"<img src=\"{H(ass.AssinaturaBase64)}\" alt=\"Assinatura digital\" style=\"max-height:80px;max-width:260px;display:block;margin:0 auto 4px\"/>");
+                    sb.AppendLine("<div style=\"font-size:11px;color:#71717a\">Assinatura Digital Registrada</div></div>");
+                }
+                sb.AppendLine("</div></div>");
+            }
+
+            sb.AppendLine("</div>");
             sb.AppendLine("<script>");
             sb.AppendLine("(function(){var v=document.getElementById('vid'),dl=document.getElementById('btn-dl-video');if(!v)return;var s=v.getAttribute('src')||'';if(s.indexOf('data:video/')===0){try{var p=s.split(','),m=p[0].match(/:(.*?);/)[1],b=atob(p[1]),u=new Uint8Array(b.length);for(var i=0;i<b.length;i++)u[i]=b.charCodeAt(i);var bu=URL.createObjectURL(new Blob([u],{type:m}));v.src=bu;if(dl)dl.href=bu;}catch(e){if(dl)dl.href=s;}}})();");
             sb.AppendLine("function compartilharRelatorio(btn){var u=(location.protocol==='file:'&&btn.dataset.shareUrl)?btn.dataset.shareUrl:window.location.href;if(navigator.clipboard)navigator.clipboard.writeText(u);btn.innerText='Link copiado!';}");
@@ -848,14 +1061,66 @@ namespace QoreAnalytics.Applications.Services
             return sb.ToString();
         }
 
+        public async Task<string?> GarantirArquivoVideoLocalAsync(int execucaoId, CancellationToken ct = default)
+        {
+            try
+            {
+                var pasta = _executor.ObterPastaEvidencias(execucaoId);
+                Directory.CreateDirectory(pasta);
+                var videoPath = Path.Combine(pasta, "video.webm");
+
+                if (File.Exists(videoPath) && new FileInfo(videoPath).Length > 0)
+                {
+                    return videoPath;
+                }
+
+                // Restaura exclusivamente o vídeo desta própria execução a partir do backup no PostgreSQL
+                var base64Banco = await _repositorio.ObterVideoBase64BackupAsync(execucaoId, ct);
+                if (!string.IsNullOrWhiteSpace(base64Banco))
+                {
+                    var bytesBanco = Convert.FromBase64String(base64Banco);
+                    if (bytesBanco.Length > 0)
+                    {
+                        await File.WriteAllBytesAsync(videoPath, bytesBanco, ct);
+                        return videoPath;
+                    }
+                }
+
+                return null;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        private static async Task<string?> TentarLerVideoBase64DiscoAsync(string pastaEvidencias)
+        {
+            const long limiteBytesVideoEmbutido = 25_000_000;
+            try
+            {
+                var videoPath = Path.Combine(pastaEvidencias, "video.webm");
+                if (!File.Exists(videoPath)) return null;
+
+                var info = new FileInfo(videoPath);
+                if (info.Length is <= 0 or > limiteBytesVideoEmbutido) return null;
+
+                var bytes = await File.ReadAllBytesAsync(videoPath);
+                return Convert.ToBase64String(bytes);
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
         private async Task<string?> TentarCarregarVideoDataUriAsync(int execucaoId, CancellationToken ct)
         {
             const long limiteBytesVideoEmbutido = 35_000_000;
             try
             {
-                var pasta = _executor.ObterPastaEvidencias(execucaoId);
-                var videoPath = Path.Combine(pasta, "video.webm");
-                if (!File.Exists(videoPath)) return null;
+                var videoPath = await GarantirArquivoVideoLocalAsync(execucaoId, ct);
+                if (string.IsNullOrWhiteSpace(videoPath) || !File.Exists(videoPath)) return null;
 
                 var info = new FileInfo(videoPath);
                 if (info.Length is <= 0 or > limiteBytesVideoEmbutido) return null;
@@ -885,20 +1150,6 @@ namespace QoreAnalytics.Applications.Services
                 return limpa;
             }
 
-            var doPrompt = PassosTesteService.ExtrairUrlAlvoDoTexto(prompt);
-            if (!string.IsNullOrWhiteSpace(doPrompt)) return doPrompt;
-
-            if (passos != null)
-            {
-                foreach (var p in passos)
-                {
-                    var doPasso = PassosTesteService.ExtrairUrlAlvoDoTexto(p.Alvo)
-                        ?? PassosTesteService.ExtrairUrlAlvoDoTexto(p.DadosTeste)
-                        ?? PassosTesteService.ExtrairUrlAlvoDoTexto(p.Descricao);
-                    if (!string.IsNullOrWhiteSpace(doPasso)) return doPasso;
-                }
-            }
-
             if (projetoId is > 0 && _projetoRepository != null)
             {
                 try
@@ -913,6 +1164,26 @@ namespace QoreAnalytics.Applications.Services
             }
 
             return urlAlvoInformada ?? string.Empty;
+        }
+
+        private static (string Data, string Hora, string DataHora) FormatarDataHoraCurtaBrasilia(DateTime dataUtc)
+        {
+            TimeZoneInfo tz;
+            try
+            {
+                tz = TimeZoneInfo.FindSystemTimeZoneById(
+                    OperatingSystem.IsWindows() ? "E. South America Standard Time" : "America/Sao_Paulo");
+            }
+            catch
+            {
+                tz = TimeZoneInfo.CreateCustomTimeZone("BRT", TimeSpan.FromHours(-3), "Brasília", "Brasília");
+            }
+
+            var utc = dataUtc.Kind == DateTimeKind.Utc ? dataUtc : DateTime.SpecifyKind(dataUtc, DateTimeKind.Utc);
+            var local = TimeZoneInfo.ConvertTimeFromUtc(utc, tz);
+            var dataStr = local.ToString("dd/MM/yyyy");
+            var horaStr = local.ToString("HH:mm");
+            return (dataStr, horaStr, $"{dataStr} às {horaStr}");
         }
 
         private static string FormatarDuracaoRelatorio(long duracaoMs)

@@ -141,19 +141,23 @@ Regras:
                 ? $"Execução E2E #{execucaoId}"
                 : request.Titulo.Trim();
 
-            var passosIniciais = request.Passos.Select((p, idx) => new ResultadoPassoMcpDto
+            var passosIniciais = request.Passos.Select((p, idx) =>
             {
-                Id = p.Id > 0 ? p.Id : idx + 1,
-                Codigo = $"TC-{idx + 1:D2}",
-                Titulo = p.Titulo,
-                Tipo = "Funcional",
-                Acao = p.Acao,
-                Alvo = p.Alvo,
-                DadosTeste = p.DadosTeste,
-                Descricao = p.Descricao,
-                ResultadoEsperado = p.ResultadoEsperado,
-                CriterioMinimo = p.CriterioMinimo,
-                Status = "Pendente"
+                var numero = p.Id > 0 ? p.Id : idx + 1;
+                return new ResultadoPassoMcpDto
+                {
+                    Id = numero,
+                    Codigo = p.ObterCodigo(idx + 1),
+                    Titulo = p.ObterTituloNormalizado(idx + 1),
+                    Tipo = "Funcional",
+                    Acao = p.ObterAcaoNormalizada(),
+                    Alvo = p.Alvo,
+                    DadosTeste = p.DadosTeste,
+                    Descricao = p.Descricao,
+                    ResultadoEsperado = p.ResultadoEsperado,
+                    CriterioMinimo = p.CriterioMinimo,
+                    Status = "Pendente"
+                };
             }).ToList();
 
             var relatorio = new RelatorioExecucaoMcpDto
@@ -231,10 +235,11 @@ Regras:
                 {
                     var passo = request.Passos[idx];
                     var numeroPasso = idx + 1;
-                    var codigo = $"TC-{numeroPasso:D2}";
+                    var codigo = passo.ObterCodigo(numeroPasso);
+                    var tituloPasso = passo.ObterTituloNormalizado(numeroPasso);
 
                     _store.Atualizar(execucaoId, r => r.Passos[idx].Status = "Executando");
-                    _store.AdicionarLog(execucaoId, $"[{codigo}] Iniciando: {passo.Titulo}");
+                    _store.AdicionarLog(execucaoId, $"[{codigo}] Iniciando: {tituloPasso}");
 
                     if (videoAtivo)
                     {
@@ -563,11 +568,13 @@ Regras:
         private static string MontarObjetivoDoPasso(PassoTesteDto passo, string codigo)
         {
             var sb = new StringBuilder();
-            sb.AppendLine($"CASO DE TESTE ATUAL: {codigo} - {passo.Titulo}");
+            var titulo = passo.ObterTituloNormalizado(passo.Id > 0 ? passo.Id : 1);
+            var acao = passo.ObterAcaoNormalizada();
+            sb.AppendLine($"CASO DE TESTE ATUAL: {codigo} - {titulo}");
             if (!string.IsNullOrWhiteSpace(passo.DadosTeste))
                 sb.AppendLine($"Dados de teste: {passo.DadosTeste}");
-            sb.AppendLine($"Ação sugerida: {passo.Acao} | Alvo sugerido: {passo.Alvo}");
-            sb.AppendLine($"Instrução a executar: {passo.Descricao}");
+            sb.AppendLine($"Ação sugerida: {acao} | Alvo sugerido: {passo.Alvo}");
+            sb.AppendLine($"Instrução a executar: {(!string.IsNullOrWhiteSpace(passo.Descricao) ? passo.Descricao : titulo)}");
             sb.AppendLine($"Resultado esperado para APROVAR: {passo.ResultadoEsperado}");
 
             if (passo.CriterioMinimo && !string.IsNullOrWhiteSpace(passo.ResultadoEsperado))
