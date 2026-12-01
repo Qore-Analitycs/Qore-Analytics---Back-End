@@ -1,4 +1,5 @@
 using QoreAnalytics.Applications.Conversoes;
+using QoreAnalytics.DTOs.PaginadoDto;
 using QoreAnalytics.DTOs.ProjetoDTO;
 using QoreAnalytics.Enums;
 using QoreAnalytics.Exceptions;
@@ -20,17 +21,33 @@ namespace QoreAnalytics.Applications.Services
             _empresaRepository = empresaRepository;
         }
 
-        public List<LerProjetosDTO> Listar(
-            string? nome = null,
-            string? empresa = null,
-            int? empresaId = null,
-            bool? status = null)
+        public PaginadoDto<LerProjetosDTO> Listar(
+     string? nome = null,
+     string? empresa = null,
+     int? empresaId = null,
+     bool? status = null,
+     int? pagina = null,
+     int? tamanhoPagina = null)
         {
-            List<TbProjeto> listaBanco = _projetoRepository.Listar();
+            int paginaAtual = Math.Max(pagina ?? 1, 1);
+            int tamanho = Math.Clamp(tamanhoPagina ?? 10, 1, 100);
+
+            // resolve o filtro de empresa para um id (o filtro roda no banco)
+            int? empresaFiltroId = empresaId > 0 ? empresaId : null;
+
+            if (empresaFiltroId == null && !string.IsNullOrWhiteSpace(empresa))
+            {
+                var empFiltro = _empresaRepository.ObterPorReferencia(empresa);
+                empresaFiltroId = empFiltro?.Id ?? -1; // -1: empresa não existe, não casa com nenhum projeto
+            }
+
+            var (listaBanco, total) = _projetoRepository.Listar(nome, empresaFiltroId, status, paginaAtual, tamanho);
+
+            // metadados só dos itens da página
             var metadados = _projetoRepository.ObterMetadadosProjetos(listaBanco);
             var empresasPorId = _empresaRepository.Listar().ToDictionary(e => e.Id);
 
-            var projetos = listaBanco.Select(p =>
+            var itens = listaBanco.Select(p =>
             {
                 var (empId, empNomeMeta, ativo) = metadados.TryGetValue(p.Id, out var m)
                     ? m
@@ -41,40 +58,16 @@ namespace QoreAnalytics.Applications.Services
                     : empNomeMeta;
 
                 return ProjetoParaDTO.ConverterParaDto(p, empId, empNome, ativo);
-            });
+            }).ToList();
 
-            if (!string.IsNullOrWhiteSpace(nome))
+            return new PaginadoDto<LerProjetosDTO>
             {
-                var termo = nome.Trim();
-                projetos = projetos.Where(p => p.Nome.Contains(termo, StringComparison.OrdinalIgnoreCase));
-            }
-
-            if (empresaId.HasValue && empresaId.Value > 0)
-            {
-                projetos = projetos.Where(p => p.EmpresaId == empresaId.Value);
-            }
-            else if (!string.IsNullOrWhiteSpace(empresa))
-            {
-                var empFiltro = _empresaRepository.ObterPorReferencia(empresa);
-                if (empFiltro != null)
-                {
-                    projetos = projetos.Where(p => p.EmpresaId == empFiltro.Id);
-                }
-                else
-                {
-                    var termoEmp = empresa.Trim();
-                    projetos = projetos.Where(p => p.Empresa.Contains(termoEmp, StringComparison.OrdinalIgnoreCase));
-                }
-            }
-
-            if (status.HasValue)
-            {
-                projetos = projetos.Where(p => p.Ativo == status.Value);
-            }
-
-            return projetos.ToList();
+                //Pagina = paginaAtual,
+                //TamanhoPagina = tamanho,
+                TotalItens = total,
+                Itens = itens
+            };
         }
-
         public LerProjetosDTO ObterPorId(int id)
         {
             TbProjeto projeto = ObterProjetoOuFalhar(id);

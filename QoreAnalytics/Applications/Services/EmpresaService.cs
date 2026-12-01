@@ -23,7 +23,8 @@ namespace QoreAnalytics.Applications.Services
         {
             var empresas = _empresaRepository.Listar();
             var empresasPorId = empresas.ToDictionary(e => e.Id);
-            var projetos = _projetoRepository.Listar();
+            var (projetos, _) = _projetoRepository.Listar(
+    nome: null, empresaId: null, status: null, pagina: 1, tamanhoPagina: int.MaxValue);
             var metadados = _projetoRepository.ObterMetadadosProjetos(projetos);
 
             var projetosPorEmpresa = projetos

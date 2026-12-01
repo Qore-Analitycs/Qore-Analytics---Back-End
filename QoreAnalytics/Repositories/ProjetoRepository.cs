@@ -1,5 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using QoreAnalytics.Context;
+using QoreAnalytics.DTOs.PaginadoDto;
+using QoreAnalytics.DTOs.ProjetoDTO;
 using QoreAnalytics.Enums;
 using QoreAnalytics.Interfaces;
 using QoreAnalytics.Models;
@@ -15,17 +17,36 @@ namespace QoreAnalytics.Repositories
             _context = context;
         }
 
-        public List<TbProjeto> Listar()
+        public (List<TbProjeto> Itens, int Total) Listar(
+    string? nome, int? empresaId, bool? status, int pagina, int tamanhoPagina)
         {
             ExecucaoRepositorio.GarantirSchemaAtualizado(_context);
 
-            return _context.TbProjetos
+            var query = _context.TbProjetos.AsNoTracking().AsQueryable();
+
+            if (!string.IsNullOrWhiteSpace(nome))
+                query = query.Where(p => EF.Functions.ILike(p.Nome, $"%{nome.Trim()}%"));
+
+            if (empresaId.HasValue)
+                query = query.Where(p => p.EmpresaId == empresaId.Value);
+
+            if (status.HasValue)
+                query = query.Where(p => p.Ativo == status.Value);
+
+            var total = query.Count(); // com filtros, antes do Skip/Take
+
+            var itens = query
                 .Include(p => p.EmpresaNavigation)
                 .Include(p => p.Usuarios)
                     .ThenInclude(u => u.Perfil)
-                .AsNoTracking()
+                .AsSplitQuery()
                 .OrderByDescending(p => p.CriadoEm)
+                .ThenBy(p => p.Id)
+                .Skip((pagina - 1) * tamanhoPagina)
+                .Take(tamanhoPagina)
                 .ToList();
+
+            return (itens, total);
         }
 
         public TbProjeto? ObterPorId(int id)

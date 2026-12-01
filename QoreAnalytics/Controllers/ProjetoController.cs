@@ -24,11 +24,11 @@ namespace QoreAnalytics.Controllers
             [FromQuery] string? empresa = null,
             [FromQuery] int? empresaId = null,
             [FromQuery] bool? status = null,
-            [FromQuery] bool? ativo = null)
+            [FromQuery] bool? ativo = null, [FromQuery] int? pagina = null, [FromQuery] int? tamanhoPagina = null)
         {
             var termoBusca = !string.IsNullOrWhiteSpace(nome) ? nome : busca;
             var filtroStatus = status ?? ativo;
-            var projetos = _service.Listar(termoBusca, empresa, empresaId, filtroStatus);
+            var projetos = _service.Listar(termoBusca, empresa, empresaId, filtroStatus, pagina, tamanhoPagina);
             return Ok(projetos);
         }
 
