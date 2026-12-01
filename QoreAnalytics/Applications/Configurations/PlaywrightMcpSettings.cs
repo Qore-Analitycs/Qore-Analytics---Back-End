@@ -11,5 +11,6 @@
         public string ViewportSize { get; set; } = "1280x720";
         public string Capabilities { get; set; } = "devtools";
         public bool Isolated { get; set; } = true;
+        public bool AllowUnrestrictedFileAccess { get; set; } = true;
     }
 }

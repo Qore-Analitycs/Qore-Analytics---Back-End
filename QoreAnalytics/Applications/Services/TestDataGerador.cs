@@ -7,7 +7,7 @@ namespace QoreAnalytics.Applications.Services
     /// </summary>
     public static class TestDataGerador
     {
-        public static string GerarBlocoPrompt(int execucaoId)
+        public static string GerarBlocoPrompt(int execucaoId, string? caminhoImagemFixaBot = null)
         {
             var sufixo = $"{Math.Abs(execucaoId % 1000):D3}{DateTime.UtcNow:HHmmss}";
             var cpf = GerarCpfValido(execucaoId + DateTime.UtcNow.Second * 37);
@@ -22,6 +22,10 @@ namespace QoreAnalytics.Applications.Services
             sb.AppendLine($"- E-mail único: qa.teste.{sufixo}@qoreanalytics.com.br | Senha padrão: Qore@2026!");
             sb.AppendLine($"- CPF válido: {cpf} | Telefone: (11) 98765-4321 | Data nascimento: 1996-05-15 (15/05/1996)");
             sb.AppendLine($"- Datas calculadas: Ontem={ontem:yyyy-MM-dd} ({ontem:dd/MM/yyyy}) | Hoje={hoje:yyyy-MM-dd} ({hoje:dd/MM/yyyy}) | Amanhã={amanha:yyyy-MM-dd} ({amanha:dd/MM/yyyy}) | Próxima semana={proximaSemana:yyyy-MM-dd} ({proximaSemana:dd/MM/yyyy})");
+            if (!string.IsNullOrWhiteSpace(caminhoImagemFixaBot))
+            {
+                sb.AppendLine($"- IMAGEM FIXA DO BOT PARA TODOS OS UPLOADS (\"Eu estou testando\"): {caminhoImagemFixaBot}");
+            }
             return sb.ToString();
         }
 
