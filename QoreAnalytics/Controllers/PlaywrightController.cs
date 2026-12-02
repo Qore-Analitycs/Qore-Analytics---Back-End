@@ -139,7 +139,7 @@ namespace QoreAnalytics.Controllers
             [FromQuery] int? projetoId = null,
             [FromQuery] Guid? usuarioId = null,
             [FromQuery] Guid? executadoPorId = null,
-            CancellationToken ct = default)
+            CancellationToken ct = default, [FromQuery] int? pagina = null, [FromQuery] int? tamanhoPagina = null)
         {
             return await ExecutarSeguroAsync(async () =>
             {
@@ -149,7 +149,7 @@ namespace QoreAnalytics.Controllers
                     projetoId,
                     filtroAutor,
                     filtro.ProjetosPermitidos,
-                    ct);
+                    ct, pagina, tamanhoPagina);
                 return Ok(execucoes);
             });
         }

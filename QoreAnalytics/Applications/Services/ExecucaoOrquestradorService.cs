@@ -1,3 +1,4 @@
+using QoreAnalytics.DTOs.PaginadoDto;
 using QoreAnalytics.DTOs.PlanosTesteDto.GerarPlanoTesteDto;
 using QoreAnalytics.DTOs.PlaywrightDto;
 using QoreAnalytics.Enums;
@@ -192,16 +193,23 @@ namespace QoreAnalytics.Applications.Services
         /// <summary>
         /// ListAll unificado: mescla execuções ao vivo (em memória) com o histórico completo do PostgreSQL.
         /// </summary>
-        public async Task<List<ExecucaoResumoDto>> ListarExecucoesAsync(
+        public async Task<PaginadoDto<ExecucaoResumoDto>> ListarExecucoesAsync(
             int? projetoId,
             Guid? usuarioId,
-            IReadOnlyList<int>? projetosPermitidos = null,
-            CancellationToken ct = default)
+            IReadOnlyList<int>? projetosPermitidos ,
+            CancellationToken ct = default, int? pagina = 1, int? tamanhoPagina = 10)
         {
             if (projetosPermitidos is { Count: 0 })
             {
-                return new List<ExecucaoResumoDto>();
+                return new PaginadoDto<ExecucaoResumoDto>
+                {
+                    TotalItens = 0,
+                    Itens = new List<ExecucaoResumoDto>()
+                };
             }
+
+            int paginaAtual = Math.Max(pagina ?? 1, 1);
+            int tamanho = Math.Clamp(tamanhoPagina ?? 10, 1, 100);
 
             var persistidas = await _repositorio.ListarExecucoesAsync(projetoId, usuarioId, projetosPermitidos, ct);
             var porId = persistidas.ToDictionary(x => x.ExecucaoId);
@@ -226,9 +234,21 @@ namespace QoreAnalytics.Applications.Services
                 }
             }
 
-            return porId.Values
-                .OrderByDescending(x => x.IniciadoEm)
-                .ToList();
+            var ordenadas = porId.Values
+       .OrderByDescending(x => x.IniciadoEm)
+       .ThenBy(x => x.ExecucaoId) // desempate: ordem estável entre páginas
+       .ToList();
+
+            return new PaginadoDto<ExecucaoResumoDto>
+            {
+                //Pagina = paginaAtual,
+                //TamanhoPagina = tamanho,
+                TotalItens = ordenadas.Count,
+                Itens = ordenadas
+            .Skip((paginaAtual - 1) * tamanho)
+            .Take(tamanho)
+            .ToList()
+            };
         }
 
         /// <summary>
