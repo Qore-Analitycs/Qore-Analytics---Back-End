@@ -100,8 +100,8 @@ namespace QoreAnalytics.Interfaces
         Task<PlanoListAllDto> SalvarPlanoRoteiroAsync(SalvarRoteiroDbCommand command, CancellationToken ct = default);
         Task AtualizarPassoExecucaoAsync(AtualizarPassoExecucaoDbCommand command, CancellationToken ct = default);
         Task<string> FinalizarExecucaoAsync(FinalizarExecucaoDbCommand command, CancellationToken ct = default);
-        Task<List<ExecucaoResumoDto>> ListarExecucoesAsync(int? projetoId, Guid? usuarioId, CancellationToken ct = default);
-        Task<List<HistoricoLogTesteDto>> ListarHistoricoLogsAsync(int? projetoId, Guid? usuarioId, CancellationToken ct = default);
+        Task<List<ExecucaoResumoDto>> ListarExecucoesAsync(int? projetoId, Guid? usuarioId, IReadOnlyList<int>? projetosPermitidos = null, CancellationToken ct = default);
+        Task<List<HistoricoLogTesteDto>> ListarHistoricoLogsAsync(int? projetoId, Guid? usuarioId, IReadOnlyList<int>? projetosPermitidos = null, CancellationToken ct = default);
         Task<RelatorioExecucaoMcpDto?> ObterExecucaoDetalhadaAsync(int execucaoId, CancellationToken ct = default);
         Task<AvaliacaoDodDto> RegistrarAvaliacaoDodAsync(RegistrarAvaliacaoDodDbCommand command, CancellationToken ct = default);
         Task<List<PlanoListAllDto>> ListarPlanosAsync(int? projetoId, CancellationToken ct = default);

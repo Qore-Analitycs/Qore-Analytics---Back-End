@@ -1,8 +1,10 @@
 using Microsoft.AspNetCore.Mvc;
 using QoreAnalytics.Applications.Services;
+using QoreAnalytics.DTOs.PaginadoDto;
 using QoreAnalytics.DTOs.ProjetoDTO;
 using QoreAnalytics.Enums;
 using QoreAnalytics.Exceptions;
+using QoreAnalytics.Interfaces;
 
 namespace QoreAnalytics.Controllers
 {
@@ -11,31 +13,54 @@ namespace QoreAnalytics.Controllers
     public class ProjetoController : ControllerBase
     {
         private readonly ProjetoService _service;
+        private readonly IProjetoAcessoService _acessoService;
 
-        public ProjetoController(ProjetoService service)
+        public ProjetoController(
+            ProjetoService service,
+            IProjetoAcessoService acessoService)
         {
             _service = service;
+            _acessoService = acessoService;
         }
 
         [HttpGet]
-        public ActionResult<List<LerProjetosDTO>> Listar(
+        public ActionResult<PaginadoDto<LerProjetosDTO>> Listar(
             [FromQuery] string? nome = null,
             [FromQuery] string? busca = null,
             [FromQuery] string? empresa = null,
             [FromQuery] int? empresaId = null,
             [FromQuery] bool? status = null,
-            [FromQuery] bool? ativo = null, [FromQuery] int? pagina = null, [FromQuery] int? tamanhoPagina = null)
+            [FromQuery] bool? ativo = null,
+            [FromQuery] int? pagina = null,
+            [FromQuery] int? tamanhoPagina = null,
+            [FromQuery] Guid? usuarioId = null)
         {
-            var termoBusca = !string.IsNullOrWhiteSpace(nome) ? nome : busca;
-            var filtroStatus = status ?? ativo;
-            var projetos = _service.Listar(termoBusca, empresa, empresaId, filtroStatus, pagina, tamanhoPagina);
-            return Ok(projetos);
+            return Executar(() =>
+            {
+                var filtro = _acessoService.ResolverFiltro(User, null, usuarioId);
+                var termoBusca = !string.IsNullOrWhiteSpace(nome) ? nome : busca;
+                var filtroStatus = status ?? ativo;
+                var projetos = _service.Listar(
+                    termoBusca,
+                    empresa,
+                    empresaId,
+                    filtroStatus,
+                    pagina,
+                    tamanhoPagina,
+                    filtro.ProjetosPermitidos);
+                return Ok(projetos);
+            });
         }
 
         [HttpGet("{id}")]
-        public ActionResult<LerProjetosDTO> ObterPorId(int id)
+        public ActionResult<LerProjetosDTO> ObterPorId(int id, [FromQuery] Guid? usuarioId = null)
         {
-            return Executar(() => Ok(_service.ObterPorId(id)));
+            return Executar(() =>
+            {
+                var escopo = _acessoService.ResolverEscopo(User, usuarioId);
+                _acessoService.GarantirAcessoProjeto(escopo, id);
+                return Ok(_service.ObterPorId(id));
+            });
         }
 
         [HttpPost]
@@ -105,6 +130,10 @@ namespace QoreAnalytics.Controllers
             try
             {
                 return acao();
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new { mensagem = ex.Message });
             }
             catch (KeyNotFoundException ex)
             {

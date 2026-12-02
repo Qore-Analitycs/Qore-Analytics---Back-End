@@ -102,11 +102,12 @@ namespace QoreAnalytics.Controllers
         }
 
         [HttpPatch("usuarios/{id}/projeto")]
+        [HttpPatch("usuarios/{id}/projetos")]
         public ActionResult<ListarUsuarioDto> AlterarProjetoUsuario(Guid id, [FromBody] AlterarProjetoUsuarioDto dto)
         {
             try
             {
-                var atualizado = _userService.AlterarProjetoUsuario(id, dto.ProjetoId);
+                var atualizado = _userService.AlterarProjetoUsuario(id, dto?.ProjetoId, dto?.ProjetosIds);
                 return Ok(atualizado);
             }
             catch (KeyNotFoundException e)

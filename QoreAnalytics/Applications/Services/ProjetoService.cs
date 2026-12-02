@@ -12,22 +12,26 @@ namespace QoreAnalytics.Applications.Services
     {
         private readonly IProjetoRepository _projetoRepository;
         private readonly IEmpresaRepository _empresaRepository;
+        private readonly ExecucaoAoVivoStore? _liveStore;
 
         public ProjetoService(
             IProjetoRepository projetoRepository,
-            IEmpresaRepository empresaRepository)
+            IEmpresaRepository empresaRepository,
+            ExecucaoAoVivoStore? liveStore = null)
         {
             _projetoRepository = projetoRepository;
             _empresaRepository = empresaRepository;
+            _liveStore = liveStore;
         }
 
         public PaginadoDto<LerProjetosDTO> Listar(
-     string? nome = null,
-     string? empresa = null,
-     int? empresaId = null,
-     bool? status = null,
-     int? pagina = null,
-     int? tamanhoPagina = null)
+            string? nome = null,
+            string? empresa = null,
+            int? empresaId = null,
+            bool? status = null,
+            int? pagina = null,
+            int? tamanhoPagina = null,
+            IReadOnlyList<int>? projetosPermitidos = null)
         {
             int paginaAtual = Math.Max(pagina ?? 1, 1);
             int tamanho = Math.Clamp(tamanhoPagina ?? 10, 1, 100);
@@ -41,10 +45,17 @@ namespace QoreAnalytics.Applications.Services
                 empresaFiltroId = empFiltro?.Id ?? -1; // -1: empresa não existe, não casa com nenhum projeto
             }
 
-            var (listaBanco, total) = _projetoRepository.Listar(nome, empresaFiltroId, status, paginaAtual, tamanho);
+            var (listaBanco, total) = _projetoRepository.Listar(
+                nome,
+                empresaFiltroId,
+                status,
+                paginaAtual,
+                tamanho,
+                projetosPermitidos);
 
-            // metadados só dos itens da página
+            // metadados e telemetria só dos itens da página
             var metadados = _projetoRepository.ObterMetadadosProjetos(listaBanco);
+            var telemetrias = _projetoRepository.ObterTelemetriaProjetos(listaBanco);
             var empresasPorId = _empresaRepository.Listar().ToDictionary(e => e.Id);
 
             var itens = listaBanco.Select(p =>
@@ -57,13 +68,14 @@ namespace QoreAnalytics.Applications.Services
                     ? empReg.Nome
                     : empNomeMeta;
 
-                return ProjetoParaDTO.ConverterParaDto(p, empId, empNome, ativo);
+                telemetrias.TryGetValue(p.Id, out var telemetria);
+                telemetria = EnriquecerTelemetriaComLive(p.Id, telemetria);
+
+                return ProjetoParaDTO.ConverterParaDto(p, empId, empNome, ativo, telemetria);
             }).ToList();
 
             return new PaginadoDto<LerProjetosDTO>
             {
-                //Pagina = paginaAtual,
-                //TamanhoPagina = tamanho,
                 TotalItens = total,
                 Itens = itens
             };
@@ -215,7 +227,30 @@ namespace QoreAnalytics.Applications.Services
         {
             var meta = _projetoRepository.ObterMetadadosProjeto(projeto);
             var nomeEmpresa = _empresaRepository.ObterPorId(meta.EmpresaId)?.Nome ?? meta.EmpresaNome;
-            return ProjetoParaDTO.ConverterParaDto(projeto, meta.EmpresaId, nomeEmpresa, meta.Ativo);
+            var telemetrias = _projetoRepository.ObterTelemetriaProjetos(new[] { projeto });
+            telemetrias.TryGetValue(projeto.Id, out var telemetria);
+            telemetria = EnriquecerTelemetriaComLive(projeto.Id, telemetria);
+            return ProjetoParaDTO.ConverterParaDto(projeto, meta.EmpresaId, nomeEmpresa, meta.Ativo, telemetria);
+        }
+
+        private ProjetoTelemetriaRegistro? EnriquecerTelemetriaComLive(
+            int projetoId,
+            ProjetoTelemetriaRegistro? telemetria)
+        {
+            if (_liveStore == null) return telemetria;
+
+            var emExecucao = _liveStore.ListarSnapshots().Any(s =>
+                s.ProjetoId == projetoId &&
+                (string.Equals(s.StatusGeral, "Executando", StringComparison.OrdinalIgnoreCase) ||
+                 string.Equals(s.StatusGeral, "Pendente", StringComparison.OrdinalIgnoreCase)));
+
+            if (!emExecucao) return telemetria;
+
+            telemetria ??= new ProjetoTelemetriaRegistro { ProjetoId = projetoId };
+            telemetria.EmExecucao = true;
+            telemetria.BadgeStatus = "Operacional";
+            telemetria.NivelSaude = "azul";
+            return telemetria;
         }
 
         private void ValidarNome(string nome, int? idProjetoAtual)
@@ -274,12 +309,14 @@ namespace QoreAnalytics.Applications.Services
             }
 
             var vinculosExistentes = _projetoRepository.ObterVinculosDeUsuarios(idsDistintos);
-            var conflito = vinculosExistentes.FirstOrDefault(v => !projetoIdAtual.HasValue || v.ProjetoId != projetoIdAtual.Value);
+            var conflito = vinculosExistentes.FirstOrDefault(v =>
+                v.Usuario?.Perfil?.Nome == TpPerfilUsuario.DEV
+                && (!projetoIdAtual.HasValue || v.ProjetoId != projetoIdAtual.Value));
             if (conflito != null)
             {
                 var nomeUsuario = conflito.Usuario?.Nome ?? conflito.UsuarioId.ToString();
                 var nomeProjeto = conflito.Projeto?.Nome ?? $"#{conflito.ProjetoId}";
-                throw new DomainException($"O usuário '{nomeUsuario}' já está vinculado ao projeto '{nomeProjeto}'. Um usuário só pode pertencer a um único projeto.");
+                throw new DomainException($"O usuário DEV '{nomeUsuario}' já está vinculado ao projeto '{nomeProjeto}'. Usuários DEV só podem pertencer a um único projeto (QA e ADMIN podem estar em vários projetos).");
             }
 
             return usuariosEncontrados;

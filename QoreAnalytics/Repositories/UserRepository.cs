@@ -58,28 +58,66 @@ namespace QoreAnalytics.Repositories
             _context.SaveChanges();
         }
 
+        public TbPerfi? ObterPerfilPorId(short perfilId)
+        {
+            return _context.TbPerfis.AsNoTracking().FirstOrDefault(p => p.Id == perfilId);
+        }
+
         public bool ProjetoExiste(int projetoId)
         {
             ExecucaoRepositorio.GarantirSchemaAtualizado(_context);
             return _context.TbProjetos.AsNoTracking().Any(p => p.Id == projetoId);
         }
 
-        public void DefinirProjetoUnico(Guid usuarioId, int? projetoId)
+        public HashSet<int> ObterProjetosExistentes(IEnumerable<int> projetoIds)
         {
             ExecucaoRepositorio.GarantirSchemaAtualizado(_context);
+            var ids = projetoIds.Where(id => id > 0).Distinct().ToList();
+            if (ids.Count == 0)
+            {
+                return new HashSet<int>();
+            }
+
+            return _context.TbProjetos
+                .AsNoTracking()
+                .Where(p => ids.Contains(p.Id))
+                .Select(p => p.Id)
+                .ToHashSet();
+        }
+
+        public void DefinirProjetoUnico(Guid usuarioId, int? projetoId)
+        {
+            DefinirProjetosUsuario(
+                usuarioId,
+                projetoId is > 0 ? new[] { projetoId.Value } : Array.Empty<int>());
+        }
+
+        public void DefinirProjetosUsuario(Guid usuarioId, IEnumerable<int> projetoIds)
+        {
+            ExecucaoRepositorio.GarantirSchemaAtualizado(_context);
+
+            var idsValidos = projetoIds
+                .Where(id => id > 0)
+                .Distinct()
+                .ToList();
 
             _context.TbProjetosUsuarios
                 .Where(pu => pu.UsuarioId == usuarioId)
                 .ExecuteDelete();
 
-            if (projetoId is > 0)
+            if (idsValidos.Count > 0)
             {
-                _context.TbProjetosUsuarios.Add(new TbProjetosUsuario
+                var agora = DateTime.UtcNow;
+                foreach (var projetoId in idsValidos)
                 {
-                    ProjetoId = projetoId.Value,
-                    UsuarioId = usuarioId,
-                    AtribuidoEm = DateTime.UtcNow
-                });
+                    _context.TbProjetosUsuarios.Add(new TbProjetosUsuario
+                    {
+                        ProjetoId = projetoId,
+                        UsuarioId = usuarioId,
+                        AtribuidoEm = agora
+                    });
+                }
+
                 _context.SaveChanges();
             }
         }
@@ -151,9 +189,11 @@ namespace QoreAnalytics.Repositories
                 TotalItens = total,
                 Itens = itens.Select(u =>
                 {
-                    var vinculo = u.TbProjetosUsuarios
+                    var vinculos = u.TbProjetosUsuarios
                         .OrderByDescending(pu => pu.AtribuidoEm)
-                        .FirstOrDefault();
+                        .ThenBy(pu => pu.ProjetoId)
+                        .ToList();
+                    var vinculo = vinculos.FirstOrDefault();
 
                     return new ListarUsuarioDto
                     {
@@ -164,6 +204,14 @@ namespace QoreAnalytics.Repositories
                         Cargo = new CargoDto { Id = u.PerfilId, Nome = u.Perfil.Nome.ToString() },
                         ProjetoId = vinculo?.ProjetoId,
                         Projeto = vinculo?.Projeto?.Nome,
+                        Projetos = vinculos
+                            .Where(v => v.Projeto != null)
+                            .Select(v => new ProjetoResumoUsuarioDto
+                            {
+                                Id = v.ProjetoId,
+                                Nome = v.Projeto.Nome
+                            })
+                            .ToList(),
                         Imagem = u.FotoCaminho != null ? $"https://localhost:7268{u.FotoCaminho}" : null
                     };
                 }).ToList()

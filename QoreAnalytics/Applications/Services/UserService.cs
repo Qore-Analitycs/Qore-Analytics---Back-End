@@ -44,9 +44,11 @@ namespace QoreAnalytics.Applications.Services
                 throw new DomainException("Usuário não encontrado.");
             }
 
-            var vinculo = usuario.TbProjetosUsuarios
+            var vinculos = usuario.TbProjetosUsuarios
                 .OrderByDescending(pu => pu.AtribuidoEm)
-                .FirstOrDefault();
+                .ThenBy(pu => pu.ProjetoId)
+                .ToList();
+            var vinculo = vinculos.FirstOrDefault();
 
             return new ListarUsuarioDto
             {
@@ -61,7 +63,15 @@ namespace QoreAnalytics.Applications.Services
                 },
                 Imagem = usuario.FotoCaminho ?? null,
                 ProjetoId = vinculo?.ProjetoId,
-                Projeto = vinculo?.Projeto?.Nome
+                Projeto = vinculo?.Projeto?.Nome,
+                Projetos = vinculos
+                    .Where(v => v.Projeto != null)
+                    .Select(v => new ProjetoResumoUsuarioDto
+                    {
+                        Id = v.ProjetoId,
+                        Nome = v.Projeto.Nome
+                    })
+                    .ToList()
             };
         }
 
@@ -73,13 +83,10 @@ namespace QoreAnalytics.Applications.Services
                 throw new DomainException("Usuário já existe.");
             }
 
-            if (criarUsuarioDto.ProjetoId.HasValue)
-            {
-                if (criarUsuarioDto.ProjetoId.Value <= 0 || !_userRepository.ProjetoExiste(criarUsuarioDto.ProjetoId.Value))
-                {
-                    throw new DomainException($"Projeto com ID {criarUsuarioDto.ProjetoId.Value} não foi encontrado.");
-                }
-            }
+            var projetosAtribuir = ResolverProjetosAtribuicao(
+                criarUsuarioDto.PerfilId,
+                criarUsuarioDto.ProjetoId,
+                criarUsuarioDto.ProjetosIds);
 
             var novoUsuario = new TbUsuario
             {
@@ -92,9 +99,9 @@ namespace QoreAnalytics.Applications.Services
 
             _userRepository.CriarUsuario(novoUsuario);
 
-            if (criarUsuarioDto.ProjetoId is > 0)
+            if (projetosAtribuir != null && projetosAtribuir.Count > 0)
             {
-                _userRepository.DefinirProjetoUnico(novoUsuario.Id, criarUsuarioDto.ProjetoId.Value);
+                _userRepository.DefinirProjetosUsuario(novoUsuario.Id, projetosAtribuir);
             }
         }
 
@@ -131,16 +138,18 @@ namespace QoreAnalytics.Applications.Services
             if (!string.IsNullOrWhiteSpace(dto.Email))
                 usuario.Email = dto.Email;
 
+            var perfilDestinoId = dto.PerfilId is > 0 ? dto.PerfilId.Value : usuario.PerfilId;
             if (dto.PerfilId is > 0)
                 usuario.PerfilId = dto.PerfilId.Value;
 
-            if (dto.ProjetoId.HasValue)
+            var projetosAtribuir = ResolverProjetosAtribuicao(perfilDestinoId, dto.ProjetoId, dto.ProjetosIds);
+            if (projetosAtribuir == null && usuario.TbProjetosUsuarios.Count > 1)
             {
-                if (dto.ProjetoId.Value > 0 && !_userRepository.ProjetoExiste(dto.ProjetoId.Value))
-                    throw new DomainException($"Projeto com ID {dto.ProjetoId.Value} não foi encontrado.");
-
-                if (dto.ProjetoId.Value < 0)
-                    throw new DomainException("Informe um ID de projeto válido.");
+                var perfilDestino = _userRepository.ObterPerfilPorId(perfilDestinoId);
+                if (perfilDestino?.Nome == TpPerfilUsuario.DEV)
+                {
+                    throw new DomainException("Este usuário possui múltiplos projetos vinculados. Informe apenas 1 projeto antes de alterar o cargo para DEV.");
+                }
             }
 
             if (!string.IsNullOrEmpty(dto.NovaSenha))
@@ -161,27 +170,78 @@ namespace QoreAnalytics.Applications.Services
 
             _userRepository.AlterarUsuario(usuario);
 
-            if (dto.ProjetoId.HasValue)
+            if (projetosAtribuir != null)
             {
-                _userRepository.DefinirProjetoUnico(id, dto.ProjetoId.Value > 0 ? dto.ProjetoId.Value : null);
+                _userRepository.DefinirProjetosUsuario(id, projetosAtribuir);
             }
         }
 
-        public ListarUsuarioDto AlterarProjetoUsuario(Guid usuarioId, int? projetoId)
+        public ListarUsuarioDto AlterarProjetoUsuario(Guid usuarioId, int? projetoId, List<int>? projetosIds = null)
         {
             var usuario = _userRepository.ObterUsuarioPorId(usuarioId)
                 ?? throw new KeyNotFoundException("Usuário não encontrado.");
 
-            if (projetoId.HasValue && projetoId.Value != 0)
+            var projetosAtribuir = ResolverProjetosAtribuicao(usuario.PerfilId, projetoId, projetosIds)
+                ?? new List<int>();
+
+            _userRepository.DefinirProjetosUsuario(usuario.Id, projetosAtribuir);
+            return ObterUsuarioPorId(usuario.Id);
+        }
+
+        private List<int>? ResolverProjetosAtribuicao(short perfilId, int? projetoId, List<int>? projetosIds)
+        {
+            if (projetosIds == null && !projetoId.HasValue)
             {
-                if (projetoId.Value < 0 || !_userRepository.ProjetoExiste(projetoId.Value))
+                return null;
+            }
+
+            var ids = new List<int>();
+
+            if (projetosIds != null)
+            {
+                if (projetosIds.Any(id => id <= 0))
                 {
-                    throw new DomainException($"Projeto com ID {projetoId.Value} não foi encontrado.");
+                    throw new DomainException("Informe apenas IDs de projeto válidos.");
+                }
+
+                ids.AddRange(projetosIds);
+            }
+
+            if (projetoId.HasValue)
+            {
+                if (projetoId.Value < 0)
+                {
+                    throw new DomainException("Informe um ID de projeto válido.");
+                }
+
+                if (projetoId.Value > 0)
+                {
+                    ids.Add(projetoId.Value);
                 }
             }
 
-            _userRepository.DefinirProjetoUnico(usuario.Id, projetoId is > 0 ? projetoId.Value : null);
-            return ObterUsuarioPorId(usuario.Id);
+            ids = ids.Distinct().ToList();
+
+            if (ids.Count > 1)
+            {
+                var perfil = _userRepository.ObterPerfilPorId(perfilId);
+                if (perfil?.Nome == TpPerfilUsuario.DEV)
+                {
+                    throw new DomainException("Usuários DEV só podem estar vinculados a um único projeto. QA e ADMIN podem estar em vários projetos.");
+                }
+            }
+
+            if (ids.Count > 0)
+            {
+                var existentes = _userRepository.ObterProjetosExistentes(ids);
+                var naoEncontrados = ids.Where(pid => !existentes.Contains(pid)).ToList();
+                if (naoEncontrados.Count > 0)
+                {
+                    throw new DomainException($"Projeto(s) com ID {string.Join(", ", naoEncontrados)} não encontrado(s).");
+                }
+            }
+
+            return ids;
         }
 
         public async Task<string> AtualizarAsync(Guid usuarioId, IFormFile arquivo)

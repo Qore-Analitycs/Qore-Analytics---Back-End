@@ -795,24 +795,75 @@ namespace QoreAnalytics.Repositories
                 END IF;
             END $$;
 
+            DROP INDEX IF EXISTS public.uq_projetos_usuarios_usuario_unico;
+
             DELETE FROM public.tb_projetos_usuarios a
-            USING public.tb_projetos_usuarios b
+            USING public.tb_projetos_usuarios b,
+                  public.tb_usuarios u,
+                  public.tb_perfis p
             WHERE a.usuario_id = b.usuario_id
+              AND u.id = a.usuario_id
+              AND p.id = u.perfil_id
+              AND p.nome::text = 'DEV'
               AND (a.atribuido_em < b.atribuido_em
                    OR (a.atribuido_em = b.atribuido_em AND a.projeto_id < b.projeto_id));
 
-            CREATE UNIQUE INDEX IF NOT EXISTS uq_projetos_usuarios_usuario_unico
-                ON public.tb_projetos_usuarios (usuario_id);
+            CREATE OR REPLACE FUNCTION public.fn_validar_vinculo_projeto_usuario()
+            RETURNS trigger
+            LANGUAGE plpgsql
+            AS $$
+            DECLARE
+                v_perfil text;
+            BEGIN
+                SELECT p.nome::text
+                  INTO v_perfil
+                  FROM public.tb_usuarios u
+                  INNER JOIN public.tb_perfis p ON p.id = u.perfil_id
+                 WHERE u.id = NEW.usuario_id;
+
+                IF v_perfil = 'DEV' THEN
+                    PERFORM pg_advisory_xact_lock(hashtext('tb_pu_' || NEW.usuario_id::text));
+
+                    IF EXISTS (
+                        SELECT 1
+                          FROM public.tb_projetos_usuarios pu
+                         WHERE pu.usuario_id = NEW.usuario_id
+                           AND pu.projeto_id <> NEW.projeto_id
+                    ) THEN
+                        RAISE EXCEPTION 'Usuário DEV (%) só pode estar vinculado a um único projeto.', NEW.usuario_id
+                            USING ERRCODE = '23514';
+                    END IF;
+                END IF;
+
+                RETURN NEW;
+            END;
+            $$;
+
+            DROP TRIGGER IF EXISTS trg_validar_vinculo_projeto_usuario ON public.tb_projetos_usuarios;
+            CREATE TRIGGER trg_validar_vinculo_projeto_usuario
+                BEFORE INSERT OR UPDATE ON public.tb_projetos_usuarios
+                FOR EACH ROW
+                EXECUTE FUNCTION public.fn_validar_vinculo_projeto_usuario();
             """;
 
         private const string SqlVerificarSchemaPronto = """
             SELECT CASE
                 WHEN to_regclass('public.tb_empresas') IS NOT NULL
-                 AND EXISTS (
+                 AND NOT EXISTS (
                      SELECT 1
                      FROM pg_indexes
                      WHERE schemaname = 'public'
                        AND indexname = 'uq_projetos_usuarios_usuario_unico'
+                 )
+                 AND EXISTS (
+                     SELECT 1
+                     FROM pg_trigger t
+                     INNER JOIN pg_class c ON c.oid = t.tgrelid
+                     INNER JOIN pg_namespace n ON n.oid = c.relnamespace
+                     WHERE n.nspname = 'public'
+                       AND c.relname = 'tb_projetos_usuarios'
+                       AND t.tgname = 'trg_validar_vinculo_projeto_usuario'
+                       AND NOT t.tgisinternal
                  )
                 THEN 1 ELSE 0
             END AS "Value"
@@ -940,8 +991,14 @@ namespace QoreAnalytics.Repositories
         public async Task<List<ExecucaoResumoDto>> ListarExecucoesAsync(
             int? projetoId,
             Guid? usuarioId,
+            IReadOnlyList<int>? projetosPermitidos = null,
             CancellationToken ct = default)
         {
+            if (projetosPermitidos is { Count: 0 })
+            {
+                return new List<ExecucaoResumoDto>();
+            }
+
             await GarantirSchemaAtualizadoAsync(ct);
 
             var query = _context.TbExecucoesTestes
@@ -953,6 +1010,11 @@ namespace QoreAnalytics.Repositories
             if (projetoId.HasValue && projetoId.Value > 0)
             {
                 query = query.Where(e => e.PlanoTeste != null && e.PlanoTeste.ProjetoId == projetoId.Value);
+            }
+
+            if (projetosPermitidos != null)
+            {
+                query = query.Where(e => e.PlanoTeste != null && projetosPermitidos.Contains(e.PlanoTeste.ProjetoId));
             }
 
             var execucoes = await query
@@ -1081,8 +1143,14 @@ namespace QoreAnalytics.Repositories
         public async Task<List<HistoricoLogTesteDto>> ListarHistoricoLogsAsync(
             int? projetoId,
             Guid? usuarioId,
+            IReadOnlyList<int>? projetosPermitidos = null,
             CancellationToken ct = default)
         {
+            if (projetosPermitidos is { Count: 0 })
+            {
+                return new List<HistoricoLogTesteDto>();
+            }
+
             await GarantirSchemaAtualizadoAsync(ct);
 
             var query = _context.TbExecucoesTestes
@@ -1097,6 +1165,11 @@ namespace QoreAnalytics.Repositories
             if (projetoId.HasValue && projetoId.Value > 0)
             {
                 query = query.Where(e => e.PlanoTeste != null && e.PlanoTeste.ProjetoId == projetoId.Value);
+            }
+
+            if (projetosPermitidos != null)
+            {
+                query = query.Where(e => e.PlanoTeste != null && projetosPermitidos.Contains(e.PlanoTeste.ProjetoId));
             }
 
             var execucoes = await query

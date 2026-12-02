@@ -1,0 +1,63 @@
+using System.Security.Claims;
+using QoreAnalytics.Enums;
+
+namespace QoreAnalytics.Interfaces
+{
+    public sealed class EscopoAcessoUsuario
+    {
+        public Guid? UsuarioId { get; init; }
+        public TpPerfilUsuario? Perfil { get; init; }
+
+        /// <summary>
+        /// True para ADMIN ou chamadas anônimas sem usuário identificado;
+        /// False para DEV e QA, que enxergam exclusivamente ProjetosPermitidos.
+        /// </summary>
+        public bool AcessoIrrestrito => !UsuarioId.HasValue || Perfil == TpPerfilUsuario.ADMIN;
+
+        public IReadOnlyList<int> ProjetosPermitidos { get; init; } = Array.Empty<int>();
+
+        public bool PodeAcessarProjeto(int? projetoId) =>
+            AcessoIrrestrito || (projetoId.HasValue && ProjetosPermitidos.Contains(projetoId.Value));
+    }
+
+    public sealed class FiltroProjetosResolvido
+    {
+        public required EscopoAcessoUsuario Escopo { get; init; }
+        public int? ProjetoIdSolicitado { get; init; }
+
+        /// <summary>
+        /// Null indica acesso irrestrito a todos os projetos (ADMIN / irrestrito);
+        /// lista vazia indica usuário DEV/QA sem projetos vinculados.
+        /// </summary>
+        public IReadOnlyList<int>? ProjetosPermitidos { get; init; }
+
+        public bool SemAcesso => ProjetosPermitidos is { Count: 0 };
+    }
+
+    public interface IProjetoAcessoService
+    {
+        Guid? ResolverUsuarioEfetivoId(ClaimsPrincipal? user, Guid? usuarioIdFallback = null);
+
+        Task<EscopoAcessoUsuario> ResolverEscopoAsync(
+            ClaimsPrincipal? user,
+            Guid? usuarioIdFallback = null,
+            CancellationToken ct = default);
+
+        EscopoAcessoUsuario ResolverEscopo(
+            ClaimsPrincipal? user,
+            Guid? usuarioIdFallback = null);
+
+        Task<FiltroProjetosResolvido> ResolverFiltroAsync(
+            ClaimsPrincipal? user,
+            int? projetoIdSolicitado,
+            Guid? usuarioIdFallback = null,
+            CancellationToken ct = default);
+
+        FiltroProjetosResolvido ResolverFiltro(
+            ClaimsPrincipal? user,
+            int? projetoIdSolicitado,
+            Guid? usuarioIdFallback = null);
+
+        void GarantirAcessoProjeto(EscopoAcessoUsuario escopo, int? projetoId);
+    }
+}

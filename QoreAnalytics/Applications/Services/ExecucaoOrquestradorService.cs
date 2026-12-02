@@ -195,14 +195,21 @@ namespace QoreAnalytics.Applications.Services
         public async Task<List<ExecucaoResumoDto>> ListarExecucoesAsync(
             int? projetoId,
             Guid? usuarioId,
+            IReadOnlyList<int>? projetosPermitidos = null,
             CancellationToken ct = default)
         {
-            var persistidas = await _repositorio.ListarExecucoesAsync(projetoId, usuarioId, ct);
+            if (projetosPermitidos is { Count: 0 })
+            {
+                return new List<ExecucaoResumoDto>();
+            }
+
+            var persistidas = await _repositorio.ListarExecucoesAsync(projetoId, usuarioId, projetosPermitidos, ct);
             var porId = persistidas.ToDictionary(x => x.ExecucaoId);
 
             foreach (var live in _store.ListarSnapshots())
             {
                 if (projetoId.HasValue && projetoId.Value > 0 && live.ProjetoId != projetoId.Value) continue;
+                if (projetosPermitidos != null && (!live.ProjetoId.HasValue || !projetosPermitidos.Contains(live.ProjetoId.Value))) continue;
                 if (usuarioId.HasValue && live.ExecutadoPor?.Id != usuarioId.Value) continue;
 
                 var resumoLive = ConverterParaResumo(live);
@@ -230,14 +237,23 @@ namespace QoreAnalytics.Applications.Services
         public async Task<List<HistoricoLogTesteDto>> ListarHistoricoLogsAsync(
             int? projetoId,
             Guid? usuarioId,
+            IReadOnlyList<int>? projetosPermitidos = null,
             CancellationToken ct = default)
         {
-            var doBanco = await _repositorio.ListarHistoricoLogsAsync(projetoId, usuarioId, ct);
+            if (projetosPermitidos is { Count: 0 })
+            {
+                return new List<HistoricoLogTesteDto>();
+            }
+
+            var doBanco = await _repositorio.ListarHistoricoLogsAsync(projetoId, usuarioId, projetosPermitidos, ct);
             var porId = doBanco.ToDictionary(x => x.ExecucaoId);
 
             foreach (var live in _store.ListarSnapshots())
             {
                 if (projetoId.HasValue && projetoId.Value > 0 && live.ProjetoId != projetoId.Value)
+                    continue;
+
+                if (projetosPermitidos != null && (!live.ProjetoId.HasValue || !projetosPermitidos.Contains(live.ProjetoId.Value)))
                     continue;
 
                 if (usuarioId.HasValue && live.ExecutadoPor?.Id != usuarioId.Value)
