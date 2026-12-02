@@ -1,4 +1,6 @@
-﻿namespace QoreAnalytics.DTOs.UserDto
+﻿using System.Collections.Generic;
+
+namespace QoreAnalytics.DTOs.UserDto
 {
     public class AlterarUsuarioDto
     {

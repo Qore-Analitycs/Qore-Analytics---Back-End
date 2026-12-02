@@ -1,3 +1,5 @@
+using System;
+using System.Linq;
 using QoreAnalytics.DTOs.ProjetoDTO;
 using QoreAnalytics.Enums;
 using QoreAnalytics.Interfaces;

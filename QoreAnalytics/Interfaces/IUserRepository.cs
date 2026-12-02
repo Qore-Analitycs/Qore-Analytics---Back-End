@@ -1,4 +1,6 @@
-﻿using QoreAnalytics.DTOs.PaginadoDto.UsuarioPaginadoDto;
+﻿using System;
+using System.Collections.Generic;
+using QoreAnalytics.DTOs.PaginadoDto.UsuarioPaginadoDto;
 using QoreAnalytics.Models;
 using QoreAnalytics.Repositories;
 

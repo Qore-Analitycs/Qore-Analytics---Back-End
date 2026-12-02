@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+
 namespace QoreAnalytics.DTOs.UserDto
 {
     public class ListarUsuarioDto

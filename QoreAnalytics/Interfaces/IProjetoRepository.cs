@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using QoreAnalytics.DTOs.PaginadoDto;
 using QoreAnalytics.DTOs.ProjetoDTO;
 using QoreAnalytics.Models;

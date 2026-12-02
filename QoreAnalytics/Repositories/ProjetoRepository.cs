@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using Microsoft.EntityFrameworkCore;
 using QoreAnalytics.Context;
 using QoreAnalytics.DTOs.PaginadoDto;
@@ -252,44 +255,12 @@ namespace QoreAnalytics.Repositories
                     : 0L;
 
                 var emExecucao = execsProjeto.Any(e => e.StatusExecucao is TpStatusExecucao.EXECUTANDO or TpStatusExecucao.PENDENTE);
-
-                double saude;
-                string badgeStatus;
-                string nivelSaude;
-
-                if (execsProjeto.Count == 0)
-                {
-                    saude = 100.0;
-                    badgeStatus = "Operacional";
-                    nivelSaude = "azul";
-                }
-                else
-                {
-                    saude = totalTestes > 0
-                        ? Math.Round(totalAprovados * 100.0 / totalTestes, 1)
-                        : (alertas == 0 ? 100.0 : Math.Round((execsProjeto.Count - alertas) * 100.0 / execsProjeto.Count, 1));
-
-                    if (emExecucao)
-                    {
-                        badgeStatus = "Operacional";
-                        nivelSaude = "azul";
-                    }
-                    else if (saude >= 99.9 && alertas == 0)
-                    {
-                        badgeStatus = "100% Saudável";
-                        nivelSaude = "verde";
-                    }
-                    else if (saude >= 80.0)
-                    {
-                        badgeStatus = $"{saude.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)}% Saudável";
-                        nivelSaude = "laranja";
-                    }
-                    else
-                    {
-                        badgeStatus = $"{saude.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)}% Crítico";
-                        nivelSaude = "vermelho";
-                    }
-                }
+                var (saude, badgeStatus, nivelSaude) = CalcularResumoSaude(
+                    execsProjeto.Count,
+                    totalTestes,
+                    totalAprovados,
+                    alertas,
+                    emExecucao);
 
                 var detalhe = execsProjeto.Count > 0
                     ? $"{totalTestes} validações • {execsProjeto.Count} execuções"
@@ -320,6 +291,38 @@ namespace QoreAnalytics.Repositories
             }
 
             return resultado;
+        }
+
+        private static (double SaudePercentual, string BadgeStatus, string NivelSaude) CalcularResumoSaude(
+            int totalExecucoes,
+            int totalTestes,
+            int totalAprovados,
+            int alertas,
+            bool emExecucao)
+        {
+            if (totalExecucoes == 0)
+            {
+                return (100.0, "Operacional", "azul");
+            }
+
+            var saude = totalTestes > 0
+                ? Math.Round(totalAprovados * 100.0 / totalTestes, 1)
+                : (alertas == 0 ? 100.0 : Math.Round((totalExecucoes - alertas) * 100.0 / totalExecucoes, 1));
+
+            if (emExecucao)
+            {
+                return (saude, "Operacional", "azul");
+            }
+
+            if (saude >= 99.9 && alertas == 0)
+            {
+                return (saude, "100% Saudável", "verde");
+            }
+
+            var saudeTxt = saude.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
+            return saude >= 80.0
+                ? (saude, $"{saudeTxt}% Saudável", "laranja")
+                : (saude, $"{saudeTxt}% Crítico", "vermelho");
         }
     }
 }

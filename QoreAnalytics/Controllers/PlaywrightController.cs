@@ -1,11 +1,18 @@
-﻿using Microsoft.AspNetCore.Authorization;
+﻿using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Net;
+using System.Security.Claims;
+using System.Threading;
+using System.Threading.Tasks;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using QoreAnalytics.Applications.Services;
+using QoreAnalytics.DTOs.PaginadoDto;
 using QoreAnalytics.DTOs.PlaywrightDto;
 using QoreAnalytics.Exceptions;
 using QoreAnalytics.Interfaces;
-using System.Net;
-using System.Security.Claims;
 
 namespace QoreAnalytics.Controllers
 {
@@ -132,14 +139,16 @@ namespace QoreAnalytics.Controllers
             });
         }
 
-        // GET: api/Playwright/execucoes?projetoId=&usuarioId=&executadoPorId=
-        // ListAll básico de execuções (ao vivo + histórico do PostgreSQL), filtrado por escopo DEV (1 projeto), QA (N projetos) ou ADMIN (todos)
+        // GET: api/Playwright/execucoes?projetoId=&usuarioId=&executadoPorId=&pagina=1&tamanhoPagina=10
+        // ListAll básico de execuções (ao vivo + histórico do PostgreSQL), paginado e filtrado por escopo DEV (1 projeto), QA (N projetos) ou ADMIN (todos)
         [HttpGet("execucoes")]
-        public async Task<ActionResult<List<ExecucaoResumoDto>>> ListarExecucoes(
+        public async Task<ActionResult<PaginadoDto<ExecucaoResumoDto>>> ListarExecucoes(
             [FromQuery] int? projetoId = null,
             [FromQuery] Guid? usuarioId = null,
             [FromQuery] Guid? executadoPorId = null,
-            CancellationToken ct = default, [FromQuery] int? pagina = null, [FromQuery] int? tamanhoPagina = null)
+            [FromQuery] int? pagina = null,
+            [FromQuery] int? tamanhoPagina = null,
+            CancellationToken ct = default)
         {
             return await ExecutarSeguroAsync(async () =>
             {
@@ -149,7 +158,9 @@ namespace QoreAnalytics.Controllers
                     projetoId,
                     filtroAutor,
                     filtro.ProjetosPermitidos,
-                    ct, pagina, tamanhoPagina);
+                    pagina,
+                    tamanhoPagina,
+                    ct);
                 return Ok(execucoes);
             });
         }

@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using Microsoft.EntityFrameworkCore;
 using QoreAnalytics.Context;
 using QoreAnalytics.DTOs.PaginadoDto.UsuarioPaginadoDto;

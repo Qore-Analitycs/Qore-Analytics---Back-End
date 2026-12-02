@@ -99,7 +99,8 @@ builder.Services.AddScoped<PlaywrightAgenteService>();
 builder.Services.AddScoped<IExecutorPlaywright>(sp => sp.GetRequiredService<PlaywrightAgenteService>());
 builder.Services.AddScoped<IExecucaoRepositorio, ExecucaoRepositorio>();
 builder.Services.AddScoped<ExecucaoOrquestradorService>();
-//builder.Services.AddScoped<DashboardService>();
+builder.Services.AddScoped<IDashboardRepository, DashboardRepository>();
+builder.Services.AddScoped<DashboardService>();
 builder.Services.AddScoped<IProjetoAcessoService, ProjetoAcessoService>();
 builder.Services.AddHostedService<RecuperacaoExecucoesStartupService>();
 

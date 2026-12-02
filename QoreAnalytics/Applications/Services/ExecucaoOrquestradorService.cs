@@ -196,8 +196,10 @@ namespace QoreAnalytics.Applications.Services
         public async Task<PaginadoDto<ExecucaoResumoDto>> ListarExecucoesAsync(
             int? projetoId,
             Guid? usuarioId,
-            IReadOnlyList<int>? projetosPermitidos ,
-            CancellationToken ct = default, int? pagina = 1, int? tamanhoPagina = 10)
+            IReadOnlyList<int>? projetosPermitidos = null,
+            int? pagina = null,
+            int? tamanhoPagina = null,
+            CancellationToken ct = default)
         {
             if (projetosPermitidos is { Count: 0 })
             {
@@ -235,19 +237,17 @@ namespace QoreAnalytics.Applications.Services
             }
 
             var ordenadas = porId.Values
-       .OrderByDescending(x => x.IniciadoEm)
-       .ThenBy(x => x.ExecucaoId) // desempate: ordem estável entre páginas
-       .ToList();
+                .OrderByDescending(x => x.IniciadoEm)
+                .ThenBy(x => x.ExecucaoId)
+                .ToList();
 
             return new PaginadoDto<ExecucaoResumoDto>
             {
-                //Pagina = paginaAtual,
-                //TamanhoPagina = tamanho,
                 TotalItens = ordenadas.Count,
                 Itens = ordenadas
-            .Skip((paginaAtual - 1) * tamanho)
-            .Take(tamanho)
-            .ToList()
+                    .Skip((paginaAtual - 1) * tamanho)
+                    .Take(tamanho)
+                    .ToList()
             };
         }
 

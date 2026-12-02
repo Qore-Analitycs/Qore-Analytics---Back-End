@@ -23,7 +23,7 @@ namespace QoreAnalytics.DTOs.DashboardDto
     public class HistoricoExecucoesLatenciaDto
     {
         public string Titulo { get; set; } = "Histórico de Execuções e Latência";
-        public string Subtitulo { get; set; } = "Volume horário de execuções ponderado contra picos de latência (ms)";
+        public string Subtitulo { get; set; } = "Volume real de execuções por horário contra picos de latência (ms)";
         public int JanelaDias { get; set; } = 30;
         public IReadOnlyList<int> OpcoesPeriodoDias { get; set; } = new[] { 30, 20, 15, 7 };
         public int? ProjetoIdFiltro { get; set; }
@@ -44,6 +44,9 @@ namespace QoreAnalytics.DTOs.DashboardDto
     public class PontoHistoricoHorarioDto
     {
         public string Horario { get; set; } = string.Empty;
+        public string Data { get; set; } = string.Empty;
+        public string DataHora { get; set; } = string.Empty;
+        public DateTime IniciadoEm { get; set; }
         public int ExecucoesBemSucedidas { get; set; }
         public int FalhasTimeouts { get; set; }
         public int TotalExecucoes { get; set; }
