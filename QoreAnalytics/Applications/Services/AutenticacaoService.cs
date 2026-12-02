@@ -61,7 +61,7 @@ namespace QoreAnalytics.Applications.Services
                 Email = usuario.Email,
                 Cargo = usuario.Perfil.Nome.ToString(),
                 id = usuario.Id,
-                pathFoto = usuario.FotoCaminho != null ? $"https://localhost:7268{usuario.FotoCaminho}" : null
+                pathFoto = usuario.FotoCaminho != null ? $"https://localhost:7268{usuario.FotoCaminho}" : null,
             };
         }
     }
