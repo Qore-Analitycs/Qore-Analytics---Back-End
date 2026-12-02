@@ -1,17 +1,19 @@
+using System.Globalization;
+using System.Text.Json;
 using QoreAnalytics.DTOs.DashboardDto;
 using QoreAnalytics.DTOs.PlaywrightDto;
 using QoreAnalytics.Enums;
 using QoreAnalytics.Interfaces;
-using System.Globalization;
-using System.Text.Json;
 
 namespace QoreAnalytics.Applications.Services
 {
     /// <summary>
-    /// Agrega dados reais de execuções, latência de passos, planos e ambientes no Painel de Monitoramento.
+    /// Agrega histórico de execuções/latência e execuções recentes respeitando o escopo DEV/QA/ADMIN.
     /// </summary>
     public class DashboardService
     {
+        private static readonly int[] OpcoesPeriodoPadrao = { 30, 20, 15, 7 };
+
         private static readonly (string Rotulo, int HoraInicio, int HoraFim)[] FaixasHorarias =
         {
             ("00:00", 0, 3),
@@ -40,55 +42,124 @@ namespace QoreAnalytics.Applications.Services
         }
 
         public async Task<PainelMonitoramentoDto> ObterPainelMonitoramentoAsync(
-            int? projetoId = null,
+            FiltroProjetosResolvido filtro,
             int? empresaId = null,
             int dias = 30,
             string? statusExecucoes = null,
             int limiteRecentes = 6,
             CancellationToken ct = default)
         {
-            var janelaDias = Math.Clamp(dias, 1, 365);
-            var limite = Math.Clamp(limiteRecentes, 1, 50);
             var agoraUtc = DateTime.UtcNow;
-            var inicioJanelaUtc = agoraUtc.AddDays(-janelaDias);
+            var janelaDias = NormalizarJanelaDias(dias);
 
-            var snapshotBanco = await _repositorio.ObterDadosAsync(projetoId, empresaId, inicioJanelaUtc, ct);
-            var tzBrasilia = ObterFusoBrasilia();
-
-            // Mescla execuções do PostgreSQL com execuções em andamento no store em memória
-            var execucoesUnificadas = MesclarExecucoesComLive(
-                snapshotBanco.Execucoes,
-                _store.ListarSnapshots(),
-                projetoId,
-                inicioJanelaUtc);
-
-            var modosPorExecucao = ExtrairModosExecucao(snapshotBanco.LogsModo);
-
-            var historico = MontarHistoricoELatencia(execucoesUnificadas, snapshotBanco.PassosExecutados, tzBrasilia);
-            var distribuicao = MontarDistribuicaoPorTipo(execucoesUnificadas, snapshotBanco.Planos, snapshotBanco.PassosExecutados, modosPorExecucao);
-            var recentes = MontarExecucoesRecentes(execucoesUnificadas, modosPorExecucao, statusExecucoes, limite, agoraUtc);
-            var ambientes = MontarAmbientesMonitorados(snapshotBanco.Projetos, snapshotBanco.Planos, execucoesUnificadas, snapshotBanco.PassosExecutados);
+            var historico = await ObterHistoricoExecucoesLatenciaAsync(filtro, empresaId, janelaDias, ct);
+            var recentes = await ObterExecucoesRecentesAsync(filtro, empresaId, null, statusExecucoes, limiteRecentes, ct);
 
             return new PainelMonitoramentoDto
             {
                 Titulo = "Painel de Monitoramento",
                 AtualizadoEm = agoraUtc,
                 JanelaDias = janelaDias,
-                ProjetoIdFiltro = projetoId is > 0 ? projetoId : null,
+                OpcoesPeriodoDias = OpcoesPeriodoPadrao,
+                ProjetoIdFiltro = filtro.ProjetoIdSolicitado,
                 EmpresaIdFiltro = empresaId is > 0 ? empresaId : null,
+                PerfilUsuario = filtro.Escopo.Perfil?.ToString(),
+                ProjetosPermitidos = filtro.Escopo.AcessoIrrestrito
+                    ? null
+                    : filtro.Escopo.ProjetosPermitidos,
                 HistoricoExecucoesLatencia = historico,
-                DistribuicaoPorTipo = distribuicao,
-                ExecucoesRecentes = recentes,
-                AmbientesMonitorados = ambientes
+                ExecucoesRecentes = recentes
             };
         }
 
-        private List<ExecucaoConsolidada> MesclarExecucoesComLive(
+        public async Task<HistoricoExecucoesLatenciaDto> ObterHistoricoExecucoesLatenciaAsync(
+            FiltroProjetosResolvido filtro,
+            int? empresaId = null,
+            int dias = 30,
+            CancellationToken ct = default)
+        {
+            var janelaDias = NormalizarJanelaDias(dias);
+            var agoraUtc = DateTime.UtcNow;
+            var inicioJanelaUtc = agoraUtc.AddDays(-janelaDias);
+
+            var snapshot = await _repositorio.ObterDadosHistoricoLatenciaAsync(
+                filtro.ProjetoIdSolicitado,
+                empresaId,
+                filtro.ProjetosPermitidos,
+                inicioJanelaUtc,
+                ct);
+
+            var execucoesUnificadas = MesclarExecucoesComLive(
+                snapshot.Execucoes,
+                _store.ListarSnapshots(),
+                filtro.ProjetoIdSolicitado,
+                filtro.ProjetosPermitidos,
+                inicioJanelaUtc);
+
+            return ConstruirHistoricoELatencia(
+                execucoesUnificadas,
+                snapshot.PassosExecutados,
+                janelaDias,
+                filtro.ProjetoIdSolicitado,
+                empresaId,
+                agoraUtc,
+                ObterFusoBrasilia());
+        }
+
+        public async Task<ExecucoesRecentesPainelDto> ObterExecucoesRecentesAsync(
+            FiltroProjetosResolvido filtro,
+            int? empresaId = null,
+            int? dias = null,
+            string? status = null,
+            int limite = 6,
+            CancellationToken ct = default)
+        {
+            var limiteEfetivo = Math.Clamp(limite, 1, 50);
+            var agoraUtc = DateTime.UtcNow;
+            DateTime? inicioJanelaUtc = dias is > 0
+                ? agoraUtc.AddDays(-NormalizarJanelaDias(dias))
+                : null;
+
+            var snapshot = await _repositorio.ObterDadosExecucoesRecentesAsync(
+                filtro.ProjetoIdSolicitado,
+                empresaId,
+                filtro.ProjetosPermitidos,
+                inicioJanelaUtc,
+                ct);
+
+            var execucoesUnificadas = MesclarExecucoesComLive(
+                snapshot.Execucoes,
+                _store.ListarSnapshots(),
+                filtro.ProjetoIdSolicitado,
+                filtro.ProjetosPermitidos,
+                inicioJanelaUtc);
+
+            var modosPorExecucao = ExtrairModosExecucao(snapshot.LogsModo);
+            return ConstruirExecucoesRecentes(
+                execucoesUnificadas,
+                modosPorExecucao,
+                filtro.ProjetoIdSolicitado,
+                empresaId,
+                status,
+                limiteEfetivo,
+                agoraUtc);
+        }
+
+        private static int NormalizarJanelaDias(int? dias) =>
+            dias is > 0 ? Math.Clamp(dias.Value, 1, 365) : 30;
+
+        private static List<ExecucaoConsolidada> MesclarExecucoesComLive(
             List<ExecucaoDashboardRegistro> banco,
             List<RelatorioExecucaoMcpDto> liveSnapshots,
             int? projetoId,
-            DateTime inicioJanelaUtc)
+            IReadOnlyList<int>? projetosPermitidos,
+            DateTime? inicioJanelaUtc)
         {
+            if (projetosPermitidos is { Count: 0 })
+            {
+                return new List<ExecucaoConsolidada>();
+            }
+
             var porId = new Dictionary<int, ExecucaoConsolidada>();
 
             foreach (var e in banco)
@@ -126,8 +197,9 @@ namespace QoreAnalytics.Applications.Services
 
             foreach (var live in liveSnapshots)
             {
-                if (live.IniciadoEm < inicioJanelaUtc) continue;
+                if (inicioJanelaUtc.HasValue && live.IniciadoEm < inicioJanelaUtc.Value) continue;
                 if (projetoId is > 0 && live.ProjetoId != projetoId.Value) continue;
+                if (projetosPermitidos != null && (!live.ProjetoId.HasValue || !projetosPermitidos.Contains(live.ProjetoId.Value))) continue;
 
                 var jaExiste = porId.TryGetValue(live.ExecucaoId, out var existente);
                 var emAndamento = string.Equals(live.StatusGeral, "Executando", StringComparison.OrdinalIgnoreCase) ||
@@ -174,12 +246,15 @@ namespace QoreAnalytics.Applications.Services
             return porId.Values.OrderByDescending(e => e.IniciadoEm).ToList();
         }
 
-        private static HistoricoExecucoesLatenciaDto MontarHistoricoELatencia(
+        private static HistoricoExecucoesLatenciaDto ConstruirHistoricoELatencia(
             List<ExecucaoConsolidada> execucoes,
             List<PassoLatenciaDashboardRegistro> passos,
+            int janelaDias,
+            int? projetoId,
+            int? empresaId,
+            DateTime agoraUtc,
             TimeZoneInfo tzBrasilia)
         {
-            var execucoesPorId = execucoes.ToDictionary(e => e.ExecucaoId);
             var latenciasPorExecucao = passos
                 .GroupBy(p => p.ExecucaoTesteId)
                 .ToDictionary(g => g.Key, g => g.Where(x => x.DuracaoMs > 0).Select(x => (double)x.DuracaoMs).ToList());
@@ -214,16 +289,8 @@ namespace QoreAnalytics.Applications.Services
                 var ok = naFaixa.Count(e => e.StatusExecucao is TpStatusExecucao.APROVADO or TpStatusExecucao.ISENTO_NAO_CODIGO);
                 var falhas = naFaixa.Count(e => e.StatusExecucao is TpStatusExecucao.FALHO or TpStatusExecucao.ABORTADO_TIMEOUT);
                 var volumePassos = naFaixa.Sum(e => e.TotalPassos);
+                var p90Faixa = CalcularP90Execucoes(naFaixa, latenciasPorExecucao);
 
-                var latenciasFaixa = naFaixa
-                    .SelectMany(e => latenciasPorExecucao.TryGetValue(e.ExecucaoId, out var l) && l.Count > 0
-                        ? l
-                        : (e.DuracaoMs > 0 ? new List<double> { e.DuracaoMs } : new List<double>()))
-                    .ToList();
-
-                var p90Faixa = Math.Round(CalcularPercentil(latenciasFaixa, 0.90), 0);
-
-                // Capacidade aferida em passos/ações por minuto durante execuções da faixa
                 foreach (var exec in naFaixa)
                 {
                     if (exec.DuracaoMs > 0 && exec.TotalPassos > 0)
@@ -244,6 +311,33 @@ namespace QoreAnalytics.Applications.Services
                 });
             }
 
+            var execucoesPorDia = execucoes
+                .GroupBy(e => DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(NormalizarUtc(e.IniciadoEm), tzBrasilia)))
+                .ToDictionary(g => g.Key, g => g.ToList());
+
+            var hojeLocal = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(agoraUtc, tzBrasilia));
+            var primeiroDia = hojeLocal.AddDays(-(janelaDias - 1));
+            var pontosDiarios = new List<PontoHistoricoDiarioDto>(janelaDias);
+            var culturaPtBr = new CultureInfo("pt-BR");
+
+            for (var i = 0; i < janelaDias; i++)
+            {
+                var dia = primeiroDia.AddDays(i);
+                execucoesPorDia.TryGetValue(dia, out var doDia);
+                doDia ??= new List<ExecucaoConsolidada>();
+
+                pontosDiarios.Add(new PontoHistoricoDiarioDto
+                {
+                    Data = dia.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                    DataRotulo = dia.ToString("dd/MM", culturaPtBr),
+                    ExecucoesBemSucedidas = doDia.Count(e => e.StatusExecucao is TpStatusExecucao.APROVADO or TpStatusExecucao.ISENTO_NAO_CODIGO),
+                    FalhasTimeouts = doDia.Count(e => e.StatusExecucao is TpStatusExecucao.FALHO or TpStatusExecucao.ABORTADO_TIMEOUT),
+                    TotalExecucoes = doDia.Count,
+                    VolumePassos = doDia.Sum(e => e.TotalPassos),
+                    LatenciaP90Ms = CalcularP90Execucoes(doDia, latenciasPorExecucao)
+                });
+            }
+
             var totalOk = execucoes.Count(e => e.StatusExecucao is TpStatusExecucao.APROVADO or TpStatusExecucao.ISENTO_NAO_CODIGO);
             var totalFalhas = execucoes.Count(e => e.StatusExecucao is TpStatusExecucao.FALHO or TpStatusExecucao.ABORTADO_TIMEOUT);
             var totalAbortados = execucoes.Count(e => e.StatusExecucao == TpStatusExecucao.ABORTADO_TIMEOUT);
@@ -252,9 +346,12 @@ namespace QoreAnalytics.Applications.Services
                 ? Math.Round(totalAbortados * 100.0 / totalGeral, 3)
                 : 0.0;
 
-            var culturaPtBr = new CultureInfo("pt-BR");
             return new HistoricoExecucoesLatenciaDto
             {
+                JanelaDias = janelaDias,
+                OpcoesPeriodoDias = OpcoesPeriodoPadrao,
+                ProjetoIdFiltro = projetoId,
+                EmpresaIdFiltro = empresaId is > 0 ? empresaId : null,
                 ExecucoesBemSucedidas = totalOk,
                 FalhasTimeouts = totalFalhas,
                 TotalPassosExecutados = passos.Count > 0 ? passos.Count : execucoes.Sum(e => e.TotalPassos),
@@ -264,84 +361,31 @@ namespace QoreAnalytics.Applications.Services
                 CapacidadeMaximaAferidaTexto = $"{Math.Round(maxThroughputRpm, 1).ToString("0.#", culturaPtBr)} req/min",
                 TaxaDescartePercentual = taxaDescarte,
                 TaxaDescarteTexto = $"{taxaDescarte.ToString("0.###", culturaPtBr)}%",
-                Pontos = pontos
+                Pontos = pontos,
+                PontosDiarios = pontosDiarios
             };
         }
 
-        private static DistribuicaoPorTipoDto MontarDistribuicaoPorTipo(
+        private static double CalcularP90Execucoes(
             List<ExecucaoConsolidada> execucoes,
-            List<PlanoDashboardRegistro> planos,
-            List<PassoLatenciaDashboardRegistro> passos,
-            Dictionary<int, string> modosPorExecucao)
+            Dictionary<int, List<double>> latenciasPorExecucao)
         {
-            var planosPorId = planos.ToDictionary(p => p.Id);
+            if (execucoes.Count == 0) return 0;
 
-            int automatizados = 0;
-            int manuais = 0;
-            int aplicacaoCompleta = 0;
-            int porCommit = 0;
+            var latencias = execucoes
+                .SelectMany(e => latenciasPorExecucao.TryGetValue(e.ExecucaoId, out var l) && l.Count > 0
+                    ? l
+                    : (e.DuracaoMs > 0 ? new List<double> { e.DuracaoMs } : new List<double>()))
+                .ToList();
 
-            foreach (var e in execucoes)
-            {
-                modosPorExecucao.TryGetValue(e.ExecucaoId, out var modo);
-                var ehRegressao = e.PlanoTesteId.HasValue &&
-                                  planosPorId.TryGetValue(e.PlanoTesteId.Value, out var planoRef) &&
-                                  planoRef.PossuiTipoRegressao;
-
-                if (e.HasCommit)
-                {
-                    porCommit++;
-                }
-                else if (string.Equals(modo, "executar-completo", StringComparison.OrdinalIgnoreCase) || ehRegressao)
-                {
-                    aplicacaoCompleta++;
-                }
-                else
-                {
-                    automatizados++;
-                }
-            }
-
-            // Planos salvos manualmente ainda sem execução automática contabilizam como Testes Manuais
-            manuais = planos.Count(p => !p.PossuiExecucao);
-
-            var total = automatizados + manuais + aplicacaoCompleta + porCommit;
-            var percentuais = DistribuirPercentuaisExatos(new[] { automatizados, manuais, aplicacaoCompleta, porCommit });
-
-            int cobertura;
-            if (planos.Count > 0)
-            {
-                var planosExecutados = planos.Count(p => p.PossuiExecucao);
-                cobertura = (int)Math.Round(planosExecutados * 100.0 / planos.Count);
-            }
-            else if (execucoes.Count > 0)
-            {
-                var totalPassos = execucoes.Sum(e => e.TotalPassos);
-                var totalAprovados = execucoes.Sum(e => e.PassosAprovados);
-                cobertura = totalPassos > 0 ? (int)Math.Round(totalAprovados * 100.0 / totalPassos) : 0;
-            }
-            else
-            {
-                cobertura = 0;
-            }
-
-            return new DistribuicaoPorTipoDto
-            {
-                CoberturaPercentual = Math.Clamp(cobertura, 0, 100),
-                TotalItens = total,
-                Itens = new List<ItemDistribuicaoTipoDto>
-                {
-                    new() { Tipo = "Testes Automatizados", Quantidade = automatizados, Percentual = percentuais[0], Cor = "#f97316" },
-                    new() { Tipo = "Testes Manuais", Quantidade = manuais, Percentual = percentuais[1], Cor = "#2563eb" },
-                    new() { Tipo = "Testes de Aplicação Completa", Quantidade = aplicacaoCompleta, Percentual = percentuais[2], Cor = "#7c3aed" },
-                    new() { Tipo = "Testes Por Commit", Quantidade = porCommit, Percentual = percentuais[3], Cor = "#1e293b" }
-                }
-            };
+            return Math.Round(CalcularPercentil(latencias, 0.90), 0);
         }
 
-        private static ExecucoesRecentesPainelDto MontarExecucoesRecentes(
+        private static ExecucoesRecentesPainelDto ConstruirExecucoesRecentes(
             List<ExecucaoConsolidada> execucoes,
             Dictionary<int, string> modosPorExecucao,
+            int? projetoId,
+            int? empresaId,
             string? statusFiltro,
             int limite,
             DateTime agoraUtc)
@@ -352,16 +396,21 @@ namespace QoreAnalytics.Applications.Services
 
             IEnumerable<ExecucaoConsolidada> filtradas = execucoes;
             var filtroNorm = (statusFiltro ?? string.Empty).Trim().ToLowerInvariant();
+            var rotuloStatus = "Todas";
+
             if (filtroNorm is "aprovada" or "aprovadas" or "aprovado")
             {
+                rotuloStatus = "Aprovadas";
                 filtradas = filtradas.Where(e => e.StatusExecucao is TpStatusExecucao.APROVADO or TpStatusExecucao.ISENTO_NAO_CODIGO);
             }
             else if (filtroNorm is "falha" or "falhas" or "com falha" or "comfalha" or "falhou")
             {
+                rotuloStatus = "Com falha";
                 filtradas = filtradas.Where(e => e.StatusExecucao is TpStatusExecucao.FALHO or TpStatusExecucao.ABORTADO_TIMEOUT);
             }
             else if (filtroNorm is "executando" or "em execucao" or "em execução")
             {
+                rotuloStatus = "Em execução";
                 filtradas = filtradas.Where(e => e.StatusExecucao is TpStatusExecucao.EXECUTANDO or TpStatusExecucao.PENDENTE);
             }
 
@@ -422,6 +471,10 @@ namespace QoreAnalytics.Applications.Services
             {
                 Subtitulo = $"Últimas {limite} execuções dos pipelines de teste ({ultimaAtualizacao})",
                 AtualizadoTexto = ultimaAtualizacao,
+                ProjetoIdFiltro = projetoId,
+                EmpresaIdFiltro = empresaId is > 0 ? empresaId : null,
+                StatusFiltro = rotuloStatus,
+                Limite = limite,
                 Contadores = new ContadoresExecucoesRecentesDto
                 {
                     Todas = execucoes.Count,
@@ -431,191 +484,6 @@ namespace QoreAnalytics.Applications.Services
                 },
                 Itens = recentesLista
             };
-        }
-
-        private static AmbientesMonitoradosPainelDto MontarAmbientesMonitorados(
-            List<ProjetoDashboardRegistro> projetos,
-            List<PlanoDashboardRegistro> planos,
-            List<ExecucaoConsolidada> execucoes,
-            List<PassoLatenciaDashboardRegistro> passos)
-        {
-            var latenciaMediaPorExecucao = passos
-                .Where(p => p.DuracaoMs > 0)
-                .GroupBy(p => p.ExecucaoTesteId)
-                .ToDictionary(g => g.Key, g => g.Average(x => x.DuracaoMs));
-
-            var ambientes = new List<AmbienteMonitoradoDto>();
-
-            foreach (var proj in projetos.Where(p => p.Ativo))
-            {
-                var planosProjeto = planos.Where(p => p.ProjetoId == proj.Id).ToList();
-                var execsProjeto = execucoes.Where(e => e.ProjetoId == proj.Id).ToList();
-
-                var urlMaisRecente = execsProjeto
-                    .Select(e => e.UrlAlvo)
-                    .FirstOrDefault(u => !string.IsNullOrWhiteSpace(u))
-                    ?? planosProjeto.Select(p => p.UrlAlvo).FirstOrDefault(u => !string.IsNullOrWhiteSpace(u))
-                    ?? proj.UrlAlvo;
-
-                var totalPassos = execsProjeto.Sum(e => e.TotalPassos);
-                var totalAprovados = execsProjeto.Sum(e => e.PassosAprovados);
-                var alertas = execsProjeto.Count(e => e.StatusExecucao is TpStatusExecucao.FALHO or TpStatusExecucao.ABORTADO_TIMEOUT ||
-                                                      e.StatusDod is TpStatusDod.IMPEDITIVO_BLOCKER or TpStatusDod.REPROVADO_POR_QA);
-
-                var latenciasProjeto = execsProjeto
-                    .Select(e => latenciaMediaPorExecucao.TryGetValue(e.ExecucaoId, out var med) ? med : (double)e.DuracaoMs)
-                    .Where(ms => ms > 0)
-                    .ToList();
-
-                var latenciaMedia = latenciasProjeto.Count > 0 ? (long)Math.Round(latenciasProjeto.Average()) : 0L;
-                var emExecucao = execsProjeto.Any(e => e.StatusExecucao == TpStatusExecucao.EXECUTANDO);
-
-                var detalhe = execsProjeto.Count > 0
-                    ? $"{totalPassos} validações • {execsProjeto.Count} execuções"
-                    : $"{planosProjeto.Count} planos • {proj.TotalRepositoriosAtivos} repositório(s)";
-
-                ambientes.Add(CriarItemAmbiente(
-                    proj.Id,
-                    !string.IsNullOrWhiteSpace(proj.EmpresaNome) ? $"{proj.Nome} - {proj.EmpresaNome}" : proj.Nome,
-                    proj.EmpresaNome,
-                    urlMaisRecente,
-                    planosProjeto.Count,
-                    execsProjeto,
-                    totalPassos,
-                    totalAprovados,
-                    alertas,
-                    latenciaMedia,
-                    emExecucao,
-                    detalhe));
-            }
-
-            // Inclui alvos avulsos executados sem projeto vinculado (se existirem)
-            var gruposAvulsos = execucoes
-                .Where(e => !e.ProjetoId.HasValue && !string.IsNullOrWhiteSpace(e.UrlAlvo))
-                .GroupBy(e => ExtrairHostOuUrl(e.UrlAlvo), StringComparer.OrdinalIgnoreCase);
-
-            foreach (var grupo in gruposAvulsos)
-            {
-                var execsGrupo = grupo.ToList();
-                var totalPassos = execsGrupo.Sum(e => e.TotalPassos);
-                var totalAprovados = execsGrupo.Sum(e => e.PassosAprovados);
-                var alertas = execsGrupo.Count(e => e.StatusExecucao is TpStatusExecucao.FALHO or TpStatusExecucao.ABORTADO_TIMEOUT ||
-                                                    e.StatusDod is TpStatusDod.IMPEDITIVO_BLOCKER or TpStatusDod.REPROVADO_POR_QA);
-                var latenciasGrupo = execsGrupo
-                    .Select(e => latenciaMediaPorExecucao.TryGetValue(e.ExecucaoId, out var med) ? med : (double)e.DuracaoMs)
-                    .Where(ms => ms > 0)
-                    .ToList();
-                var latenciaMedia = latenciasGrupo.Count > 0 ? (long)Math.Round(latenciasGrupo.Average()) : 0L;
-                var emExecucao = execsGrupo.Any(e => e.StatusExecucao == TpStatusExecucao.EXECUTANDO);
-
-                ambientes.Add(CriarItemAmbiente(
-                    0,
-                    grupo.Key,
-                    null,
-                    execsGrupo.First().UrlAlvo,
-                    0,
-                    execsGrupo,
-                    totalPassos,
-                    totalAprovados,
-                    alertas,
-                    latenciaMedia,
-                    emExecucao,
-                    $"{totalPassos} validações • {execsGrupo.Count} execuções"));
-            }
-
-            var ordenados = ambientes
-                .OrderByDescending(a => a.UltimaExecucaoEm ?? DateTime.MinValue)
-                .ThenBy(a => a.Id)
-                .ToList();
-
-            return new AmbientesMonitoradosPainelDto
-            {
-                TotalAmbientes = ordenados.Count,
-                Itens = ordenados
-            };
-        }
-
-        private static AmbienteMonitoradoDto CriarItemAmbiente(
-            int id,
-            string nome,
-            string? empresaNome,
-            string? urlAlvo,
-            int totalPlanos,
-            List<ExecucaoConsolidada> execucoes,
-            int totalPassos,
-            int totalAprovados,
-            int alertas,
-            long latenciaMedia,
-            bool emExecucao,
-            string detalhe)
-        {
-            double saude;
-            string badgeStatus;
-            string nivelSaude;
-
-            if (execucoes.Count == 0)
-            {
-                saude = 100.0;
-                badgeStatus = "Operacional";
-                nivelSaude = "azul";
-            }
-            else
-            {
-                saude = totalPassos > 0
-                    ? Math.Round(totalAprovados * 100.0 / totalPassos, 1)
-                    : (alertas == 0 ? 100.0 : Math.Round((execucoes.Count - alertas) * 100.0 / execucoes.Count, 1));
-
-                if (emExecucao)
-                {
-                    badgeStatus = "Operacional";
-                    nivelSaude = "azul";
-                }
-                else if (saude >= 99.9 && alertas == 0)
-                {
-                    badgeStatus = "100% Saudável";
-                    nivelSaude = "verde";
-                }
-                else if (saude >= 80.0)
-                {
-                    badgeStatus = $"{saude.ToString("0.#", CultureInfo.InvariantCulture)}% Saudável";
-                    nivelSaude = "laranja";
-                }
-                else
-                {
-                    badgeStatus = $"{saude.ToString("0.#", CultureInfo.InvariantCulture)}% Crítico";
-                    nivelSaude = "vermelho";
-                }
-            }
-
-            var metricaSecundaria = alertas > 0
-                ? $"{alertas} alerta(s) • latência: {latenciaMedia}ms"
-                : $"latência: {latenciaMedia}ms";
-
-            return new AmbienteMonitoradoDto
-            {
-                Id = id,
-                Nome = nome,
-                EmpresaNome = empresaNome,
-                UrlAlvo = urlAlvo,
-                TotalPlanos = totalPlanos,
-                TotalExecucoes = execucoes.Count,
-                TotalPassosExecutados = totalPassos,
-                Detalhe = detalhe,
-                SaudePercentual = saude,
-                BadgeStatus = badgeStatus,
-                NivelSaude = nivelSaude,
-                LatenciaMediaMs = latenciaMedia,
-                AlertasAbertos = alertas,
-                MetricaSecundaria = metricaSecundaria,
-                UltimaExecucaoEm = execucoes.FirstOrDefault()?.IniciadoEm
-            };
-        }
-
-        private static string ExtrairHostOuUrl(string url)
-        {
-            return Uri.TryCreate(url.Trim(), UriKind.Absolute, out var uri) && !string.IsNullOrWhiteSpace(uri.Host)
-                ? uri.Host
-                : url.Trim();
         }
 
         private static Dictionary<int, string> ExtrairModosExecucao(List<LogModoDashboardRegistro> logs)
@@ -652,35 +520,6 @@ namespace QoreAnalytics.Applications.Services
             }
 
             return modos;
-        }
-
-        private static int[] DistribuirPercentuaisExatos(int[] quantidades)
-        {
-            var resultado = new int[quantidades.Length];
-            var total = quantidades.Sum();
-            if (total <= 0) return resultado;
-
-            var restos = new double[quantidades.Length];
-            var somaPiso = 0;
-
-            for (var i = 0; i < quantidades.Length; i++)
-            {
-                var exato = quantidades[i] * 100.0 / total;
-                resultado[i] = (int)Math.Floor(exato);
-                restos[i] = exato - resultado[i];
-                somaPiso += resultado[i];
-            }
-
-            var faltando = 100 - somaPiso;
-            foreach (var idx in Enumerable.Range(0, quantidades.Length).OrderByDescending(i => restos[i]))
-            {
-                if (faltando <= 0) break;
-                if (quantidades[idx] == 0) continue;
-                resultado[idx]++;
-                faltando--;
-            }
-
-            return resultado;
         }
 
         private static double CalcularPercentil(List<double> valores, double percentil)

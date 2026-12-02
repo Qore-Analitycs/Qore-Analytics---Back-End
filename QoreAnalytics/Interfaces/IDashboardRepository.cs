@@ -30,57 +30,43 @@ namespace QoreAnalytics.Interfaces
         public int ExecucaoTesteId { get; set; }
         public int DuracaoMs { get; set; }
         public TpStatusPasso StatusPasso { get; set; }
-        public TpTipoTeste? TipoTeste { get; set; }
-    }
-
-    public sealed class PlanoDashboardRegistro
-    {
-        public int Id { get; set; }
-        public int ProjetoId { get; set; }
-        public int? EmpresaId { get; set; }
-        public string UrlAlvo { get; set; } = string.Empty;
-        public string? ModeloIaUtilizado { get; set; }
-        public DateTime CriadoEm { get; set; }
-        public bool PossuiExecucao { get; set; }
-        public bool PossuiTipoRegressao { get; set; }
     }
 
     public sealed class LogModoDashboardRegistro
     {
-        public int? ExecucaoId { get; set; }
         public string NomeAcao { get; set; } = string.Empty;
         public string? DadosDetalhesJson { get; set; }
     }
 
-    public sealed class ProjetoDashboardRegistro
-    {
-        public int Id { get; set; }
-        public string Nome { get; set; } = string.Empty;
-        public string? UrlAlvo { get; set; }
-        public int EmpresaId { get; set; }
-        public string? EmpresaNome { get; set; }
-        public bool Ativo { get; set; }
-        public int TotalRepositoriosAtivos { get; set; }
-    }
-
-    public sealed class DadosDashboardSnapshot
+    public sealed class DadosHistoricoLatenciaSnapshot
     {
         public List<ExecucaoDashboardRegistro> Execucoes { get; set; } = new();
         public List<PassoLatenciaDashboardRegistro> PassosExecutados { get; set; } = new();
-        public List<PlanoDashboardRegistro> Planos { get; set; } = new();
+    }
+
+    public sealed class DadosExecucoesRecentesSnapshot
+    {
+        public List<ExecucaoDashboardRegistro> Execucoes { get; set; } = new();
         public List<LogModoDashboardRegistro> LogsModo { get; set; } = new();
-        public List<ProjetoDashboardRegistro> Projetos { get; set; } = new();
     }
 
     /// <summary>
-    /// Seam de leitura otimizada para agregações do Painel de Monitoramento (Dashboard).
+    /// Seam de leitura otimizada para histórico/latência e execuções recentes do Painel de Monitoramento.
     /// </summary>
     public interface IDashboardRepository
     {
-        Task<DadosDashboardSnapshot> ObterDadosAsync(
+        Task<DadosHistoricoLatenciaSnapshot> ObterDadosHistoricoLatenciaAsync(
             int? projetoId,
             int? empresaId,
+            IReadOnlyList<int>? projetosPermitidos,
             DateTime inicioJanelaUtc,
+            CancellationToken ct = default);
+
+        Task<DadosExecucoesRecentesSnapshot> ObterDadosExecucoesRecentesAsync(
+            int? projetoId,
+            int? empresaId,
+            IReadOnlyList<int>? projetosPermitidos,
+            DateTime? inicioJanelaUtc,
             CancellationToken ct = default);
     }
 }

@@ -9,5 +9,6 @@ namespace QoreAnalytics.DTOs.UserDto
         public string Senha { get; set; } = string.Empty;
         public short PerfilId { get; set; }
         public int? ProjetoId { get; set; }
+        public List<int>? ProjetosIds { get; set; }
     }
 }

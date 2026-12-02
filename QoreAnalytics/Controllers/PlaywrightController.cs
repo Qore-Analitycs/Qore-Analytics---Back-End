@@ -15,13 +15,16 @@ namespace QoreAnalytics.Controllers
     {
         private readonly PlaywrightService _playwrightService;
         private readonly ExecucaoOrquestradorService _orquestrador;
+        private readonly IProjetoAcessoService _acessoService;
 
         public PlaywrightController(
             PlaywrightService playwrightService,
-            ExecucaoOrquestradorService orquestrador)
+            ExecucaoOrquestradorService orquestrador,
+            IProjetoAcessoService acessoService)
         {
             _playwrightService = playwrightService;
             _orquestrador = orquestrador;
+            _acessoService = acessoService;
         }
 
         // Endpoints legados de diagnóstico/POC (não usados no fluxo atual):
@@ -129,39 +132,69 @@ namespace QoreAnalytics.Controllers
             });
         }
 
-        // GET: api/Playwright/execucoes?projetoId=&usuarioId=
-        // ListAll básico de execuções (ao vivo + histórico do PostgreSQL), incluindo projeto, plano, status e quem executou + cargo
+        // GET: api/Playwright/execucoes?projetoId=&usuarioId=&executadoPorId=
+        // ListAll básico de execuções (ao vivo + histórico do PostgreSQL), filtrado por escopo DEV (1 projeto), QA (N projetos) ou ADMIN (todos)
         [HttpGet("execucoes")]
         public async Task<ActionResult<List<ExecucaoResumoDto>>> ListarExecucoes(
             [FromQuery] int? projetoId = null,
             [FromQuery] Guid? usuarioId = null,
+            [FromQuery] Guid? executadoPorId = null,
             CancellationToken ct = default)
         {
-            var execucoes = await _orquestrador.ListarExecucoesAsync(projetoId, usuarioId, ct);
-            return Ok(execucoes);
+            return await ExecutarSeguroAsync(async () =>
+            {
+                var filtro = await _acessoService.ResolverFiltroAsync(User, projetoId, usuarioId, ct);
+                var filtroAutor = ResolverFiltroAutor(executadoPorId, usuarioId);
+                var execucoes = await _orquestrador.ListarExecucoesAsync(
+                    projetoId,
+                    filtroAutor,
+                    filtro.ProjetosPermitidos,
+                    ct);
+                return Ok(execucoes);
+            });
         }
 
-        // GET: api/Playwright/historico?projetoId=&usuarioId=
-        // Histórico de logs focado exclusivamente nos testes executados, quem executou e quando
+        // GET: api/Playwright/historico?projetoId=&usuarioId=&executadoPorId=
+        // GET: api/Playwright/execucoes/historico?projetoId=&usuarioId=&executadoPorId=
+        // Histórico de logs filtrado pelo escopo de projetos do usuário (DEV/QA/ADMIN)
         [HttpGet("historico")]
         [HttpGet("execucoes/historico")]
         public async Task<ActionResult<List<HistoricoLogTesteDto>>> ListarHistoricoLogs(
             [FromQuery] int? projetoId = null,
             [FromQuery] Guid? usuarioId = null,
+            [FromQuery] Guid? executadoPorId = null,
             CancellationToken ct = default)
         {
-            var historico = await _orquestrador.ListarHistoricoLogsAsync(projetoId, usuarioId, ct);
-            return Ok(historico);
+            return await ExecutarSeguroAsync(async () =>
+            {
+                var filtro = await _acessoService.ResolverFiltroAsync(User, projetoId, usuarioId, ct);
+                var filtroAutor = ResolverFiltroAutor(executadoPorId, usuarioId);
+                var historico = await _orquestrador.ListarHistoricoLogsAsync(
+                    projetoId,
+                    filtroAutor,
+                    filtro.ProjetosPermitidos,
+                    ct);
+                return Ok(historico);
+            });
         }
 
-        // GET: api/Playwright/execucoes/{id}
+        // GET: api/Playwright/execucoes/{id}?usuarioId=
         [HttpGet("execucoes/{id}")]
-        public async Task<ActionResult<RelatorioExecucaoMcpDto>> ObterExecucao(int id, CancellationToken ct)
+        public async Task<ActionResult<RelatorioExecucaoMcpDto>> ObterExecucao(
+            int id,
+            [FromQuery] Guid? usuarioId = null,
+            CancellationToken ct = default)
         {
-            var relatorio = await _orquestrador.ObterExecucaoAsync(id, ct);
-            return relatorio == null
-                ? NotFound(new { mensagem = $"Execução #{id} não encontrada." })
-                : Ok(relatorio);
+            return await ExecutarSeguroAsync(async () =>
+            {
+                var escopo = await _acessoService.ResolverEscopoAsync(User, usuarioId, ct);
+                var relatorio = await _orquestrador.ObterExecucaoAsync(id, ct);
+                if (relatorio == null)
+                    return NotFound(new { mensagem = $"Execução #{id} não encontrada." });
+
+                _acessoService.GarantirAcessoProjeto(escopo, relatorio.ProjetoId);
+                return Ok(relatorio);
+            });
         }
 
         // POST: api/Playwright/execucoes/{id}/avaliar-dod
@@ -244,38 +277,71 @@ namespace QoreAnalytics.Controllers
                 : PhysicalFile(videoPath, "video/webm", enableRangeProcessing: true);
         }
 
-        // GET: api/Playwright/execucoes/{id}/relatorio
+        // GET: api/Playwright/execucoes/{id}/relatorio?usuarioId=
         // Retorna todos os dados estruturados da tela "Detalhe do teste / Relatório" (vídeo + timeline + roteiro + resultados)
         [HttpGet("execucoes/{id}/relatorio")]
-        public async Task<ActionResult<RelatorioDetalheTesteDto>> ObterRelatorioDetalhe(int id, CancellationToken ct)
+        public async Task<ActionResult<RelatorioDetalheTesteDto>> ObterRelatorioDetalhe(
+            int id,
+            [FromQuery] Guid? usuarioId = null,
+            CancellationToken ct = default)
         {
-            var relatorio = await _orquestrador.ObterRelatorioDetalheAsync(id, ct);
-            return relatorio == null
-                ? NotFound(new { mensagem = $"Execução #{id} não encontrada." })
-                : Ok(relatorio);
+            return await ExecutarSeguroAsync(async () =>
+            {
+                var escopo = await _acessoService.ResolverEscopoAsync(User, usuarioId, ct);
+                var relatorio = await _orquestrador.ObterRelatorioDetalheAsync(id, ct);
+                if (relatorio == null)
+                    return NotFound(new { mensagem = $"Execução #{id} não encontrada." });
+
+                _acessoService.GarantirAcessoProjeto(escopo, relatorio.ProjetoId);
+                return Ok(relatorio);
+            });
         }
 
-        // GET: api/Playwright/execucoes/{id}/relatorio/exportar?download=false
+        // GET: api/Playwright/execucoes/{id}/relatorio/exportar?download=false&usuarioId=
         // Exporta o relatório visual completo em HTML (autônomo quando download=true, com vídeo embutido para funcionar offline)
         [HttpGet("execucoes/{id}/relatorio/exportar")]
         public async Task<IActionResult> ExportarRelatorioHtml(
             int id,
             [FromQuery] bool download = false,
+            [FromQuery] Guid? usuarioId = null,
             CancellationToken ct = default)
         {
-            var baseUrl = $"{Request.Scheme}://{Request.Host}";
-            var html = await _orquestrador.GerarHtmlRelatorioExportacaoAsync(
-                id,
-                baseUrl,
-                incorporarVideoOffline: true,
-                ct);
-            if (html == null)
-                return NotFound(new { mensagem = $"Execução #{id} não encontrada." });
+            return await ExecutarSeguroAsync(async () =>
+            {
+                var escopo = await _acessoService.ResolverEscopoAsync(User, usuarioId, ct);
+                var resumo = await _orquestrador.ObterExecucaoAsync(id, ct);
+                if (resumo == null)
+                    return NotFound(new { mensagem = $"Execução #{id} não encontrada." });
 
-            var bytes = System.Text.Encoding.UTF8.GetBytes(html);
-            return download
-                ? File(bytes, "text/html; charset=utf-8", $"relatorio-execucao-{id}.html")
-                : Content(html, "text/html; charset=utf-8");
+                _acessoService.GarantirAcessoProjeto(escopo, resumo.ProjetoId);
+
+                var baseUrl = $"{Request.Scheme}://{Request.Host}";
+                var html = await _orquestrador.GerarHtmlRelatorioExportacaoAsync(
+                    id,
+                    baseUrl,
+                    incorporarVideoOffline: true,
+                    ct);
+                if (html == null)
+                    return NotFound(new { mensagem = $"Execução #{id} não encontrada." });
+
+                var bytes = System.Text.Encoding.UTF8.GetBytes(html);
+                return download
+                    ? File(bytes, "text/html; charset=utf-8", $"relatorio-execucao-{id}.html")
+                    : Content(html, "text/html; charset=utf-8");
+            });
+        }
+
+        private Guid? ResolverFiltroAutor(Guid? executadoPorId, Guid? usuarioId)
+        {
+            if (executadoPorId.HasValue && executadoPorId.Value != Guid.Empty)
+            {
+                return executadoPorId.Value;
+            }
+
+            // Se autenticado via JWT, usuarioId segue atuando como filtro opcional de quem executou.
+            return Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out _)
+                ? usuarioId
+                : null;
         }
 
         private ContextoCallerExecucao ExtrairContextoCaller()

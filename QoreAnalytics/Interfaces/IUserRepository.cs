@@ -10,8 +10,11 @@ namespace QoreAnalytics.Interfaces
         List<ContagemPorCargoDto> ContarPorCargo();
         TbUsuario? ObterUsuarioPorId(Guid id);
         TbUsuario? ObterUsuarioPorEmail(string email);
+        TbPerfi? ObterPerfilPorId(short perfilId);
         bool ProjetoExiste(int projetoId);
+        HashSet<int> ObterProjetosExistentes(IEnumerable<int> projetoIds);
         void DefinirProjetoUnico(Guid usuarioId, int? projetoId);
+        void DefinirProjetosUsuario(Guid usuarioId, IEnumerable<int> projetoIds);
         void DesativarUsuario(Guid id);
         void AlterarUsuario(TbUsuario usuario);
         void AlterarFoto(Guid usuarioId, string? caminho);

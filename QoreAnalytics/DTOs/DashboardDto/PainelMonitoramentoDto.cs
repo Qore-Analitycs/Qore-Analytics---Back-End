@@ -1,25 +1,33 @@
+using System;
+using System.Collections.Generic;
+
 namespace QoreAnalytics.DTOs.DashboardDto
 {
     /// <summary>
-    /// Resposta consolidada do Painel de Monitoramento (Dashboard).
+    /// Resposta consolidada do Painel de Monitoramento (Dashboard), respeitando o escopo DEV/QA/ADMIN.
     /// </summary>
     public class PainelMonitoramentoDto
     {
         public string Titulo { get; set; } = "Painel de Monitoramento";
         public DateTime AtualizadoEm { get; set; }
-        public int JanelaDias { get; set; }
+        public int JanelaDias { get; set; } = 30;
+        public IReadOnlyList<int> OpcoesPeriodoDias { get; set; } = new[] { 30, 20, 15, 7 };
         public int? ProjetoIdFiltro { get; set; }
         public int? EmpresaIdFiltro { get; set; }
+        public string? PerfilUsuario { get; set; }
+        public IReadOnlyList<int>? ProjetosPermitidos { get; set; }
         public HistoricoExecucoesLatenciaDto HistoricoExecucoesLatencia { get; set; } = new();
-        public DistribuicaoPorTipoDto DistribuicaoPorTipo { get; set; } = new();
         public ExecucoesRecentesPainelDto ExecucoesRecentes { get; set; } = new();
-        public AmbientesMonitoradosPainelDto AmbientesMonitorados { get; set; } = new();
     }
 
     public class HistoricoExecucoesLatenciaDto
     {
         public string Titulo { get; set; } = "Histórico de Execuções e Latência";
         public string Subtitulo { get; set; } = "Volume horário de execuções ponderado contra picos de latência (ms)";
+        public int JanelaDias { get; set; } = 30;
+        public IReadOnlyList<int> OpcoesPeriodoDias { get; set; } = new[] { 30, 20, 15, 7 };
+        public int? ProjetoIdFiltro { get; set; }
+        public int? EmpresaIdFiltro { get; set; }
         public int ExecucoesBemSucedidas { get; set; }
         public int FalhasTimeouts { get; set; }
         public int TotalPassosExecutados { get; set; }
@@ -30,6 +38,7 @@ namespace QoreAnalytics.DTOs.DashboardDto
         public double TaxaDescartePercentual { get; set; }
         public string TaxaDescarteTexto { get; set; } = "0%";
         public List<PontoHistoricoHorarioDto> Pontos { get; set; } = new();
+        public List<PontoHistoricoDiarioDto> PontosDiarios { get; set; } = new();
     }
 
     public class PontoHistoricoHorarioDto
@@ -42,28 +51,26 @@ namespace QoreAnalytics.DTOs.DashboardDto
         public double LatenciaP90Ms { get; set; }
     }
 
-    public class DistribuicaoPorTipoDto
+    public class PontoHistoricoDiarioDto
     {
-        public string Titulo { get; set; } = "Distribuição por Tipo";
-        public int CoberturaPercentual { get; set; }
-        public string RotuloCentro { get; set; } = "COBERTURA";
-        public int TotalItens { get; set; }
-        public List<ItemDistribuicaoTipoDto> Itens { get; set; } = new();
-    }
-
-    public class ItemDistribuicaoTipoDto
-    {
-        public string Tipo { get; set; } = string.Empty;
-        public int Quantidade { get; set; }
-        public int Percentual { get; set; }
-        public string Cor { get; set; } = "#f97316";
+        public string Data { get; set; } = string.Empty;
+        public string DataRotulo { get; set; } = string.Empty;
+        public int ExecucoesBemSucedidas { get; set; }
+        public int FalhasTimeouts { get; set; }
+        public int TotalExecucoes { get; set; }
+        public int VolumePassos { get; set; }
+        public double LatenciaP90Ms { get; set; }
     }
 
     public class ExecucoesRecentesPainelDto
     {
         public string Titulo { get; set; } = "Execuções Recentes";
         public string Subtitulo { get; set; } = "Últimas 6 execuções dos pipelines de teste";
-        public string AtualizadoTexto { get; set; } = "atualizado agora";
+        public string AtualizadoTexto { get; set; } = "sem execuções recentes";
+        public int? ProjetoIdFiltro { get; set; }
+        public int? EmpresaIdFiltro { get; set; }
+        public string StatusFiltro { get; set; } = "Todas";
+        public int Limite { get; set; } = 6;
         public ContadoresExecucoesRecentesDto Contadores { get; set; } = new();
         public List<ItemExecucaoRecenteDashboardDto> Itens { get; set; } = new();
     }
@@ -97,31 +104,5 @@ namespace QoreAnalytics.DTOs.DashboardDto
         public string InicioRelativo { get; set; } = string.Empty;
         public string UrlAlvo { get; set; } = string.Empty;
         public string RelatorioUrl { get; set; } = string.Empty;
-    }
-
-    public class AmbientesMonitoradosPainelDto
-    {
-        public string Titulo { get; set; } = "Ambientes Monitorados";
-        public int TotalAmbientes { get; set; }
-        public List<AmbienteMonitoradoDto> Itens { get; set; } = new();
-    }
-
-    public class AmbienteMonitoradoDto
-    {
-        public int Id { get; set; }
-        public string Nome { get; set; } = string.Empty;
-        public string? EmpresaNome { get; set; }
-        public string? UrlAlvo { get; set; }
-        public int TotalPlanos { get; set; }
-        public int TotalExecucoes { get; set; }
-        public int TotalPassosExecutados { get; set; }
-        public string Detalhe { get; set; } = string.Empty;
-        public double SaudePercentual { get; set; }
-        public string BadgeStatus { get; set; } = "Operacional";
-        public string NivelSaude { get; set; } = "azul";
-        public long LatenciaMediaMs { get; set; }
-        public int AlertasAbertos { get; set; }
-        public string MetricaSecundaria { get; set; } = "latência: 0ms";
-        public DateTime? UltimaExecucaoEm { get; set; }
     }
 }
