@@ -26,9 +26,17 @@ public partial class TbUsuario
 
     public virtual ICollection<TbAvaliacoesDod> TbAvaliacoesDods { get; set; } = new List<TbAvaliacoesDod>();
 
+    public virtual ICollection<TbExecucoesDev> TbExecucoesDevs { get; set; } = new List<TbExecucoesDev>();
+
+    public virtual ICollection<TbExecucoesTeste> TbExecucoesTestes { get; set; } = new List<TbExecucoesTeste>();
+
     public virtual ICollection<TbLogsAuditorium> TbLogsAuditoria { get; set; } = new List<TbLogsAuditorium>();
 
     public virtual ICollection<TbLogsAutoCura> TbLogsAutoCuras { get; set; } = new List<TbLogsAutoCura>();
+
+    public virtual ICollection<TbPlanosDev> TbPlanosDevs { get; set; } = new List<TbPlanosDev>();
+
+    public virtual ICollection<TbPlanosTeste> TbPlanosTestes { get; set; } = new List<TbPlanosTeste>();
 
     public virtual ICollection<TbProjetosUsuario> TbProjetosUsuarios { get; set; } = new List<TbProjetosUsuario>();
 

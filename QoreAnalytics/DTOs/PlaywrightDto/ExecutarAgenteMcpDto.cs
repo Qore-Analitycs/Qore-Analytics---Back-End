@@ -42,6 +42,7 @@ namespace QoreAnalytics.DTOs.PlaywrightDto
         public int ExecucaoId { get; set; } = 0;
         public bool GravarVideo { get; set; } = true;
         public Guid? UsuarioId { get; set; }
+        public List<Guid> AssignedDevs { get; set; } = new();
     }
 
     public class RelatorioExecucaoMcpDto
@@ -74,7 +75,9 @@ namespace QoreAnalytics.DTOs.PlaywrightDto
         public string? VideoUrl { get; set; }
         public string LiveUrl { get; set; } = string.Empty;
         public string ResumoExecucao { get; set; } = string.Empty;
+        public AutorExecucaoDto? CriadoPor { get; set; }
         public AutorExecucaoDto? ExecutadoPor { get; set; }
+        public List<DevAtribuidoDto> AssignedDevs { get; set; } = new();
         public AvaliacaoDodDto? AvaliacaoDod { get; set; }
         public List<string> Logs { get; set; } = new();
         public List<ResultadoPassoMcpDto> Passos { get; set; } = new();

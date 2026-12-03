@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using QoreAnalytics.Applications.Autentication;
 using QoreAnalytics.Applications.Services;
 using QoreAnalytics.DTOs.PaginadoDto;
 using QoreAnalytics.DTOs.ProjetoDTO;
@@ -40,7 +41,8 @@ namespace QoreAnalytics.Controllers
         {
             return Executar(() =>
             {
-                var filtro = _acessoService.ResolverFiltro(User, null, usuarioId);
+                var usuarioEfetivo = usuarioId ?? HttpContextCallerHelper.ExtrairUsuarioFallback(Request);
+                var filtro = _acessoService.ResolverFiltro(User, null, usuarioEfetivo);
                 var termoBusca = !string.IsNullOrWhiteSpace(nome) ? nome : busca;
                 var filtroStatus = status ?? ativo;
                 var projetos = _service.Listar(
@@ -60,7 +62,8 @@ namespace QoreAnalytics.Controllers
         {
             return Executar(() =>
             {
-                var escopo = _acessoService.ResolverEscopo(User, usuarioId);
+                var usuarioEfetivo = usuarioId ?? HttpContextCallerHelper.ExtrairUsuarioFallback(Request);
+                var escopo = _acessoService.ResolverEscopo(User, usuarioEfetivo);
                 _acessoService.GarantirAcessoProjeto(escopo, id);
                 return Ok(_service.ObterPorId(id));
             });

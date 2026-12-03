@@ -81,6 +81,7 @@ namespace QoreAnalytics.Applications.Services
                 empresaId,
                 filtro.ProjetosPermitidos,
                 inicioJanelaUtc,
+                filtro.Escopo,
                 ct);
 
             var execucoesUnificadas = MesclarExecucoesComLive(
@@ -88,9 +89,10 @@ namespace QoreAnalytics.Applications.Services
                 _store.ListarSnapshots(),
                 filtro.ProjetoIdSolicitado,
                 filtro.ProjetosPermitidos,
-                inicioJanelaUtc);
+                inicioJanelaUtc,
+                filtro.Escopo);
 
-            return ConstruirHistoricoELatencia(
+            var resultado = ConstruirHistoricoELatencia(
                 execucoesUnificadas,
                 snapshot.PassosExecutados,
                 janelaDias,
@@ -98,6 +100,8 @@ namespace QoreAnalytics.Applications.Services
                 empresaId,
                 agoraUtc,
                 ObterFusoBrasilia());
+            resultado.PerfilUsuario = filtro.Escopo.Perfil?.ToString();
+            return resultado;
         }
 
         public async Task<ExecucoesRecentesPainelDto> ObterExecucoesRecentesAsync(
@@ -119,6 +123,7 @@ namespace QoreAnalytics.Applications.Services
                 empresaId,
                 filtro.ProjetosPermitidos,
                 inicioJanelaUtc,
+                filtro.Escopo,
                 ct);
 
             var execucoesUnificadas = MesclarExecucoesComLive(
@@ -126,10 +131,11 @@ namespace QoreAnalytics.Applications.Services
                 _store.ListarSnapshots(),
                 filtro.ProjetoIdSolicitado,
                 filtro.ProjetosPermitidos,
-                inicioJanelaUtc);
+                inicioJanelaUtc,
+                filtro.Escopo);
 
             var modosPorExecucao = ExtrairModosExecucao(snapshot.LogsModo);
-            return ConstruirExecucoesRecentes(
+            var resultado = ConstruirExecucoesRecentes(
                 execucoesUnificadas,
                 modosPorExecucao,
                 filtro.ProjetoIdSolicitado,
@@ -137,6 +143,8 @@ namespace QoreAnalytics.Applications.Services
                 status,
                 limiteEfetivo,
                 agoraUtc);
+            resultado.PerfilUsuario = filtro.Escopo.Perfil?.ToString();
+            return resultado;
         }
 
         private static int NormalizarJanelaDias(int? dias) =>
@@ -147,9 +155,10 @@ namespace QoreAnalytics.Applications.Services
             List<RelatorioExecucaoMcpDto> liveSnapshots,
             int? projetoId,
             IReadOnlyList<int>? projetosPermitidos,
-            DateTime? inicioJanelaUtc)
+            DateTime? inicioJanelaUtc,
+            EscopoAcessoUsuario? escopo)
         {
-            if (projetosPermitidos is { Count: 0 })
+            if (escopo == null && projetosPermitidos is { Count: 0 })
             {
                 return new List<ExecucaoConsolidada>();
             }
@@ -193,7 +202,21 @@ namespace QoreAnalytics.Applications.Services
             {
                 if (inicioJanelaUtc.HasValue && live.IniciadoEm < inicioJanelaUtc.Value) continue;
                 if (projetoId is > 0 && live.ProjetoId != projetoId.Value) continue;
-                if (projetosPermitidos != null && (!live.ProjetoId.HasValue || !projetosPermitidos.Contains(live.ProjetoId.Value))) continue;
+
+                if (escopo != null)
+                {
+                    if (!escopo.PodeAcessarExecucao(
+                            live.CriadoPor?.Id,
+                            live.ExecutadoPor?.Id,
+                            live.AssignedDevs.Select(d => d.Id)))
+                    {
+                        continue;
+                    }
+                }
+                else if (projetosPermitidos != null && (!live.ProjetoId.HasValue || !projetosPermitidos.Contains(live.ProjetoId.Value)))
+                {
+                    continue;
+                }
 
                 var jaExiste = porId.TryGetValue(live.ExecucaoId, out var existente);
                 var emAndamento = string.Equals(live.StatusGeral, "Executando", StringComparison.OrdinalIgnoreCase) ||

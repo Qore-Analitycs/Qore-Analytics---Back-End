@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Security.Claims;
 using System.Threading;
@@ -8,9 +9,11 @@ using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using QoreAnalytics.Applications.Autentication;
 using QoreAnalytics.Applications.Services;
 using QoreAnalytics.DTOs.PaginadoDto;
 using QoreAnalytics.DTOs.PlaywrightDto;
+using QoreAnalytics.Enums;
 using QoreAnalytics.Exceptions;
 using QoreAnalytics.Interfaces;
 
@@ -123,24 +126,26 @@ namespace QoreAnalytics.Controllers
         //}
 
         // POST: api/Playwright/executar-passos/iniciar
-        // Persiste os passos e inicia a execução em background para acompanhamento AO VIVO
+        // Persiste os passos e inicia a execução em background (ADMIN/QA; QA deve informar 'assignedDevs'; DEV bloqueado com 403)
         [HttpPost("executar-passos/iniciar")]
+        [ExigirPerfis(TpPerfilUsuario.ADMIN, TpPerfilUsuario.QA)]
         public async Task<ActionResult<ExecucaoIniciadaDto>> IniciarExecucaoPassos(
             [FromBody] ExecutarPassosMcpRequest request,
             CancellationToken ct)
         {
             return await ExecutarSeguroAsync(async () =>
             {
+                var caller = HttpContextCallerHelper.ExtrairContextoCaller(HttpContext, request?.UsuarioId);
                 var iniciado = await _orquestrador.IniciarExecucaoPassosAsync(
-                    request,
-                    ExtrairContextoCaller(),
+                    request!,
+                    caller,
                     ct);
                 return Accepted(iniciado);
             });
         }
 
         // GET: api/Playwright/execucoes?projetoId=&usuarioId=&executadoPorId=&pagina=1&tamanhoPagina=10
-        // ListAll básico de execuções (ao vivo + histórico do PostgreSQL), paginado e filtrado por escopo DEV (1 projeto), QA (N projetos) ou ADMIN (todos)
+        // ListAll unificado filtrado por RBAC: DEV (atribuídos), QA (criados/executados), ADMIN (todos)
         [HttpGet("execucoes")]
         public async Task<ActionResult<PaginadoDto<ExecucaoResumoDto>>> ListarExecucoes(
             [FromQuery] int? projetoId = null,
@@ -152,12 +157,15 @@ namespace QoreAnalytics.Controllers
         {
             return await ExecutarSeguroAsync(async () =>
             {
-                var filtro = await _acessoService.ResolverFiltroAsync(User, projetoId, usuarioId, ct);
-                var filtroAutor = ResolverFiltroAutor(executadoPorId, usuarioId);
+                var escopo = await _acessoService.ResolverEscopoAsync(
+                    User,
+                    usuarioId ?? HttpContextCallerHelper.ExtrairUsuarioFallback(Request),
+                    ct);
+                var filtroAutor = ResolverFiltroAutor(executadoPorId, escopo, usuarioId);
                 var execucoes = await _orquestrador.ListarExecucoesAsync(
                     projetoId,
                     filtroAutor,
-                    filtro.ProjetosPermitidos,
+                    escopo,
                     pagina,
                     tamanhoPagina,
                     ct);
@@ -167,7 +175,7 @@ namespace QoreAnalytics.Controllers
 
         // GET: api/Playwright/historico?projetoId=&usuarioId=&executadoPorId=
         // GET: api/Playwright/execucoes/historico?projetoId=&usuarioId=&executadoPorId=
-        // Histórico de logs filtrado pelo escopo de projetos do usuário (DEV/QA/ADMIN)
+        // Histórico de logs validado por cargo: DEV (atribuídos), QA (criados/executados), ADMIN (todos)
         [HttpGet("historico")]
         [HttpGet("execucoes/historico")]
         public async Task<ActionResult<List<HistoricoLogTesteDto>>> ListarHistoricoLogs(
@@ -178,12 +186,15 @@ namespace QoreAnalytics.Controllers
         {
             return await ExecutarSeguroAsync(async () =>
             {
-                var filtro = await _acessoService.ResolverFiltroAsync(User, projetoId, usuarioId, ct);
-                var filtroAutor = ResolverFiltroAutor(executadoPorId, usuarioId);
+                var escopo = await _acessoService.ResolverEscopoAsync(
+                    User,
+                    usuarioId ?? HttpContextCallerHelper.ExtrairUsuarioFallback(Request),
+                    ct);
+                var filtroAutor = ResolverFiltroAutor(executadoPorId, escopo, usuarioId);
                 var historico = await _orquestrador.ListarHistoricoLogsAsync(
                     projetoId,
                     filtroAutor,
-                    filtro.ProjetosPermitidos,
+                    escopo,
                     ct);
                 return Ok(historico);
             });
@@ -198,12 +209,19 @@ namespace QoreAnalytics.Controllers
         {
             return await ExecutarSeguroAsync(async () =>
             {
-                var escopo = await _acessoService.ResolverEscopoAsync(User, usuarioId, ct);
+                var escopo = await _acessoService.ResolverEscopoAsync(
+                    User,
+                    usuarioId ?? HttpContextCallerHelper.ExtrairUsuarioFallback(Request),
+                    ct);
                 var relatorio = await _orquestrador.ObterExecucaoAsync(id, ct);
                 if (relatorio == null)
                     return NotFound(new { mensagem = $"Execução #{id} não encontrada." });
 
-                _acessoService.GarantirAcessoProjeto(escopo, relatorio.ProjetoId);
+                _acessoService.GarantirAcessoExecucao(
+                    escopo,
+                    relatorio.CriadoPor?.Id,
+                    relatorio.ExecutadoPor?.Id,
+                    relatorio.AssignedDevs.Select(d => d.Id));
                 return Ok(relatorio);
             });
         }
@@ -214,6 +232,7 @@ namespace QoreAnalytics.Controllers
         [HttpPost("execucoes/{id}/avaliar-dod")]
         [HttpPost("execucoes/{id}/assinar")]
         [Authorize]
+        [ExigirPerfis(TpPerfilUsuario.ADMIN, TpPerfilUsuario.QA)]
         public async Task<ActionResult<AvaliacaoDodDto>> AvaliarDod(
             int id,
             [FromBody] AvaliarDodRequest request,
@@ -224,7 +243,7 @@ namespace QoreAnalytics.Controllers
                 var resultado = await _orquestrador.AvaliarDodAsync(
                     id,
                     request,
-                    ExtrairContextoCaller(),
+                    HttpContextCallerHelper.ExtrairContextoCaller(HttpContext),
                     ct);
                 return Ok(resultado);
             });
@@ -238,7 +257,9 @@ namespace QoreAnalytics.Controllers
         {
             return await ExecutarSeguroAsync(async () =>
             {
-                var perfil = await _orquestrador.ObterAssinaturaPerfilAsync(ExtrairContextoCaller(), ct);
+                var perfil = await _orquestrador.ObterAssinaturaPerfilAsync(
+                    HttpContextCallerHelper.ExtrairContextoCaller(HttpContext),
+                    ct);
                 return Ok(perfil);
             });
         }
@@ -247,13 +268,17 @@ namespace QoreAnalytics.Controllers
         // Salva ou atualiza a assinatura padrão do usuário logado (checkbox "Salvar Assinatura")
         [HttpPut("assinatura")]
         [Authorize]
+        [ExigirPerfis(TpPerfilUsuario.ADMIN, TpPerfilUsuario.QA)]
         public async Task<ActionResult<AssinaturaPerfilDto>> SalvarMinhaAssinatura(
             [FromBody] SalvarAssinaturaPadraoRequest request,
             CancellationToken ct)
         {
             return await ExecutarSeguroAsync(async () =>
             {
-                var perfil = await _orquestrador.SalvarAssinaturaPadraoAsync(request, ExtrairContextoCaller(), ct);
+                var perfil = await _orquestrador.SalvarAssinaturaPadraoAsync(
+                    request,
+                    HttpContextCallerHelper.ExtrairContextoCaller(HttpContext),
+                    ct);
                 return Ok(perfil);
             });
         }
@@ -298,12 +323,19 @@ namespace QoreAnalytics.Controllers
         {
             return await ExecutarSeguroAsync(async () =>
             {
-                var escopo = await _acessoService.ResolverEscopoAsync(User, usuarioId, ct);
+                var escopo = await _acessoService.ResolverEscopoAsync(
+                    User,
+                    usuarioId ?? HttpContextCallerHelper.ExtrairUsuarioFallback(Request),
+                    ct);
                 var relatorio = await _orquestrador.ObterRelatorioDetalheAsync(id, ct);
                 if (relatorio == null)
                     return NotFound(new { mensagem = $"Execução #{id} não encontrada." });
 
-                _acessoService.GarantirAcessoProjeto(escopo, relatorio.ProjetoId);
+                _acessoService.GarantirAcessoExecucao(
+                    escopo,
+                    relatorio.CriadoPor?.Id,
+                    relatorio.ExecutadoPor?.Id,
+                    relatorio.AssignedDevs.Select(d => d.Id));
                 return Ok(relatorio);
             });
         }
@@ -319,12 +351,19 @@ namespace QoreAnalytics.Controllers
         {
             return await ExecutarSeguroAsync(async () =>
             {
-                var escopo = await _acessoService.ResolverEscopoAsync(User, usuarioId, ct);
+                var escopo = await _acessoService.ResolverEscopoAsync(
+                    User,
+                    usuarioId ?? HttpContextCallerHelper.ExtrairUsuarioFallback(Request),
+                    ct);
                 var resumo = await _orquestrador.ObterExecucaoAsync(id, ct);
                 if (resumo == null)
                     return NotFound(new { mensagem = $"Execução #{id} não encontrada." });
 
-                _acessoService.GarantirAcessoProjeto(escopo, resumo.ProjetoId);
+                _acessoService.GarantirAcessoExecucao(
+                    escopo,
+                    resumo.CriadoPor?.Id,
+                    resumo.ExecutadoPor?.Id,
+                    resumo.AssignedDevs.Select(d => d.Id));
 
                 var baseUrl = $"{Request.Scheme}://{Request.Host}";
                 var html = await _orquestrador.GerarHtmlRelatorioExportacaoAsync(
@@ -342,37 +381,20 @@ namespace QoreAnalytics.Controllers
             });
         }
 
-        private Guid? ResolverFiltroAutor(Guid? executadoPorId, Guid? usuarioId)
+        private static Guid? ResolverFiltroAutor(Guid? executadoPorId, EscopoAcessoUsuario escopo, Guid? usuarioId)
         {
             if (executadoPorId.HasValue && executadoPorId.Value != Guid.Empty)
             {
                 return executadoPorId.Value;
             }
 
-            // Se autenticado via JWT, usuarioId segue atuando como filtro opcional de quem executou.
-            return Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out _)
-                ? usuarioId
+            // Se ADMIN informar ?usuarioId= diferente do seu próprio ID, usa como filtro de autor.
+            return escopo.EhAdmin &&
+                   usuarioId.HasValue &&
+                   usuarioId.Value != Guid.Empty &&
+                   usuarioId != escopo.UsuarioId
+                ? usuarioId.Value
                 : null;
-        }
-
-        private ContextoCallerExecucao ExtrairContextoCaller()
-        {
-            Guid? usuarioId = null;
-            var claimId = User.FindFirstValue(ClaimTypes.NameIdentifier);
-            if (Guid.TryParse(claimId, out var parsed))
-            {
-                usuarioId = parsed;
-            }
-
-            var ip = HttpContext.Connection.RemoteIpAddress ?? IPAddress.Loopback;
-            var ua = Request.Headers.UserAgent.ToString();
-
-            return new ContextoCallerExecucao
-            {
-                UsuarioId = usuarioId,
-                EnderecoIp = ip,
-                AgenteUsuario = string.IsNullOrWhiteSpace(ua) ? null : ua
-            };
         }
 
         private async Task<ActionResult> ExecutarSeguroAsync(Func<Task<ActionResult>> acao)

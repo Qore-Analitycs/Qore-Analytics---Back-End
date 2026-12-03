@@ -12,6 +12,8 @@ namespace QoreAnalytics.DTOs.PlanosTesteDto.GerarPlanoTesteDto
         public string? UrlAlvo { get; set; }
         public string Prompt { get; set; } = string.Empty;
         public string? GithubToken { get; set; }
+        public Guid? UsuarioId { get; set; }
+        public List<Guid> AssignedDevs { get; set; } = new();
     }
 
     public class GitHubCommitInfoDto
@@ -37,6 +39,8 @@ namespace QoreAnalytics.DTOs.PlanosTesteDto.GerarPlanoTesteDto
         public List<string> PreCondicoes { get; set; } = new();
         public List<string> CriteriosMinimosAceitacao { get; set; } = new();
         public string UrlAlvo { get; set; } = "";
+        public Guid? CriadoPorUsuarioId { get; set; }
+        public List<Guid> AssignedDevs { get; set; } = new();
         public List<PassoTesteDto> Passos { get; set; } = new();
     }
 }

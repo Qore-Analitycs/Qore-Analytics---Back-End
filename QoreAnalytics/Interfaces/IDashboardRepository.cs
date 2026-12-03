@@ -64,6 +64,7 @@ namespace QoreAnalytics.Interfaces
             int? empresaId,
             IReadOnlyList<int>? projetosPermitidos,
             DateTime inicioJanelaUtc,
+            EscopoAcessoUsuario? escopo = null,
             CancellationToken ct = default);
 
         Task<DadosExecucoesRecentesSnapshot> ObterDadosExecucoesRecentesAsync(
@@ -71,6 +72,7 @@ namespace QoreAnalytics.Interfaces
             int? empresaId,
             IReadOnlyList<int>? projetosPermitidos,
             DateTime? inicioJanelaUtc,
+            EscopoAcessoUsuario? escopo = null,
             CancellationToken ct = default);
     }
 }

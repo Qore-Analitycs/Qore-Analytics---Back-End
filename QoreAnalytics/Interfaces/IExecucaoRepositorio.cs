@@ -23,6 +23,7 @@ namespace QoreAnalytics.Interfaces
         public string ModoExecucao { get; set; } = "executar-passos";
         public List<PassoTesteDto> Passos { get; set; } = new();
         public Guid? UsuarioId { get; set; }
+        public List<DevAtribuidoDto> AssignedDevs { get; set; } = new();
         public IPAddress EnderecoIp { get; set; } = IPAddress.Loopback;
         public string? AgenteUsuario { get; set; }
     }
@@ -35,6 +36,7 @@ namespace QoreAnalytics.Interfaces
         public string? PromptOrigem { get; set; }
         public List<PassoTesteDto> Passos { get; set; } = new();
         public Guid? UsuarioId { get; set; }
+        public List<DevAtribuidoDto> AssignedDevs { get; set; } = new();
         public IPAddress EnderecoIp { get; set; } = IPAddress.Loopback;
         public string? AgenteUsuario { get; set; }
     }
@@ -45,7 +47,9 @@ namespace QoreAnalytics.Interfaces
         public int? PlanoTesteId { get; set; }
         public int? ProjetoId { get; set; }
         public string? ProjetoNome { get; set; }
+        public AutorExecucaoDto? CriadoPor { get; set; }
         public AutorExecucaoDto? ExecutadoPor { get; set; }
+        public List<DevAtribuidoDto> AssignedDevs { get; set; } = new();
         public Dictionary<int, int> PassoTesteIdPorNumero { get; set; } = new();
     }
 
@@ -98,13 +102,14 @@ namespace QoreAnalytics.Interfaces
         Task<AssinaturaPerfilDto> SalvarAssinaturaPadraoUsuarioAsync(Guid usuarioId, string? assinaturaBase64, CancellationToken ct = default);
         Task<ExecucaoInicialCriada> CriarExecucaoInicialAsync(CriarExecucaoDbCommand command, CancellationToken ct = default);
         Task<PlanoListAllDto> SalvarPlanoRoteiroAsync(SalvarRoteiroDbCommand command, CancellationToken ct = default);
+        Task<List<DevAtribuidoDto>> ObterDevsDoPlanoAsync(int planoTesteId, CancellationToken ct = default);
         Task AtualizarPassoExecucaoAsync(AtualizarPassoExecucaoDbCommand command, CancellationToken ct = default);
         Task<string> FinalizarExecucaoAsync(FinalizarExecucaoDbCommand command, CancellationToken ct = default);
-        Task<List<ExecucaoResumoDto>> ListarExecucoesAsync(int? projetoId, Guid? usuarioId, IReadOnlyList<int>? projetosPermitidos = null, CancellationToken ct = default);
-        Task<List<HistoricoLogTesteDto>> ListarHistoricoLogsAsync(int? projetoId, Guid? usuarioId, IReadOnlyList<int>? projetosPermitidos = null, CancellationToken ct = default);
+        Task<List<ExecucaoResumoDto>> ListarExecucoesAsync(int? projetoId, Guid? usuarioId, EscopoAcessoUsuario? escopo = null, CancellationToken ct = default);
+        Task<List<HistoricoLogTesteDto>> ListarHistoricoLogsAsync(int? projetoId, Guid? usuarioId, EscopoAcessoUsuario? escopo = null, CancellationToken ct = default);
         Task<RelatorioExecucaoMcpDto?> ObterExecucaoDetalhadaAsync(int execucaoId, CancellationToken ct = default);
         Task<AvaliacaoDodDto> RegistrarAvaliacaoDodAsync(RegistrarAvaliacaoDodDbCommand command, CancellationToken ct = default);
-        Task<List<PlanoListAllDto>> ListarPlanosAsync(int? projetoId, CancellationToken ct = default);
+        Task<List<PlanoListAllDto>> ListarPlanosAsync(int? projetoId, EscopoAcessoUsuario? escopo = null, CancellationToken ct = default);
         Task<PlanoListAllDto?> ObterPlanoPorIdAsync(int planoId, CancellationToken ct = default);
         Task<int> RecuperarExecucoesOrfasStartupAsync(CancellationToken ct = default);
         Task GarantirSchemaAtualizadoAsync(CancellationToken ct = default);

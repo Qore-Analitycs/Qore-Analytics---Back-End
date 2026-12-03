@@ -32,11 +32,17 @@ public partial class TbExecucoesTeste
 
     public string? LogsBrutos { get; set; }
 
+    public Guid? ExecutadoPorUsuarioId { get; set; }
+
     public virtual TbCommitsGit? CommitGit { get; set; }
+
+    public virtual TbUsuario? ExecutadoPorUsuario { get; set; }
 
     public virtual TbPlanosTeste? PlanoTeste { get; set; }
 
     public virtual ICollection<TbAvaliacoesDod> TbAvaliacoesDods { get; set; } = new List<TbAvaliacoesDod>();
+
+    public virtual ICollection<TbExecucoesDev> TbExecucoesDevs { get; set; } = new List<TbExecucoesDev>();
 
     public virtual ICollection<TbMidiasExecucao> TbMidiasExecucaos { get; set; } = new List<TbMidiasExecucao>();
 

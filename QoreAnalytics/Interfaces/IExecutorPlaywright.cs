@@ -10,7 +10,9 @@ namespace QoreAnalytics.Interfaces
         public int? PlanoTesteId { get; set; }
         public int? ProjetoId { get; set; }
         public string? ProjetoNome { get; set; }
+        public AutorExecucaoDto? CriadoPor { get; set; }
         public AutorExecucaoDto? ExecutadoPor { get; set; }
+        public List<DevAtribuidoDto> AssignedDevs { get; set; } = new();
     }
 
     /// <summary>

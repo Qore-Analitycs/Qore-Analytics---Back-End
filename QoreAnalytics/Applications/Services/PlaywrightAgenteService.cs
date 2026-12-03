@@ -188,7 +188,9 @@ Regras:
                 TotalPassos = passosIniciais.Count,
                 PassosCriterioMinimoTotal = passosIniciais.Count(p => p.CriterioMinimo),
                 LiveUrl = $"/api/Playwright/execucoes/{execucaoId}/live",
+                CriadoPor = metadados?.CriadoPor,
                 ExecutadoPor = metadados?.ExecutadoPor,
+                AssignedDevs = metadados?.AssignedDevs?.ToList() ?? new List<DevAtribuidoDto>(),
                 Logs = new List<string> { $"[{DateTime.Now:HH:mm:ss}] Execução #{execucaoId} iniciada ({passosIniciais.Count} casos de teste)." },
                 Passos = passosIniciais
             };

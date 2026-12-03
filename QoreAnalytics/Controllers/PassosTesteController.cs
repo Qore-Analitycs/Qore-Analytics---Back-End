@@ -1,5 +1,8 @@
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using QoreAnalytics.Applications.Autentication;
 using QoreAnalytics.DTOs.PlanosTesteDto.GerarPlanoTesteDto;
+using QoreAnalytics.Enums;
 using QoreAnalytics.Exceptions;
 using QoreAnalytics.Interfaces;
 
@@ -7,20 +10,26 @@ namespace QoreAnalytics.Controllers
 {
     /// <summary>
     /// Endpoint único que recebe o prompt (e PR opcional) para gerar o roteiro e preencher a tela antes da execução.
+    /// Restrito a ADMIN e QA; QA deve informar 'assignedDevs'.
     /// </summary>
     [Route("api/[controller]")]
     [ApiController]
     public class PassosTesteController : ControllerBase
     {
         private readonly IGeradorPlanoTeste _gerador;
+        private readonly IProjetoAcessoService? _acessoService;
 
-        public PassosTesteController(IGeradorPlanoTeste gerador)
+        public PassosTesteController(
+            IGeradorPlanoTeste gerador,
+            IProjetoAcessoService? acessoService = null)
         {
             _gerador = gerador;
+            _acessoService = acessoService;
         }
 
         // POST: api/PassosTeste/gerar
         [HttpPost("gerar")]
+        [ExigirPerfis(TpPerfilUsuario.ADMIN, TpPerfilUsuario.QA)]
         public async Task<ActionResult<GerarPlanoTesteDto>> Gerar(
             [FromBody] GerarRoteiroRequest request,
             CancellationToken ct)
@@ -36,8 +45,34 @@ namespace QoreAnalytics.Controllers
                     return BadRequest(new { mensagem = "Informe o prompt do fluxo, a URL do Pull Request / Commit ou um projetoId com repositório vinculado." });
                 }
 
+                EscopoAcessoUsuario? escopo = null;
+                List<Guid> devsValidadosIds = new();
+
+                if (_acessoService != null)
+                {
+                    var fallbackId = HttpContextCallerHelper.ExtrairUsuarioFallback(Request) ?? request.UsuarioId;
+                    escopo = await _acessoService.ResolverEscopoAsync(User, fallbackId, ct);
+                    _acessoService.GarantirPermissaoCriacaoExecucaoTeste(escopo);
+
+                    var devs = await _acessoService.ValidarDevsAtribuidosAsync(
+                        request.AssignedDevs,
+                        obrigatorio: escopo.EhQa,
+                        ct);
+                    devsValidadosIds = devs.Select(d => d.Id).ToList();
+                }
+
                 GerarPlanoTesteDto resposta = await _gerador.GerarRoteiroAsync(request, ct);
+                if (escopo != null)
+                {
+                    resposta.CriadoPorUsuarioId = escopo.UsuarioId;
+                    resposta.AssignedDevs = devsValidadosIds;
+                }
+
                 return Ok(new { Resposta = resposta });
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new { mensagem = ex.Message });
             }
             catch (DomainException ex)
             {

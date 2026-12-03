@@ -4,6 +4,7 @@ using System.Linq;
 using System.Security.Claims;
 using System.Threading;
 using System.Threading.Tasks;
+using QoreAnalytics.DTOs.PlaywrightDto;
 using QoreAnalytics.Enums;
 
 namespace QoreAnalytics.Interfaces
@@ -12,10 +13,13 @@ namespace QoreAnalytics.Interfaces
     {
         public Guid? UsuarioId { get; init; }
         public TpPerfilUsuario? Perfil { get; init; }
+        public bool EhDev => Perfil == TpPerfilUsuario.DEV;
+        public bool EhQa => Perfil == TpPerfilUsuario.QA;
+        public bool EhAdmin => Perfil == TpPerfilUsuario.ADMIN;
 
         /// <summary>
-        /// True para ADMIN ou chamadas anônimas sem usuário identificado;
-        /// False para DEV e QA, que enxergam exclusivamente ProjetosPermitidos.
+        /// True para ADMIN ou chamadas anônimas sem usuário identificado (compatibilidade);
+        /// False para DEV (somente leitura dos testes atribuídos) e QA (testes gerados/executados por ele).
         /// </summary>
         public bool AcessoIrrestrito => !UsuarioId.HasValue || Perfil == TpPerfilUsuario.ADMIN;
 
@@ -23,6 +27,32 @@ namespace QoreAnalytics.Interfaces
 
         public bool PodeAcessarProjeto(int? projetoId) =>
             AcessoIrrestrito || (projetoId.HasValue && ProjetosPermitidos.Contains(projetoId.Value));
+
+        public bool PodeAcessarExecucao(
+            Guid? criadoPorUsuarioId,
+            Guid? executadoPorUsuarioId,
+            IEnumerable<Guid>? assignedDevs)
+        {
+            if (AcessoIrrestrito)
+            {
+                return true;
+            }
+
+            if (EhDev)
+            {
+                return UsuarioId.HasValue &&
+                       assignedDevs != null &&
+                       assignedDevs.Contains(UsuarioId.Value);
+            }
+
+            if (EhQa)
+            {
+                return UsuarioId.HasValue &&
+                       (executadoPorUsuarioId == UsuarioId.Value || criadoPorUsuarioId == UsuarioId.Value);
+            }
+
+            return false;
+        }
     }
 
     public sealed class FiltroProjetosResolvido
@@ -31,8 +61,7 @@ namespace QoreAnalytics.Interfaces
         public int? ProjetoIdSolicitado { get; init; }
 
         /// <summary>
-        /// Null indica acesso irrestrito a todos os projetos (ADMIN / irrestrito);
-        /// lista vazia indica usuário DEV/QA sem projetos vinculados.
+        /// Null indica ADMIN / acesso irrestrito; lista vazia indica DEV/QA sem projetos vinculados em tb_projetos_usuarios.
         /// </summary>
         public IReadOnlyList<int>? ProjetosPermitidos { get; init; }
 
@@ -64,5 +93,18 @@ namespace QoreAnalytics.Interfaces
             Guid? usuarioIdFallback = null);
 
         void GarantirAcessoProjeto(EscopoAcessoUsuario escopo, int? projetoId);
+
+        void GarantirPermissaoCriacaoExecucaoTeste(EscopoAcessoUsuario escopo);
+
+        void GarantirAcessoExecucao(
+            EscopoAcessoUsuario escopo,
+            Guid? criadoPorUsuarioId,
+            Guid? executadoPorUsuarioId,
+            IEnumerable<Guid>? assignedDevs);
+
+        Task<List<DevAtribuidoDto>> ValidarDevsAtribuidosAsync(
+            IEnumerable<Guid>? devIds,
+            bool obrigatorio,
+            CancellationToken ct = default);
     }
 }

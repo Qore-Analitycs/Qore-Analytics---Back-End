@@ -173,8 +173,24 @@ namespace QoreAnalytics.Repositories
                 "gemini",
                 command.PromptOrigem,
                 command.Passos,
+                autor?.Id,
                 agora,
                 ct);
+
+            var devsUnicos = (command.AssignedDevs ?? new List<DevAtribuidoDto>())
+                .GroupBy(d => d.Id)
+                .Select(g => g.First())
+                .ToList();
+
+            foreach (var dev in devsUnicos)
+            {
+                _context.TbPlanosDevs.Add(new TbPlanosDev
+                {
+                    PlanoTesteId = plano.Id,
+                    UsuarioId = dev.Id,
+                    AtribuidoEm = agora
+                });
+            }
 
             _context.TbLogsAuditoria.Add(new TbLogsAuditorium
             {
@@ -190,7 +206,8 @@ namespace QoreAnalytics.Repositories
                     projetoId = command.ProjetoId,
                     titulo = tituloNormalizado,
                     totalPassos = passosBanco.Count,
-                    cargo = autor?.Cargo ?? "ANONIMO"
+                    cargo = autor?.Cargo ?? "ANONIMO",
+                    assignedDevs = devsUnicos.Select(d => d.Id).ToList()
                 }, JsonOpts)
             });
 
@@ -199,7 +216,29 @@ namespace QoreAnalytics.Repositories
             plano.TbPassosTestes = passosBanco;
             var dto = MapearPlanoListAll(plano);
             dto.ProjetoNome = projetoNome;
+            dto.CriadoPor = autor;
+            dto.AssignedDevs = devsUnicos;
             return dto;
+        }
+
+        public async Task<List<DevAtribuidoDto>> ObterDevsDoPlanoAsync(int planoTesteId, CancellationToken ct = default)
+        {
+            await GarantirSchemaAtualizadoAsync(ct);
+
+            return await _context.TbPlanosDevs
+                .AsNoTracking()
+                .Include(pd => pd.Usuario)
+                    .ThenInclude(u => u.Perfil)
+                .Where(pd => pd.PlanoTesteId == planoTesteId && pd.Usuario.EstaAtivo)
+                .OrderBy(pd => pd.Usuario.Nome)
+                .Select(pd => new DevAtribuidoDto
+                {
+                    Id = pd.UsuarioId,
+                    Nome = pd.Usuario.Nome,
+                    Email = pd.Usuario.Email,
+                    Cargo = pd.Usuario.Perfil != null ? pd.Usuario.Perfil.Nome.ToString() : "DEV"
+                })
+                .ToListAsync(ct);
         }
 
         public async Task<ExecucaoInicialCriada> CriarExecucaoInicialAsync(
@@ -257,6 +296,11 @@ namespace QoreAnalytics.Repositories
         {
             int? planoTesteId = null;
             int? projetoIdEfetivo = command.ProjetoId;
+            AutorExecucaoDto? criadoPor = autor;
+            var devsAtribuidos = (command.AssignedDevs ?? new List<DevAtribuidoDto>())
+                .GroupBy(d => d.Id)
+                .Select(g => g.First())
+                .ToList();
             var passoTesteIdPorNumero = new Dictionary<int, int>();
 
             if (command.PlanoTesteId.HasValue && command.PlanoTesteId.Value > 0)
@@ -264,6 +308,15 @@ namespace QoreAnalytics.Repositories
                 var planoExistente = await _context.TbPlanosTestes
                     .AsNoTracking()
                     .Include(p => p.Projeto)
+                    .Include(p => p.CriadoPorUsuario)
+                        .ThenInclude(u => u!.Perfil)
+                    .Include(p => p.CriadoPorUsuario)
+                        .ThenInclude(u => u!.TbProjetosUsuarios)
+                            .ThenInclude(pu => pu.Projeto)
+                                .ThenInclude(pr => pr.EmpresaNavigation)
+                    .Include(p => p.TbPlanosDevs)
+                        .ThenInclude(pd => pd.Usuario)
+                            .ThenInclude(u => u.Perfil)
                     .Include(p => p.TbPassosTestes)
                     .FirstOrDefaultAsync(p => p.Id == command.PlanoTesteId.Value, ct)
                     ?? throw new KeyNotFoundException($"Plano de teste com ID {command.PlanoTesteId.Value} não foi encontrado.");
@@ -271,6 +324,15 @@ namespace QoreAnalytics.Repositories
                 planoTesteId = planoExistente.Id;
                 projetoIdEfetivo = planoExistente.ProjetoId;
                 projetoNome ??= planoExistente.Projeto?.Nome;
+                if (planoExistente.CriadoPorUsuario != null)
+                {
+                    criadoPor = MapearAutor(planoExistente.CriadoPorUsuario);
+                }
+
+                if (devsAtribuidos.Count == 0 && planoExistente.TbPlanosDevs.Count > 0)
+                {
+                    devsAtribuidos = MapearDevsAtivos(planoExistente.TbPlanosDevs.Select(pd => pd.Usuario));
+                }
 
                 foreach (var passo in planoExistente.TbPassosTestes)
                 {
@@ -286,10 +348,21 @@ namespace QoreAnalytics.Repositories
                     command.ModeloIaUtilizado,
                     command.PromptOrigem,
                     command.Passos,
+                    autor?.Id,
                     agora,
                     ct);
 
                 planoTesteId = plano.Id;
+                foreach (var dev in devsAtribuidos)
+                {
+                    _context.TbPlanosDevs.Add(new TbPlanosDev
+                    {
+                        PlanoTesteId = plano.Id,
+                        UsuarioId = dev.Id,
+                        AtribuidoEm = agora
+                    });
+                }
+
                 foreach (var passo in passosBanco)
                 {
                     passoTesteIdPorNumero[passo.NumeroPasso] = passo.Id;
@@ -329,6 +402,7 @@ namespace QoreAnalytics.Repositories
             {
                 PlanoTesteId = planoTesteId,
                 CommitGitId = commitGitId,
+                ExecutadoPorUsuarioId = autor?.Id,
                 IniciadoEm = agora,
                 StatusExecucao = TpStatusExecucao.PENDENTE,
                 StatusDod = TpStatusDod.PENDENTE,
@@ -337,6 +411,16 @@ namespace QoreAnalytics.Repositories
 
             _context.TbExecucoesTestes.Add(execucao);
             await _context.SaveChangesAsync(ct);
+
+            foreach (var dev in devsAtribuidos)
+            {
+                _context.TbExecucoesDevs.Add(new TbExecucoesDev
+                {
+                    ExecucaoTesteId = execucao.Id,
+                    UsuarioId = dev.Id,
+                    AtribuidoEm = agora
+                });
+            }
 
             var passosExecucao = command.Passos.Select((_, idx) =>
             {
@@ -368,7 +452,8 @@ namespace QoreAnalytics.Repositories
                 titulo = tituloNormalizado,
                 urlAlvo = command.UrlAlvo.Trim(),
                 modo = command.ModoExecucao,
-                cargo = autor?.Cargo ?? "ANONIMO"
+                cargo = autor?.Cargo ?? "ANONIMO",
+                assignedDevs = devsAtribuidos.Select(d => d.Id).ToList()
             }, JsonOpts);
 
             _context.TbLogsAuditoria.Add(new TbLogsAuditorium
@@ -390,7 +475,9 @@ namespace QoreAnalytics.Repositories
                 PlanoTesteId = planoTesteId,
                 ProjetoId = projetoIdEfetivo,
                 ProjetoNome = projetoNome,
+                CriadoPor = criadoPor,
                 ExecutadoPor = autor,
+                AssignedDevs = devsAtribuidos,
                 PassoTesteIdPorNumero = passoTesteIdPorNumero
             };
         }
@@ -402,6 +489,7 @@ namespace QoreAnalytics.Repositories
             string? modeloIa,
             string? promptOrigem,
             List<PassoTesteDto> passos,
+            Guid? criadoPorUsuarioId,
             DateTime agora,
             CancellationToken ct)
         {
@@ -412,6 +500,7 @@ namespace QoreAnalytics.Repositories
                 UrlAlvo = urlAlvo.Trim(),
                 ModeloIaUtilizado = modeloIa,
                 PromptOrigem = promptOrigem,
+                CriadoPorUsuarioId = criadoPorUsuarioId,
                 CriadoEm = agora
             };
 
@@ -658,7 +747,11 @@ namespace QoreAnalytics.Repositories
 
         private const string SqlMigracaoIdempotente = """
             ALTER TABLE public.tb_usuarios
+                ADD COLUMN IF NOT EXISTS foto_caminho text NULL,
                 ADD COLUMN IF NOT EXISTS assinatura_padrao text NULL;
+
+            ALTER TABLE public.tb_repositorios_git
+                ADD COLUMN IF NOT EXISTS hash_commit text NULL;
 
             ALTER TABLE public.tb_avaliacoes_dod
                 ADD COLUMN IF NOT EXISTS assinatura_imagem text NULL,
@@ -844,11 +937,144 @@ namespace QoreAnalytics.Repositories
                 BEFORE INSERT OR UPDATE ON public.tb_projetos_usuarios
                 FOR EACH ROW
                 EXECUTE FUNCTION public.fn_validar_vinculo_projeto_usuario();
+
+            ALTER TABLE public.tb_planos_teste
+                ADD COLUMN IF NOT EXISTS criado_por_usuario_id uuid NULL;
+
+            DO $$
+            BEGIN
+                IF NOT EXISTS (
+                    SELECT 1 FROM pg_constraint WHERE conname = 'fk_planos_teste_criado_por'
+                ) THEN
+                    ALTER TABLE public.tb_planos_teste
+                        ADD CONSTRAINT fk_planos_teste_criado_por
+                            FOREIGN KEY (criado_por_usuario_id) REFERENCES public.tb_usuarios(id) ON DELETE SET NULL;
+                END IF;
+            END $$;
+
+            CREATE INDEX IF NOT EXISTS idx_planos_teste_criado_por
+                ON public.tb_planos_teste (criado_por_usuario_id);
+
+            ALTER TABLE public.tb_execucoes_teste
+                ADD COLUMN IF NOT EXISTS executado_por_usuario_id uuid NULL;
+
+            DO $$
+            BEGIN
+                IF NOT EXISTS (
+                    SELECT 1 FROM pg_constraint WHERE conname = 'fk_execucoes_teste_executado_por'
+                ) THEN
+                    ALTER TABLE public.tb_execucoes_teste
+                        ADD CONSTRAINT fk_execucoes_teste_executado_por
+                            FOREIGN KEY (executado_por_usuario_id) REFERENCES public.tb_usuarios(id) ON DELETE SET NULL;
+                END IF;
+            END $$;
+
+            CREATE INDEX IF NOT EXISTS idx_execucoes_teste_executado_por
+                ON public.tb_execucoes_teste (executado_por_usuario_id);
+
+            CREATE TABLE IF NOT EXISTS public.tb_planos_devs (
+                plano_teste_id integer NOT NULL,
+                usuario_id uuid NOT NULL,
+                atribuido_em timestamp with time zone NOT NULL DEFAULT now(),
+                CONSTRAINT pk_planos_devs PRIMARY KEY (plano_teste_id, usuario_id),
+                CONSTRAINT fk_planos_devs_plano FOREIGN KEY (plano_teste_id) REFERENCES public.tb_planos_teste(id) ON DELETE CASCADE,
+                CONSTRAINT fk_planos_devs_usuario FOREIGN KEY (usuario_id) REFERENCES public.tb_usuarios(id) ON DELETE CASCADE
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_planos_devs_usuario_id
+                ON public.tb_planos_devs (usuario_id);
+
+            CREATE TABLE IF NOT EXISTS public.tb_execucoes_devs (
+                execucao_teste_id integer NOT NULL,
+                usuario_id uuid NOT NULL,
+                atribuido_em timestamp with time zone NOT NULL DEFAULT now(),
+                CONSTRAINT pk_execucoes_devs PRIMARY KEY (execucao_teste_id, usuario_id),
+                CONSTRAINT fk_execucoes_devs_execucao FOREIGN KEY (execucao_teste_id) REFERENCES public.tb_execucoes_teste(id) ON DELETE CASCADE,
+                CONSTRAINT fk_execucoes_devs_usuario FOREIGN KEY (usuario_id) REFERENCES public.tb_usuarios(id) ON DELETE CASCADE
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_execucoes_devs_usuario_id
+                ON public.tb_execucoes_devs (usuario_id);
+
+            WITH autores_execucao AS (
+                SELECT DISTINCT ON (recurso_afetado)
+                    substring(recurso_afetado FROM '^execucoes/([0-9]+)$')::integer AS execucao_id,
+                    usuario_id
+                FROM public.tb_logs_auditoria
+                WHERE nome_acao = 'EXECUTAR_TESTE'
+                  AND usuario_id IS NOT NULL
+                  AND recurso_afetado ~ '^execucoes/[0-9]+$'
+                ORDER BY recurso_afetado, criado_em DESC
+            )
+            UPDATE public.tb_execucoes_teste e
+               SET executado_por_usuario_id = a.usuario_id
+              FROM autores_execucao a
+             WHERE e.id = a.execucao_id
+               AND e.executado_por_usuario_id IS NULL;
+
+            WITH autores_plano AS (
+                SELECT DISTINCT ON (recurso_afetado)
+                    substring(recurso_afetado FROM '^planos/([0-9]+)$')::integer AS plano_id,
+                    usuario_id
+                FROM public.tb_logs_auditoria
+                WHERE nome_acao = 'SALVAR_ROTEIRO'
+                  AND usuario_id IS NOT NULL
+                  AND recurso_afetado ~ '^planos/[0-9]+$'
+                ORDER BY recurso_afetado, criado_em DESC
+            )
+            UPDATE public.tb_planos_teste p
+               SET criado_por_usuario_id = a.usuario_id
+              FROM autores_plano a
+             WHERE p.id = a.plano_id
+               AND p.criado_por_usuario_id IS NULL;
+
+            CREATE OR REPLACE FUNCTION public.fn_validar_assigned_dev()
+            RETURNS trigger
+            LANGUAGE plpgsql
+            AS $$
+            DECLARE
+                v_perfil text;
+            BEGIN
+                SELECT p.nome::text
+                  INTO v_perfil
+                  FROM public.tb_usuarios u
+                  INNER JOIN public.tb_perfis p ON p.id = u.perfil_id
+                 WHERE u.id = NEW.usuario_id;
+
+                IF v_perfil IS NULL OR v_perfil <> 'DEV' THEN
+                    RAISE EXCEPTION 'Apenas usuários com perfil DEV podem ser atribuídos a testes e execuções.'
+                        USING ERRCODE = '23514';
+                END IF;
+
+                RETURN NEW;
+            END;
+            $$;
+
+            DROP TRIGGER IF EXISTS trg_validar_planos_assigned_dev ON public.tb_planos_devs;
+            CREATE TRIGGER trg_validar_planos_assigned_dev
+                BEFORE INSERT OR UPDATE ON public.tb_planos_devs
+                FOR EACH ROW
+                EXECUTE FUNCTION public.fn_validar_assigned_dev();
+
+            DROP TRIGGER IF EXISTS trg_validar_execucoes_assigned_dev ON public.tb_execucoes_devs;
+            CREATE TRIGGER trg_validar_execucoes_assigned_dev
+                BEFORE INSERT OR UPDATE ON public.tb_execucoes_devs
+                FOR EACH ROW
+                EXECUTE FUNCTION public.fn_validar_assigned_dev();
             """;
 
         private const string SqlVerificarSchemaPronto = """
             SELECT CASE
                 WHEN to_regclass('public.tb_empresas') IS NOT NULL
+                 AND to_regclass('public.tb_planos_devs') IS NOT NULL
+                 AND to_regclass('public.tb_execucoes_devs') IS NOT NULL
+                 AND EXISTS (
+                     SELECT 1
+                     FROM information_schema.columns
+                     WHERE table_schema = 'public'
+                       AND table_name = 'tb_execucoes_teste'
+                       AND column_name = 'executado_por_usuario_id'
+                 )
                  AND NOT EXISTS (
                      SELECT 1
                      FROM pg_indexes
@@ -991,20 +1217,37 @@ namespace QoreAnalytics.Repositories
         public async Task<List<ExecucaoResumoDto>> ListarExecucoesAsync(
             int? projetoId,
             Guid? usuarioId,
-            IReadOnlyList<int>? projetosPermitidos = null,
+            EscopoAcessoUsuario? escopo = null,
             CancellationToken ct = default)
         {
-            if (projetosPermitidos is { Count: 0 })
-            {
-                return new List<ExecucaoResumoDto>();
-            }
-
             await GarantirSchemaAtualizadoAsync(ct);
 
             var query = _context.TbExecucoesTestes
                 .AsNoTracking()
+                .AsSplitQuery()
+                .Include(e => e.ExecutadoPorUsuario)
+                    .ThenInclude(u => u!.Perfil)
+                .Include(e => e.ExecutadoPorUsuario)
+                    .ThenInclude(u => u!.TbProjetosUsuarios)
+                        .ThenInclude(pu => pu.Projeto)
+                            .ThenInclude(pr => pr.EmpresaNavigation)
+                .Include(e => e.TbExecucoesDevs)
+                    .ThenInclude(ed => ed.Usuario)
+                        .ThenInclude(u => u.Perfil)
                 .Include(e => e.PlanoTeste)
                     .ThenInclude(p => p!.Projeto)
+                .Include(e => e.PlanoTeste)
+                    .ThenInclude(p => p!.CriadoPorUsuario)
+                        .ThenInclude(u => u!.Perfil)
+                .Include(e => e.PlanoTeste)
+                    .ThenInclude(p => p!.CriadoPorUsuario)
+                        .ThenInclude(u => u!.TbProjetosUsuarios)
+                            .ThenInclude(pu => pu.Projeto)
+                                .ThenInclude(pr => pr.EmpresaNavigation)
+                .Include(e => e.PlanoTeste)
+                    .ThenInclude(p => p!.TbPlanosDevs)
+                        .ThenInclude(pd => pd.Usuario)
+                            .ThenInclude(u => u.Perfil)
                 .AsQueryable();
 
             if (projetoId.HasValue && projetoId.Value > 0)
@@ -1012,10 +1255,7 @@ namespace QoreAnalytics.Repositories
                 query = query.Where(e => e.PlanoTeste != null && e.PlanoTeste.ProjetoId == projetoId.Value);
             }
 
-            if (projetosPermitidos != null)
-            {
-                query = query.Where(e => e.PlanoTeste != null && projetosPermitidos.Contains(e.PlanoTeste.ProjetoId));
-            }
+            query = AplicarEscopoExecucao(query, escopo);
 
             var execucoes = await query
                 .OrderByDescending(e => e.IniciadoEm)
@@ -1078,7 +1318,8 @@ namespace QoreAnalytics.Repositories
 
             foreach (var e in execucoes)
             {
-                autorPorRecurso.TryGetValue(FormatarRecursoExecucao(e.Id), out var usuarioAutor);
+                autorPorRecurso.TryGetValue(FormatarRecursoExecucao(e.Id), out var usuarioAuditoria);
+                var usuarioAutor = e.ExecutadoPorUsuario ?? usuarioAuditoria;
 
                 if (usuarioId.HasValue && usuarioAutor?.Id != usuarioId.Value)
                 {
@@ -1094,6 +1335,10 @@ namespace QoreAnalytics.Repositories
                 var duracaoMs = snapshot?.DuracaoTotalMs ?? CalcularDuracaoMs(e.IniciadoEm, e.FinalizadoEm);
                 var duracaoSeg = Math.Max(0.0, Math.Round(duracaoMs / 1000.0, 1));
                 var autorMapeado = usuarioAutor == null ? null : MapearAutor(usuarioAutor);
+                var criadoPorMapeado = e.PlanoTeste?.CriadoPorUsuario != null
+                    ? MapearAutor(e.PlanoTeste.CriadoPorUsuario)
+                    : autorMapeado;
+                var devsAtribuidos = MapearDevsExecucao(e);
                 var nomeAutor = !string.IsNullOrWhiteSpace(autorMapeado?.Nome)
                     ? autorMapeado.Nome
                     : (!string.IsNullOrWhiteSpace(snapshot?.CommitInfo?.NomeAutor)
@@ -1128,7 +1373,9 @@ namespace QoreAnalytics.Repositories
                     PassosFalhos = e.PassosFalhos,
                     ExecutadoPorNome = nomeAutor,
                     ExecutadoPorCargo = autorMapeado?.Cargo ?? string.Empty,
+                    CriadoPor = criadoPorMapeado,
                     ExecutadoPor = autorMapeado,
+                    AssignedDevs = devsAtribuidos,
                     AvaliacaoDod = avaliacaoPorExecucao.GetValueOrDefault(e.Id),
                     LiveUrl = $"/api/Playwright/execucoes/{e.Id}/live",
                     VideoUrl = midiasVideo.TryGetValue(e.Id, out var caminhoVideo) ? caminhoVideo : null,
@@ -1143,21 +1390,37 @@ namespace QoreAnalytics.Repositories
         public async Task<List<HistoricoLogTesteDto>> ListarHistoricoLogsAsync(
             int? projetoId,
             Guid? usuarioId,
-            IReadOnlyList<int>? projetosPermitidos = null,
+            EscopoAcessoUsuario? escopo = null,
             CancellationToken ct = default)
         {
-            if (projetosPermitidos is { Count: 0 })
-            {
-                return new List<HistoricoLogTesteDto>();
-            }
-
             await GarantirSchemaAtualizadoAsync(ct);
 
             var query = _context.TbExecucoesTestes
                 .AsNoTracking()
                 .AsSplitQuery()
+                .Include(e => e.ExecutadoPorUsuario)
+                    .ThenInclude(u => u!.Perfil)
+                .Include(e => e.ExecutadoPorUsuario)
+                    .ThenInclude(u => u!.TbProjetosUsuarios)
+                        .ThenInclude(pu => pu.Projeto)
+                            .ThenInclude(pr => pr.EmpresaNavigation)
+                .Include(e => e.TbExecucoesDevs)
+                    .ThenInclude(ed => ed.Usuario)
+                        .ThenInclude(u => u.Perfil)
                 .Include(e => e.PlanoTeste)
                     .ThenInclude(p => p!.Projeto)
+                .Include(e => e.PlanoTeste)
+                    .ThenInclude(p => p!.CriadoPorUsuario)
+                        .ThenInclude(u => u!.Perfil)
+                .Include(e => e.PlanoTeste)
+                    .ThenInclude(p => p!.CriadoPorUsuario)
+                        .ThenInclude(u => u!.TbProjetosUsuarios)
+                            .ThenInclude(pu => pu.Projeto)
+                                .ThenInclude(pr => pr.EmpresaNavigation)
+                .Include(e => e.PlanoTeste)
+                    .ThenInclude(p => p!.TbPlanosDevs)
+                        .ThenInclude(pd => pd.Usuario)
+                            .ThenInclude(u => u.Perfil)
                 .Include(e => e.TbPassosExecucaos)
                     .ThenInclude(pe => pe.PassoTeste)
                 .AsQueryable();
@@ -1167,10 +1430,7 @@ namespace QoreAnalytics.Repositories
                 query = query.Where(e => e.PlanoTeste != null && e.PlanoTeste.ProjetoId == projetoId.Value);
             }
 
-            if (projetosPermitidos != null)
-            {
-                query = query.Where(e => e.PlanoTeste != null && projetosPermitidos.Contains(e.PlanoTeste.ProjetoId));
-            }
+            query = AplicarEscopoExecucao(query, escopo);
 
             var execucoes = await query
                 .OrderByDescending(e => e.IniciadoEm)
@@ -1200,9 +1460,13 @@ namespace QoreAnalytics.Repositories
 
             var historico = new List<HistoricoLogTesteDto>(execucoes.Count);
 
+            var cargoUsuarioSolicitante = escopo?.Perfil?.ToString()
+                ?? (escopo?.AcessoIrrestrito == false ? string.Empty : "ADMIN");
+
             foreach (var e in execucoes)
             {
-                autorPorRecurso.TryGetValue(FormatarRecursoExecucao(e.Id), out var usuarioAutor);
+                autorPorRecurso.TryGetValue(FormatarRecursoExecucao(e.Id), out var usuarioAuditoria);
+                var usuarioAutor = e.ExecutadoPorUsuario ?? usuarioAuditoria;
                 if (usuarioId.HasValue && usuarioAutor?.Id != usuarioId.Value)
                 {
                     continue;
@@ -1222,6 +1486,10 @@ namespace QoreAnalytics.Repositories
                 var (dataStr, horaStr, dataHoraStr) = FormatarDataHoraBrasilia(e.IniciadoEm);
 
                 var autorMapeado = usuarioAutor == null ? null : MapearAutor(usuarioAutor);
+                var criadoPorMapeado = e.PlanoTeste?.CriadoPorUsuario != null
+                    ? MapearAutor(e.PlanoTeste.CriadoPorUsuario)
+                    : autorMapeado;
+                var devsAtribuidos = MapearDevsExecucao(e);
                 var nomeAutor = !string.IsNullOrWhiteSpace(autorMapeado?.Nome)
                     ? autorMapeado.Nome.Trim()
                     : (!string.IsNullOrWhiteSpace(snapshot?.CommitInfo?.NomeAutor)
@@ -1300,6 +1568,9 @@ namespace QoreAnalytics.Repositories
                     ExecutadoPorCargo = cargoAutor,
                     ExecutadoPorEmail = emailAutor,
                     ExecutadoPorResumo = resumoAutor,
+                    CargoUsuarioSolicitante = cargoUsuarioSolicitante,
+                    CriadoPor = criadoPorMapeado,
+                    AssignedDevs = devsAtribuidos,
                     IniciadoEm = e.IniciadoEm,
                     FinalizadoEm = e.FinalizadoEm,
                     DataExecucao = dataStr,
@@ -1326,8 +1597,29 @@ namespace QoreAnalytics.Repositories
             var e = await _context.TbExecucoesTestes
                 .AsNoTracking()
                 .AsSplitQuery()
+                .Include(x => x.ExecutadoPorUsuario)
+                    .ThenInclude(u => u!.Perfil)
+                .Include(x => x.ExecutadoPorUsuario)
+                    .ThenInclude(u => u!.TbProjetosUsuarios)
+                        .ThenInclude(pu => pu.Projeto)
+                            .ThenInclude(pr => pr.EmpresaNavigation)
+                .Include(x => x.TbExecucoesDevs)
+                    .ThenInclude(ed => ed.Usuario)
+                        .ThenInclude(u => u.Perfil)
                 .Include(x => x.PlanoTeste)
                     .ThenInclude(p => p!.Projeto)
+                .Include(x => x.PlanoTeste)
+                    .ThenInclude(p => p!.CriadoPorUsuario)
+                        .ThenInclude(u => u!.Perfil)
+                .Include(x => x.PlanoTeste)
+                    .ThenInclude(p => p!.CriadoPorUsuario)
+                        .ThenInclude(u => u!.TbProjetosUsuarios)
+                            .ThenInclude(pu => pu.Projeto)
+                                .ThenInclude(pr => pr.EmpresaNavigation)
+                .Include(x => x.PlanoTeste)
+                    .ThenInclude(p => p!.TbPlanosDevs)
+                        .ThenInclude(pd => pd.Usuario)
+                            .ThenInclude(u => u.Perfil)
                 .Include(x => x.TbPassosExecucaos)
                     .ThenInclude(pe => pe.PassoTeste)
                 .Include(x => x.TbAvaliacoesDods)
@@ -1412,6 +1704,12 @@ namespace QoreAnalytics.Repositories
                 ? (int)Math.Round(e.PassosAprovados * 100.0 / totalPassos)
                 : 0;
 
+            var executorEntity = e.ExecutadoPorUsuario ?? logAutor?.Usuario;
+            var executadoPorDto = executorEntity == null ? null : MapearAutor(executorEntity);
+            var criadoPorDto = e.PlanoTeste?.CriadoPorUsuario != null
+                ? MapearAutor(e.PlanoTeste.CriadoPorUsuario)
+                : executadoPorDto;
+
             return new RelatorioExecucaoMcpDto
             {
                 ExecucaoId = e.Id,
@@ -1442,7 +1740,9 @@ namespace QoreAnalytics.Repositories
                 VideoUrl = videoUrl,
                 LiveUrl = $"/api/Playwright/execucoes/{e.Id}/live",
                 ResumoExecucao = snapshot?.ResumoExecucao ?? string.Empty,
-                ExecutadoPor = logAutor?.Usuario == null ? null : MapearAutor(logAutor.Usuario),
+                CriadoPor = criadoPorDto,
+                ExecutadoPor = executadoPorDto,
+                AssignedDevs = MapearDevsExecucao(e),
                 AvaliacaoDod = avaliacao,
                 Logs = snapshot?.Logs ?? new List<string>(),
                 Passos = passos
@@ -1597,13 +1897,26 @@ namespace QoreAnalytics.Repositories
             };
         }
 
-        public async Task<List<PlanoListAllDto>> ListarPlanosAsync(int? projetoId, CancellationToken ct = default)
+        public async Task<List<PlanoListAllDto>> ListarPlanosAsync(
+            int? projetoId,
+            EscopoAcessoUsuario? escopo = null,
+            CancellationToken ct = default)
         {
             await GarantirSchemaAtualizadoAsync(ct);
 
             var query = _context.TbPlanosTestes
                 .AsNoTracking()
+                .AsSplitQuery()
                 .Include(p => p.Projeto)
+                .Include(p => p.CriadoPorUsuario)
+                    .ThenInclude(u => u!.Perfil)
+                .Include(p => p.CriadoPorUsuario)
+                    .ThenInclude(u => u!.TbProjetosUsuarios)
+                        .ThenInclude(pu => pu.Projeto)
+                            .ThenInclude(pr => pr.EmpresaNavigation)
+                .Include(p => p.TbPlanosDevs)
+                    .ThenInclude(pd => pd.Usuario)
+                        .ThenInclude(u => u.Perfil)
                 .Include(p => p.TbPassosTestes)
                 .AsQueryable();
 
@@ -1611,6 +1924,8 @@ namespace QoreAnalytics.Repositories
             {
                 query = query.Where(p => p.ProjetoId == projetoId.Value);
             }
+
+            query = AplicarEscopoPlano(query, escopo);
 
             var planos = await query
                 .OrderByDescending(p => p.CriadoEm)
@@ -1625,7 +1940,17 @@ namespace QoreAnalytics.Repositories
 
             var plano = await _context.TbPlanosTestes
                 .AsNoTracking()
+                .AsSplitQuery()
                 .Include(p => p.Projeto)
+                .Include(p => p.CriadoPorUsuario)
+                    .ThenInclude(u => u!.Perfil)
+                .Include(p => p.CriadoPorUsuario)
+                    .ThenInclude(u => u!.TbProjetosUsuarios)
+                        .ThenInclude(pu => pu.Projeto)
+                            .ThenInclude(pr => pr.EmpresaNavigation)
+                .Include(p => p.TbPlanosDevs)
+                    .ThenInclude(pd => pd.Usuario)
+                        .ThenInclude(u => u.Perfil)
                 .Include(p => p.TbPassosTestes)
                 .FirstOrDefaultAsync(p => p.Id == planoId, ct);
 
@@ -1659,8 +1984,137 @@ namespace QoreAnalytics.Repositories
                 ModeloIaUtilizado = p.ModeloIaUtilizado,
                 PromptOrigem = p.PromptOrigem,
                 CriadoEm = p.CriadoEm,
+                CriadoPor = p.CriadoPorUsuario == null ? null : MapearAutor(p.CriadoPorUsuario),
+                AssignedDevs = MapearDevsPlano(p),
                 TotalPassos = passosOrdenados.Count,
                 Passos = passosOrdenados
+            };
+        }
+
+        private static IQueryable<TbExecucoesTeste> AplicarEscopoExecucao(
+            IQueryable<TbExecucoesTeste> query,
+            EscopoAcessoUsuario? escopo)
+        {
+            if (escopo == null || escopo.AcessoIrrestrito)
+            {
+                return query;
+            }
+
+            if (escopo.EhDev)
+            {
+                if (!escopo.UsuarioId.HasValue)
+                {
+                    return query.Where(_ => false);
+                }
+
+                var uid = escopo.UsuarioId.Value;
+                return query.Where(e =>
+                    e.TbExecucoesDevs.Any(ed => ed.UsuarioId == uid) ||
+                    (!e.TbExecucoesDevs.Any() &&
+                     e.PlanoTeste != null &&
+                     e.PlanoTeste.TbPlanosDevs.Any(pd => pd.UsuarioId == uid)));
+            }
+
+            if (escopo.EhQa)
+            {
+                if (!escopo.UsuarioId.HasValue)
+                {
+                    return query.Where(_ => false);
+                }
+
+                var uid = escopo.UsuarioId.Value;
+                return query.Where(e =>
+                    e.ExecutadoPorUsuarioId == uid ||
+                    (e.PlanoTeste != null && e.PlanoTeste.CriadoPorUsuarioId == uid));
+            }
+
+            if (escopo.ProjetosPermitidos.Count == 0)
+            {
+                return query.Where(_ => false);
+            }
+
+            return query.Where(e => e.PlanoTeste != null && escopo.ProjetosPermitidos.Contains(e.PlanoTeste.ProjetoId));
+        }
+
+        private static IQueryable<TbPlanosTeste> AplicarEscopoPlano(
+            IQueryable<TbPlanosTeste> query,
+            EscopoAcessoUsuario? escopo)
+        {
+            if (escopo == null || escopo.AcessoIrrestrito)
+            {
+                return query;
+            }
+
+            if (escopo.EhDev)
+            {
+                if (!escopo.UsuarioId.HasValue)
+                {
+                    return query.Where(_ => false);
+                }
+
+                var uid = escopo.UsuarioId.Value;
+                return query.Where(p =>
+                    p.TbPlanosDevs.Any(pd => pd.UsuarioId == uid) ||
+                    p.TbExecucoesTestes.Any(e => e.TbExecucoesDevs.Any(ed => ed.UsuarioId == uid)));
+            }
+
+            if (escopo.EhQa)
+            {
+                if (!escopo.UsuarioId.HasValue)
+                {
+                    return query.Where(_ => false);
+                }
+
+                var uid = escopo.UsuarioId.Value;
+                return query.Where(p =>
+                    p.CriadoPorUsuarioId == uid ||
+                    p.TbExecucoesTestes.Any(e => e.ExecutadoPorUsuarioId == uid));
+            }
+
+            if (escopo.ProjetosPermitidos.Count == 0)
+            {
+                return query.Where(_ => false);
+            }
+
+            return query.Where(p => escopo.ProjetosPermitidos.Contains(p.ProjetoId));
+        }
+
+        private static List<DevAtribuidoDto> MapearDevsExecucao(TbExecucoesTeste e)
+        {
+            if (e.TbExecucoesDevs.Count > 0)
+            {
+                return MapearDevsAtivos(e.TbExecucoesDevs.Select(ed => ed.Usuario));
+            }
+
+            return e.PlanoTeste != null
+                ? MapearDevsAtivos(e.PlanoTeste.TbPlanosDevs.Select(pd => pd.Usuario))
+                : new List<DevAtribuidoDto>();
+        }
+
+        private static List<DevAtribuidoDto> MapearDevsPlano(TbPlanosTeste p)
+        {
+            return MapearDevsAtivos(p.TbPlanosDevs.Select(pd => pd.Usuario));
+        }
+
+        private static List<DevAtribuidoDto> MapearDevsAtivos(IEnumerable<TbUsuario?> usuarios)
+        {
+            return usuarios
+                .Where(u => u != null && u.EstaAtivo)
+                .Select(u => u!)
+                .GroupBy(u => u.Id)
+                .Select(g => MapearDev(g.First()))
+                .OrderBy(d => d.Nome)
+                .ToList();
+        }
+
+        private static DevAtribuidoDto MapearDev(TbUsuario u)
+        {
+            return new DevAtribuidoDto
+            {
+                Id = u.Id,
+                Nome = u.Nome,
+                Email = u.Email,
+                Cargo = u.Perfil?.Nome.ToString() ?? "DEV"
             };
         }
 

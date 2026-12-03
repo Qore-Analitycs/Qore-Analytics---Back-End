@@ -24,9 +24,10 @@ namespace QoreAnalytics.Repositories
             int? empresaId,
             IReadOnlyList<int>? projetosPermitidos,
             DateTime inicioJanelaUtc,
+            EscopoAcessoUsuario? escopo = null,
             CancellationToken ct = default)
         {
-            if (projetosPermitidos is { Count: 0 })
+            if (escopo == null && projetosPermitidos is { Count: 0 })
             {
                 return new DadosHistoricoLatenciaSnapshot();
             }
@@ -34,7 +35,7 @@ namespace QoreAnalytics.Repositories
             await ExecucaoRepositorio.GarantirSchemaAtualizadoAsync(_context, ct);
 
             var execucoes = await ProjetarExecucoesAsync(
-                ConstruirQueryExecucoes(projetoId, empresaId, projetosPermitidos, inicioJanelaUtc),
+                ConstruirQueryExecucoes(projetoId, empresaId, projetosPermitidos, inicioJanelaUtc, escopo),
                 ct);
 
             var execucaoIds = execucoes.Select(e => e.Id).ToList();
@@ -63,9 +64,10 @@ namespace QoreAnalytics.Repositories
             int? empresaId,
             IReadOnlyList<int>? projetosPermitidos,
             DateTime? inicioJanelaUtc,
+            EscopoAcessoUsuario? escopo = null,
             CancellationToken ct = default)
         {
-            if (projetosPermitidos is { Count: 0 })
+            if (escopo == null && projetosPermitidos is { Count: 0 })
             {
                 return new DadosExecucoesRecentesSnapshot();
             }
@@ -73,7 +75,7 @@ namespace QoreAnalytics.Repositories
             await ExecucaoRepositorio.GarantirSchemaAtualizadoAsync(_context, ct);
 
             var execucoes = await ProjetarExecucoesAsync(
-                ConstruirQueryExecucoes(projetoId, empresaId, projetosPermitidos, inicioJanelaUtc),
+                ConstruirQueryExecucoes(projetoId, empresaId, projetosPermitidos, inicioJanelaUtc, escopo),
                 ct);
 
             var execucaoIds = execucoes.Select(e => e.Id).ToList();
@@ -104,7 +106,8 @@ namespace QoreAnalytics.Repositories
             int? projetoId,
             int? empresaId,
             IReadOnlyList<int>? projetosPermitidos,
-            DateTime? inicioJanelaUtc)
+            DateTime? inicioJanelaUtc,
+            EscopoAcessoUsuario? escopo)
         {
             var query = _context.TbExecucoesTestes
                 .AsNoTracking()
@@ -120,14 +123,50 @@ namespace QoreAnalytics.Repositories
                 query = query.Where(e => e.PlanoTeste != null && e.PlanoTeste.ProjetoId == projetoId.Value);
             }
 
-            if (projetosPermitidos != null)
-            {
-                query = query.Where(e => e.PlanoTeste != null && projetosPermitidos.Contains(e.PlanoTeste.ProjetoId));
-            }
-
             if (empresaId is > 0)
             {
                 query = query.Where(e => e.PlanoTeste != null && e.PlanoTeste.Projeto.EmpresaId == empresaId.Value);
+            }
+
+            if (escopo != null)
+            {
+                if (!escopo.AcessoIrrestrito)
+                {
+                    if (escopo.EhDev)
+                    {
+                        if (!escopo.UsuarioId.HasValue)
+                        {
+                            return query.Where(_ => false);
+                        }
+
+                        var uid = escopo.UsuarioId.Value;
+                        query = query.Where(e =>
+                            e.TbExecucoesDevs.Any(ed => ed.UsuarioId == uid) ||
+                            (!e.TbExecucoesDevs.Any() &&
+                             e.PlanoTeste != null &&
+                             e.PlanoTeste.TbPlanosDevs.Any(pd => pd.UsuarioId == uid)));
+                    }
+                    else if (escopo.EhQa)
+                    {
+                        if (!escopo.UsuarioId.HasValue)
+                        {
+                            return query.Where(_ => false);
+                        }
+
+                        var uid = escopo.UsuarioId.Value;
+                        query = query.Where(e =>
+                            e.ExecutadoPorUsuarioId == uid ||
+                            (e.PlanoTeste != null && e.PlanoTeste.CriadoPorUsuarioId == uid));
+                    }
+                    else if (projetosPermitidos != null)
+                    {
+                        query = query.Where(e => e.PlanoTeste != null && projetosPermitidos.Contains(e.PlanoTeste.ProjetoId));
+                    }
+                }
+            }
+            else if (projetosPermitidos != null)
+            {
+                query = query.Where(e => e.PlanoTeste != null && projetosPermitidos.Contains(e.PlanoTeste.ProjetoId));
             }
 
             return query;

@@ -1,57 +1,107 @@
-﻿using Microsoft.AspNetCore.Mvc;
+﻿using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using QoreAnalytics.Applications.Autentication;
 using QoreAnalytics.Applications.Services;
 using QoreAnalytics.DTOs.PlaywrightDto;
+using QoreAnalytics.Enums;
 using QoreAnalytics.Exceptions;
-using System.Net;
-using System.Security.Claims;
+using QoreAnalytics.Interfaces;
 
 namespace QoreAnalytics.Controllers
 {
     /// <summary>
-    /// Listagem básica (ListAll) e salvamento de roteiros/planos de teste com seus respectivos passos.
+    /// Listagem e salvamento de roteiros/planos de teste com controle RBAC (ADMIN/QA/DEV).
     /// </summary>
     [Route("api/[controller]")]
     [ApiController]
     public class PlanosTesteController : ControllerBase
     {
         private readonly ExecucaoOrquestradorService _orquestrador;
+        private readonly IProjetoAcessoService? _acessoService;
 
-        public PlanosTesteController(ExecucaoOrquestradorService orquestrador)
+        public PlanosTesteController(
+            ExecucaoOrquestradorService orquestrador,
+            IProjetoAcessoService? acessoService = null)
         {
             _orquestrador = orquestrador;
+            _acessoService = acessoService;
         }
 
-        // GET: api/PlanosTeste?projetoId=2
+        // GET: api/PlanosTeste?projetoId=2&usuarioId=
         [HttpGet]
         public async Task<ActionResult<List<PlanoListAllDto>>> Listar(
             [FromQuery] int? projetoId = null,
+            [FromQuery] Guid? usuarioId = null,
             CancellationToken ct = default)
         {
-            var planos = await _orquestrador.ListarPlanosAsync(projetoId, ct);
-            return Ok(planos);
+            try
+            {
+                var escopo = _acessoService != null
+                    ? await _acessoService.ResolverEscopoAsync(User, usuarioId ?? HttpContextCallerHelper.ExtrairUsuarioFallback(Request), ct)
+                    : null;
+
+                var planos = await _orquestrador.ListarPlanosAsync(projetoId, escopo, ct);
+                return Ok(planos);
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new { mensagem = ex.Message });
+            }
         }
 
-        // GET: api/PlanosTeste/{id}
+        // GET: api/PlanosTeste/{id}?usuarioId=
         [HttpGet("{id}")]
-        public async Task<ActionResult<PlanoListAllDto>> ObterPorId(int id, CancellationToken ct = default)
+        public async Task<ActionResult<PlanoListAllDto>> ObterPorId(
+            int id,
+            [FromQuery] Guid? usuarioId = null,
+            CancellationToken ct = default)
         {
-            var plano = await _orquestrador.ObterPlanoAsync(id, ct);
-            return plano == null
-                ? NotFound(new { mensagem = $"Plano de teste com ID {id} não foi encontrado." })
-                : Ok(plano);
+            try
+            {
+                var escopo = _acessoService != null
+                    ? await _acessoService.ResolverEscopoAsync(User, usuarioId ?? HttpContextCallerHelper.ExtrairUsuarioFallback(Request), ct)
+                    : null;
+
+                var plano = await _orquestrador.ObterPlanoAsync(id, ct);
+                if (plano == null)
+                {
+                    return NotFound(new { mensagem = $"Plano de teste com ID {id} não foi encontrado." });
+                }
+
+                if (escopo != null)
+                {
+                    _acessoService!.GarantirAcessoExecucao(
+                        escopo,
+                        plano.CriadoPor?.Id,
+                        plano.CriadoPor?.Id,
+                        plano.AssignedDevs.Select(d => d.Id));
+                }
+
+                return Ok(plano);
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new { mensagem = ex.Message });
+            }
         }
 
         // POST: api/PlanosTeste/salvar
-        // Atende ao botão secundário "Salvar Roteiro" da tela sem disparar o navegador
+        // Atende ao botão secundário "Salvar Roteiro" (permitido somente a ADMIN/QA; QA deve informar 'assignedDevs')
         [HttpPost("salvar")]
+        [ExigirPerfis(TpPerfilUsuario.ADMIN, TpPerfilUsuario.QA)]
         public async Task<ActionResult<PlanoListAllDto>> SalvarRoteiro(
             [FromBody] SalvarRoteiroRequest request,
             CancellationToken ct = default)
         {
             try
             {
-                var salvo = await _orquestrador.SalvarRoteiroAsync(request, ExtrairContextoCaller(), ct);
+                var caller = HttpContextCallerHelper.ExtrairContextoCaller(HttpContext, request?.UsuarioId);
+                var salvo = await _orquestrador.SalvarRoteiroAsync(request!, caller, ct);
                 return CreatedAtAction(nameof(ObterPorId), new { id = salvo.Id }, salvo);
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new { mensagem = ex.Message });
             }
             catch (DomainException ex)
             {
@@ -61,26 +111,6 @@ namespace QoreAnalytics.Controllers
             {
                 return NotFound(new { mensagem = ex.Message });
             }
-        }
-
-        private ContextoCallerExecucao ExtrairContextoCaller()
-        {
-            Guid? usuarioId = null;
-            var claimId = User.FindFirstValue(ClaimTypes.NameIdentifier);
-            if (Guid.TryParse(claimId, out var parsed))
-            {
-                usuarioId = parsed;
-            }
-
-            var ip = HttpContext.Connection.RemoteIpAddress ?? IPAddress.Loopback;
-            var ua = Request.Headers.UserAgent.ToString();
-
-            return new ContextoCallerExecucao
-            {
-                UsuarioId = usuarioId,
-                EnderecoIp = ip,
-                AgenteUsuario = string.IsNullOrWhiteSpace(ua) ? null : ua
-            };
         }
     }
 }

@@ -12,6 +12,7 @@ using QoreAnalytics.Context;
 using QoreAnalytics.Enums;
 using QoreAnalytics.Extensions;
 using QoreAnalytics.Interfaces;
+using QoreAnalytics.Middleware;
 using QoreAnalytics.Models;
 using QoreAnalytics.Repositories;
 using System.Text;
@@ -272,6 +273,7 @@ app.UseCors("CorsPolicy");
 
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseMiddleware<AutorizacaoRbacMiddleware>();
 
 app.MapControllers();
 

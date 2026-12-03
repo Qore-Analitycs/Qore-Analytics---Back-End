@@ -19,6 +19,7 @@ namespace QoreAnalytics.DTOs.PlaywrightDto
         public int MaxIteracoesPorPasso { get; set; } = 6;
         public bool GravarVideo { get; set; } = true;
         public Guid? UsuarioId { get; set; }
+        public List<Guid> AssignedDevs { get; set; } = new();
     }
 
     /// <summary>
@@ -37,6 +38,15 @@ namespace QoreAnalytics.DTOs.PlaywrightDto
         public List<string> CriteriosMinimosAceitacao { get; set; } = new();
         public List<PassoTesteDto> Passos { get; set; } = new();
         public Guid? UsuarioId { get; set; }
+        public List<Guid> AssignedDevs { get; set; } = new();
+    }
+
+    public class DevAtribuidoDto
+    {
+        public Guid Id { get; set; }
+        public string Nome { get; set; } = string.Empty;
+        public string Email { get; set; } = string.Empty;
+        public string Cargo { get; set; } = "DEV";
     }
 
     /// <summary>
@@ -112,7 +122,9 @@ namespace QoreAnalytics.DTOs.PlaywrightDto
         public string? ProjetoNome { get; set; }
         public string Titulo { get; set; } = string.Empty;
         public string UrlAlvo { get; set; } = string.Empty;
+        public AutorExecucaoDto? CriadoPor { get; set; }
         public AutorExecucaoDto? ExecutadoPor { get; set; }
+        public List<DevAtribuidoDto> AssignedDevs { get; set; } = new();
         public int TotalPassos { get; set; }
         public List<PassoTesteDto> Passos { get; set; } = new();
         public string StatusUrl { get; set; } = string.Empty;
@@ -149,7 +161,9 @@ namespace QoreAnalytics.DTOs.PlaywrightDto
         public int PassosFalhos { get; set; }
         public string ExecutadoPorNome { get; set; } = "Execução Automatizada";
         public string ExecutadoPorCargo { get; set; } = string.Empty;
+        public AutorExecucaoDto? CriadoPor { get; set; }
         public AutorExecucaoDto? ExecutadoPor { get; set; }
+        public List<DevAtribuidoDto> AssignedDevs { get; set; } = new();
         public AvaliacaoDodDto? AvaliacaoDod { get; set; }
         public string LiveUrl { get; set; } = string.Empty;
         public string? VideoUrl { get; set; }
@@ -182,6 +196,9 @@ namespace QoreAnalytics.DTOs.PlaywrightDto
         public string ExecutadoPorCargo { get; set; } = string.Empty;
         public string ExecutadoPorEmail { get; set; } = string.Empty;
         public string ExecutadoPorResumo { get; set; } = "Execução Automatizada";
+        public string CargoUsuarioSolicitante { get; set; } = string.Empty;
+        public AutorExecucaoDto? CriadoPor { get; set; }
+        public List<DevAtribuidoDto> AssignedDevs { get; set; } = new();
         public DateTime IniciadoEm { get; set; }
         public DateTime? FinalizadoEm { get; set; }
         public string DataExecucao { get; set; } = string.Empty;
@@ -229,6 +246,9 @@ namespace QoreAnalytics.DTOs.PlaywrightDto
         public SessaoVideoRelatorioDto SessaoVideo { get; set; } = new();
         public List<ItemRoteiroValidacaoDto> RoteiroValidacaoManual { get; set; } = new();
         public ResumoResultadoRelatorioDto ResultadoTeste { get; set; } = new();
+        public AutorExecucaoDto? CriadoPor { get; set; }
+        public AutorExecucaoDto? ExecutadoPor { get; set; }
+        public List<DevAtribuidoDto> AssignedDevs { get; set; } = new();
         public AvaliacaoDodDto? AssinaturaDocumento { get; set; }
     }
 
@@ -311,6 +331,8 @@ namespace QoreAnalytics.DTOs.PlaywrightDto
         public string? ModeloIaUtilizado { get; set; }
         public string? PromptOrigem { get; set; }
         public DateTime CriadoEm { get; set; }
+        public AutorExecucaoDto? CriadoPor { get; set; }
+        public List<DevAtribuidoDto> AssignedDevs { get; set; } = new();
         public int TotalPassos { get; set; }
         public List<PassoPlanoResumoDto> Passos { get; set; } = new();
     }

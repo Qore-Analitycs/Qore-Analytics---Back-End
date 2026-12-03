@@ -23,6 +23,7 @@ namespace QoreAnalytics.Applications.Services
         private readonly IServiceScopeFactory _scopeFactory;
         private readonly IProjetoRepository? _projetoRepository;
         private readonly IHostApplicationLifetime? _hostLifetime;
+        private readonly IProjetoAcessoService? _acessoService;
 
         public ExecucaoOrquestradorService(
             IGeradorPlanoTeste geradorPlano,
@@ -31,7 +32,8 @@ namespace QoreAnalytics.Applications.Services
             ExecucaoAoVivoStore store,
             IServiceScopeFactory scopeFactory,
             IProjetoRepository? projetoRepository = null,
-            IHostApplicationLifetime? hostLifetime = null)
+            IHostApplicationLifetime? hostLifetime = null,
+            IProjetoAcessoService? acessoService = null)
         {
             _geradorPlano = geradorPlano;
             _repositorio = repositorio;
@@ -40,6 +42,7 @@ namespace QoreAnalytics.Applications.Services
             _scopeFactory = scopeFactory;
             _projetoRepository = projetoRepository;
             _hostLifetime = hostLifetime;
+            _acessoService = acessoService;
         }
 
         /// <summary>
@@ -59,12 +62,22 @@ namespace QoreAnalytics.Applications.Services
             }
 
             var promptLimpo = (request.Prompt ?? string.Empty).Trim();
+            var (_, devsValidados) = await ValidarCriacaoOuExecucaoAsync(
+                caller,
+                request.UsuarioId,
+                request.AssignedDevs,
+                planoTesteId: null,
+                ct);
+
             var planoGerado = await _geradorPlano.GerarRoteiroAsync(new GerarRoteiroRequest
             {
+                ProjetoId = request.ProjetoId,
                 UrlPullRequest = request.UrlPullRequest,
                 UrlAlvo = request.UrlAlvo,
                 Prompt = promptLimpo,
-                GithubToken = request.GithubToken
+                GithubToken = request.GithubToken,
+                UsuarioId = caller.UsuarioId ?? request.UsuarioId,
+                AssignedDevs = devsValidados.Select(d => d.Id).ToList()
             }, ct);
 
             if (planoGerado.Passos == null || planoGerado.Passos.Count == 0)
@@ -94,7 +107,8 @@ namespace QoreAnalytics.Applications.Services
                 Passos = planoGerado.Passos,
                 MaxIteracoesPorPasso = request.MaxIteracoesPorPasso,
                 GravarVideo = request.GravarVideo,
-                UsuarioId = request.UsuarioId
+                UsuarioId = caller.UsuarioId ?? request.UsuarioId,
+                AssignedDevs = devsValidados.Select(d => d.Id).ToList()
             };
 
             return await IniciarEmBackgroundInternoAsync(
@@ -109,7 +123,7 @@ namespace QoreAnalytics.Applications.Services
         /// <summary>
         /// Salva um roteiro revisado/editado no front em tb_planos_teste + tb_passos_teste sem iniciar o navegador.
         /// </summary>
-        public Task<PlanoListAllDto> SalvarRoteiroAsync(
+        public async Task<PlanoListAllDto> SalvarRoteiroAsync(
             SalvarRoteiroRequest request,
             ContextoCallerExecucao caller,
             CancellationToken ct = default)
@@ -123,15 +137,22 @@ namespace QoreAnalytics.Applications.Services
             ValidarUrlAlvo(request.UrlAlvo);
             ValidarPassosObrigatorios(request.Passos);
 
-            var usuarioIdEfetivo = caller.UsuarioId ?? request.UsuarioId;
-            return _repositorio.SalvarPlanoRoteiroAsync(new SalvarRoteiroDbCommand
+            var (escopo, devsValidados) = await ValidarCriacaoOuExecucaoAsync(
+                caller,
+                request.UsuarioId,
+                request.AssignedDevs,
+                planoTesteId: null,
+                ct);
+
+            return await _repositorio.SalvarPlanoRoteiroAsync(new SalvarRoteiroDbCommand
             {
                 ProjetoId = request.ProjetoId,
                 Titulo = string.IsNullOrWhiteSpace(request.Titulo) ? "Roteiro E2E" : request.Titulo.Trim(),
                 UrlAlvo = request.UrlAlvo.Trim(),
                 PromptOrigem = request.PromptOrigem,
                 Passos = request.Passos,
-                UsuarioId = usuarioIdEfetivo,
+                UsuarioId = escopo.UsuarioId,
+                AssignedDevs = devsValidados,
                 EnderecoIp = caller.EnderecoIp,
                 AgenteUsuario = caller.AgenteUsuario
             }, ct);
@@ -191,36 +212,26 @@ namespace QoreAnalytics.Applications.Services
         }
 
         /// <summary>
-        /// ListAll unificado: mescla execuções ao vivo (em memória) com o histórico completo do PostgreSQL.
+        /// ListAll unificado: mescla execuções ao vivo (em memória) com o histórico completo do PostgreSQL filtrado por escopo RBAC.
         /// </summary>
         public async Task<PaginadoDto<ExecucaoResumoDto>> ListarExecucoesAsync(
             int? projetoId,
-            Guid? usuarioId,
-            IReadOnlyList<int>? projetosPermitidos = null,
+            Guid? executadoPorId = null,
+            EscopoAcessoUsuario? escopo = null,
             int? pagina = null,
             int? tamanhoPagina = null,
             CancellationToken ct = default)
         {
-            if (projetosPermitidos is { Count: 0 })
-            {
-                return new PaginadoDto<ExecucaoResumoDto>
-                {
-                    TotalItens = 0,
-                    Itens = new List<ExecucaoResumoDto>()
-                };
-            }
-
             int paginaAtual = Math.Max(pagina ?? 1, 1);
             int tamanho = Math.Clamp(tamanhoPagina ?? 10, 1, 100);
 
-            var persistidas = await _repositorio.ListarExecucoesAsync(projetoId, usuarioId, projetosPermitidos, ct);
+            var persistidas = await _repositorio.ListarExecucoesAsync(projetoId, executadoPorId, escopo, ct);
             var porId = persistidas.ToDictionary(x => x.ExecucaoId);
 
             foreach (var live in _store.ListarSnapshots())
             {
                 if (projetoId.HasValue && projetoId.Value > 0 && live.ProjetoId != projetoId.Value) continue;
-                if (projetosPermitidos != null && (!live.ProjetoId.HasValue || !projetosPermitidos.Contains(live.ProjetoId.Value))) continue;
-                if (usuarioId.HasValue && live.ExecutadoPor?.Id != usuarioId.Value) continue;
+                if (!SnapshotCorrespondeEscopo(live, escopo, executadoPorId)) continue;
 
                 var resumoLive = ConverterParaResumo(live);
 
@@ -252,20 +263,15 @@ namespace QoreAnalytics.Applications.Services
         }
 
         /// <summary>
-        /// Histórico de logs focado exclusivamente nos testes executados, em quem executou e quando (sem N+1 queries).
+        /// Histórico de logs focado exclusivamente nos testes executados, em quem executou, DEVs atribuídos e cargo solicitante.
         /// </summary>
         public async Task<List<HistoricoLogTesteDto>> ListarHistoricoLogsAsync(
             int? projetoId,
-            Guid? usuarioId,
-            IReadOnlyList<int>? projetosPermitidos = null,
+            Guid? executadoPorId = null,
+            EscopoAcessoUsuario? escopo = null,
             CancellationToken ct = default)
         {
-            if (projetosPermitidos is { Count: 0 })
-            {
-                return new List<HistoricoLogTesteDto>();
-            }
-
-            var doBanco = await _repositorio.ListarHistoricoLogsAsync(projetoId, usuarioId, projetosPermitidos, ct);
+            var doBanco = await _repositorio.ListarHistoricoLogsAsync(projetoId, executadoPorId, escopo, ct);
             var porId = doBanco.ToDictionary(x => x.ExecucaoId);
 
             foreach (var live in _store.ListarSnapshots())
@@ -273,16 +279,13 @@ namespace QoreAnalytics.Applications.Services
                 if (projetoId.HasValue && projetoId.Value > 0 && live.ProjetoId != projetoId.Value)
                     continue;
 
-                if (projetosPermitidos != null && (!live.ProjetoId.HasValue || !projetosPermitidos.Contains(live.ProjetoId.Value)))
-                    continue;
-
-                if (usuarioId.HasValue && live.ExecutadoPor?.Id != usuarioId.Value)
+                if (!SnapshotCorrespondeEscopo(live, escopo, executadoPorId))
                     continue;
 
                 if (!porId.ContainsKey(live.ExecucaoId) ||
                     string.Equals(live.StatusGeral, "Executando", StringComparison.OrdinalIgnoreCase))
                 {
-                    porId[live.ExecucaoId] = MapearLiveParaHistorico(live);
+                    porId[live.ExecucaoId] = MapearLiveParaHistorico(live, escopo);
                 }
             }
 
@@ -291,7 +294,31 @@ namespace QoreAnalytics.Applications.Services
                 .ToList();
         }
 
-        private static HistoricoLogTesteDto MapearLiveParaHistorico(RelatorioExecucaoMcpDto live)
+        private static bool SnapshotCorrespondeEscopo(
+            RelatorioExecucaoMcpDto live,
+            EscopoAcessoUsuario? escopo,
+            Guid? executadoPorId)
+        {
+            if (escopo != null &&
+                !escopo.PodeAcessarExecucao(
+                    live.CriadoPor?.Id,
+                    live.ExecutadoPor?.Id,
+                    live.AssignedDevs.Select(d => d.Id)))
+            {
+                return false;
+            }
+
+            if (executadoPorId.HasValue && live.ExecutadoPor?.Id != executadoPorId.Value)
+            {
+                return false;
+            }
+
+            return true;
+        }
+
+        private static HistoricoLogTesteDto MapearLiveParaHistorico(
+            RelatorioExecucaoMcpDto live,
+            EscopoAcessoUsuario? escopo)
         {
             var (dataStr, horaStr, dataHoraStr) = FormatarDataHoraCurtaBrasilia(live.IniciadoEm);
             var duracaoSeg = Math.Max(0.0, Math.Round(live.DuracaoTotalMs / 1000.0, 1));
@@ -369,6 +396,9 @@ namespace QoreAnalytics.Applications.Services
                 ExecutadoPorCargo = cargoAutor,
                 ExecutadoPorEmail = emailAutor,
                 ExecutadoPorResumo = resumoAutor,
+                CargoUsuarioSolicitante = escopo?.Perfil?.ToString() ?? (escopo?.AcessoIrrestrito == false ? string.Empty : "ADMIN"),
+                CriadoPor = live.CriadoPor,
+                AssignedDevs = live.AssignedDevs.ToList(),
                 IniciadoEm = live.IniciadoEm,
                 FinalizadoEm = live.FinalizadoEm,
                 DataExecucao = dataStr,
@@ -466,8 +496,11 @@ namespace QoreAnalytics.Applications.Services
                 ct);
         }
 
-        public Task<List<PlanoListAllDto>> ListarPlanosAsync(int? projetoId, CancellationToken ct = default) =>
-            _repositorio.ListarPlanosAsync(projetoId, ct);
+        public Task<List<PlanoListAllDto>> ListarPlanosAsync(
+            int? projetoId,
+            EscopoAcessoUsuario? escopo = null,
+            CancellationToken ct = default) =>
+            _repositorio.ListarPlanosAsync(projetoId, escopo, ct);
 
         public Task<PlanoListAllDto?> ObterPlanoAsync(int planoId, CancellationToken ct = default) =>
             _repositorio.ObterPlanoPorIdAsync(planoId, ct);
@@ -508,6 +541,38 @@ namespace QoreAnalytics.Applications.Services
             return preparado;
         }
 
+        private async Task<(EscopoAcessoUsuario Escopo, List<DevAtribuidoDto> Devs)> ValidarCriacaoOuExecucaoAsync(
+            ContextoCallerExecucao caller,
+            Guid? payloadUsuarioId,
+            IEnumerable<Guid>? assignedDevs,
+            int? planoTesteId,
+            CancellationToken ct)
+        {
+            var usuarioIdEfetivo = caller.UsuarioId ?? payloadUsuarioId;
+            var escopo = _acessoService != null
+                ? await _acessoService.ResolverEscopoAsync(null, usuarioIdEfetivo, ct)
+                : new EscopoAcessoUsuario { UsuarioId = usuarioIdEfetivo };
+
+            _acessoService?.GarantirPermissaoCriacaoExecucaoTeste(escopo);
+
+            var devIds = (assignedDevs ?? Array.Empty<Guid>())
+                .Where(id => id != Guid.Empty)
+                .Distinct()
+                .ToList();
+
+            if (devIds.Count == 0 && planoTesteId is > 0)
+            {
+                var devsPlano = await _repositorio.ObterDevsDoPlanoAsync(planoTesteId.Value, ct);
+                devIds = devsPlano.Select(d => d.Id).ToList();
+            }
+
+            var devsValidados = _acessoService != null
+                ? await _acessoService.ValidarDevsAtribuidosAsync(devIds, obrigatorio: escopo.EhQa, ct)
+                : new List<DevAtribuidoDto>();
+
+            return (escopo, devsValidados);
+        }
+
         private async Task<ExecucaoIniciadaDto> PrepararExecucaoPersistidaAsync(
             ExecutarPassosMcpRequest request,
             ContextoCallerExecucao caller,
@@ -516,8 +581,14 @@ namespace QoreAnalytics.Applications.Services
             string? modeloIa,
             CancellationToken ct)
         {
-            // Se houver usuário autenticado no JWT, ele sempre prevalece sobre eventual usuarioId do payload
-            var usuarioIdEfetivo = caller.UsuarioId ?? request.UsuarioId;
+            var (escopo, devsValidados) = await ValidarCriacaoOuExecucaoAsync(
+                caller,
+                request.UsuarioId,
+                request.AssignedDevs,
+                request.PlanoTesteId,
+                ct);
+
+            var usuarioIdEfetivo = escopo.UsuarioId;
             var projetoIdEfetivo = request.ProjetoId is > 0 ? request.ProjetoId : null;
 
             var tituloEfetivo = string.IsNullOrWhiteSpace(request.Titulo)
@@ -557,6 +628,7 @@ namespace QoreAnalytics.Applications.Services
                 ModoExecucao = modoExecucao,
                 Passos = request.Passos,
                 UsuarioId = usuarioIdEfetivo,
+                AssignedDevs = devsValidados,
                 EnderecoIp = caller.EnderecoIp,
                 AgenteUsuario = caller.AgenteUsuario
             }, ct);
@@ -571,7 +643,9 @@ namespace QoreAnalytics.Applications.Services
                 PlanoTesteId = inicioDb.PlanoTesteId,
                 ProjetoId = inicioDb.ProjetoId,
                 ProjetoNome = inicioDb.ProjetoNome,
-                ExecutadoPor = inicioDb.ExecutadoPor
+                CriadoPor = inicioDb.CriadoPor,
+                ExecutadoPor = inicioDb.ExecutadoPor,
+                AssignedDevs = inicioDb.AssignedDevs
             });
 
             if (inicioDb.ExecutadoPor != null)
@@ -589,7 +663,9 @@ namespace QoreAnalytics.Applications.Services
                 ProjetoNome = inicioDb.ProjetoNome,
                 Titulo = request.Titulo,
                 UrlAlvo = request.UrlAlvo.Trim(),
+                CriadoPor = inicioDb.CriadoPor,
                 ExecutadoPor = inicioDb.ExecutadoPor,
+                AssignedDevs = inicioDb.AssignedDevs,
                 TotalPassos = request.Passos.Count,
                 Passos = request.Passos,
                 StatusUrl = $"/api/Playwright/execucoes/{execucaoId}",
@@ -744,7 +820,9 @@ namespace QoreAnalytics.Applications.Services
                 PassosFalhos = r.PassosFalhos,
                 ExecutadoPorNome = nomeAutor,
                 ExecutadoPorCargo = r.ExecutadoPor?.Cargo ?? string.Empty,
+                CriadoPor = r.CriadoPor,
                 ExecutadoPor = r.ExecutadoPor,
+                AssignedDevs = r.AssignedDevs.ToList(),
                 AvaliacaoDod = r.AvaliacaoDod,
                 LiveUrl = r.LiveUrl,
                 VideoUrl = r.VideoUrl,
@@ -892,6 +970,9 @@ namespace QoreAnalytics.Applications.Services
                     },
                     Passos = passosResultado
                 },
+                CriadoPor = rel.CriadoPor,
+                ExecutadoPor = rel.ExecutadoPor,
+                AssignedDevs = rel.AssignedDevs.ToList(),
                 AssinaturaDocumento = rel.AvaliacaoDod
             };
         }

@@ -19,6 +19,10 @@ public partial class TbPlanosTeste
 
     public string? PromptOrigem { get; set; }
 
+    public Guid? CriadoPorUsuarioId { get; set; }
+
+    public virtual TbUsuario? CriadoPorUsuario { get; set; }
+
     public virtual TbProjeto Projeto { get; set; } = null!;
 
     public virtual ICollection<TbExecucoesTeste> TbExecucoesTestes { get; set; } = new List<TbExecucoesTeste>();
@@ -26,4 +30,6 @@ public partial class TbPlanosTeste
     public virtual ICollection<TbMapeamentosDependencium> TbMapeamentosDependencia { get; set; } = new List<TbMapeamentosDependencium>();
 
     public virtual ICollection<TbPassosTeste> TbPassosTestes { get; set; } = new List<TbPassosTeste>();
+
+    public virtual ICollection<TbPlanosDev> TbPlanosDevs { get; set; } = new List<TbPlanosDev>();
 }

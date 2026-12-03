@@ -19,6 +19,8 @@ public partial class QaAnalitycsContext : DbContext
 
     public virtual DbSet<TbEmpresa> TbEmpresas { get; set; }
 
+    public virtual DbSet<TbExecucoesDev> TbExecucoesDevs { get; set; }
+
     public virtual DbSet<TbExecucoesTeste> TbExecucoesTestes { get; set; }
 
     public virtual DbSet<TbLogsAuditorium> TbLogsAuditoria { get; set; }
@@ -34,6 +36,8 @@ public partial class QaAnalitycsContext : DbContext
     public virtual DbSet<TbPassosTeste> TbPassosTestes { get; set; }
 
     public virtual DbSet<TbPerfi> TbPerfis { get; set; }
+
+    public virtual DbSet<TbPlanosDev> TbPlanosDevs { get; set; }
 
     public virtual DbSet<TbPlanosTeste> TbPlanosTestes { get; set; }
 
@@ -137,12 +141,15 @@ public partial class QaAnalitycsContext : DbContext
 
             entity.HasIndex(e => e.CommitGitId, "idx_execucoes_teste_commit_id");
 
+            entity.HasIndex(e => e.ExecutadoPorUsuarioId, "idx_execucoes_teste_executado_por");
+
             entity.HasIndex(e => e.PlanoTesteId, "idx_execucoes_teste_plano_id");
 
             entity.Property(e => e.Id)
                 .UseIdentityAlwaysColumn()
                 .HasColumnName("id");
             entity.Property(e => e.CommitGitId).HasColumnName("commit_git_id");
+            entity.Property(e => e.ExecutadoPorUsuarioId).HasColumnName("executado_por_usuario_id");
             entity.Property(e => e.FinalizadoEm).HasColumnName("finalizado_em");
             entity.Property(e => e.IniciadoEm)
                 .HasDefaultValueSql("now()")
@@ -168,10 +175,40 @@ public partial class QaAnalitycsContext : DbContext
                 .OnDelete(DeleteBehavior.SetNull)
                 .HasConstraintName("fk_execucoes_teste_commit");
 
+            entity.HasOne(d => d.ExecutadoPorUsuario).WithMany(p => p.TbExecucoesTestes)
+                .HasForeignKey(d => d.ExecutadoPorUsuarioId)
+                .OnDelete(DeleteBehavior.SetNull)
+                .HasConstraintName("fk_execucoes_teste_executado_por");
+
             entity.HasOne(d => d.PlanoTeste).WithMany(p => p.TbExecucoesTestes)
                 .HasForeignKey(d => d.PlanoTesteId)
                 .OnDelete(DeleteBehavior.SetNull)
                 .HasConstraintName("fk_execucoes_teste_plano");
+        });
+
+        modelBuilder.Entity<TbExecucoesDev>(entity =>
+        {
+            entity.HasKey(e => new { e.ExecucaoTesteId, e.UsuarioId }).HasName("pk_execucoes_devs");
+
+            entity.ToTable("tb_execucoes_devs");
+
+            entity.HasIndex(e => e.UsuarioId, "idx_execucoes_devs_usuario_id");
+
+            entity.Property(e => e.ExecucaoTesteId).HasColumnName("execucao_teste_id");
+            entity.Property(e => e.UsuarioId).HasColumnName("usuario_id");
+            entity.Property(e => e.AtribuidoEm)
+                .HasDefaultValueSql("now()")
+                .HasColumnName("atribuido_em");
+
+            entity.HasOne(d => d.ExecucaoTeste).WithMany(p => p.TbExecucoesDevs)
+                .HasForeignKey(d => d.ExecucaoTesteId)
+                .OnDelete(DeleteBehavior.Cascade)
+                .HasConstraintName("fk_execucoes_devs_execucao");
+
+            entity.HasOne(d => d.Usuario).WithMany(p => p.TbExecucoesDevs)
+                .HasForeignKey(d => d.UsuarioId)
+                .OnDelete(DeleteBehavior.Cascade)
+                .HasConstraintName("fk_execucoes_devs_usuario");
         });
 
         modelBuilder.Entity<TbLogsAuditorium>(entity =>
@@ -382,6 +419,8 @@ public partial class QaAnalitycsContext : DbContext
 
             entity.ToTable("tb_planos_teste");
 
+            entity.HasIndex(e => e.CriadoPorUsuarioId, "idx_planos_teste_criado_por");
+
             entity.HasIndex(e => e.ProjetoId, "idx_planos_teste_projeto_id");
 
             entity.Property(e => e.Id)
@@ -390,15 +429,46 @@ public partial class QaAnalitycsContext : DbContext
             entity.Property(e => e.CriadoEm)
                 .HasDefaultValueSql("now()")
                 .HasColumnName("criado_em");
+            entity.Property(e => e.CriadoPorUsuarioId).HasColumnName("criado_por_usuario_id");
             entity.Property(e => e.ModeloIaUtilizado).HasColumnName("modelo_ia_utilizado");
             entity.Property(e => e.ProjetoId).HasColumnName("projeto_id");
             entity.Property(e => e.PromptOrigem).HasColumnName("prompt_origem");
             entity.Property(e => e.Titulo).HasColumnName("titulo");
             entity.Property(e => e.UrlAlvo).HasColumnName("url_alvo");
 
+            entity.HasOne(d => d.CriadoPorUsuario).WithMany(p => p.TbPlanosTestes)
+                .HasForeignKey(d => d.CriadoPorUsuarioId)
+                .OnDelete(DeleteBehavior.SetNull)
+                .HasConstraintName("fk_planos_teste_criado_por");
+
             entity.HasOne(d => d.Projeto).WithMany(p => p.TbPlanosTestes)
                 .HasForeignKey(d => d.ProjetoId)
                 .HasConstraintName("fk_planos_teste_projeto");
+        });
+
+        modelBuilder.Entity<TbPlanosDev>(entity =>
+        {
+            entity.HasKey(e => new { e.PlanoTesteId, e.UsuarioId }).HasName("pk_planos_devs");
+
+            entity.ToTable("tb_planos_devs");
+
+            entity.HasIndex(e => e.UsuarioId, "idx_planos_devs_usuario_id");
+
+            entity.Property(e => e.PlanoTesteId).HasColumnName("plano_teste_id");
+            entity.Property(e => e.UsuarioId).HasColumnName("usuario_id");
+            entity.Property(e => e.AtribuidoEm)
+                .HasDefaultValueSql("now()")
+                .HasColumnName("atribuido_em");
+
+            entity.HasOne(d => d.PlanoTeste).WithMany(p => p.TbPlanosDevs)
+                .HasForeignKey(d => d.PlanoTesteId)
+                .OnDelete(DeleteBehavior.Cascade)
+                .HasConstraintName("fk_planos_devs_plano");
+
+            entity.HasOne(d => d.Usuario).WithMany(p => p.TbPlanosDevs)
+                .HasForeignKey(d => d.UsuarioId)
+                .OnDelete(DeleteBehavior.Cascade)
+                .HasConstraintName("fk_planos_devs_usuario");
         });
 
         modelBuilder.Entity<TbEmpresa>(entity =>

@@ -28,6 +28,7 @@ namespace QoreAnalytics.DTOs.DashboardDto
         public IReadOnlyList<int> OpcoesPeriodoDias { get; set; } = new[] { 30, 20, 15, 7 };
         public int? ProjetoIdFiltro { get; set; }
         public int? EmpresaIdFiltro { get; set; }
+        public string? PerfilUsuario { get; set; }
         public int ExecucoesBemSucedidas { get; set; }
         public int FalhasTimeouts { get; set; }
         public int TotalPassosExecutados { get; set; }
@@ -72,6 +73,7 @@ namespace QoreAnalytics.DTOs.DashboardDto
         public string AtualizadoTexto { get; set; } = "sem execuções recentes";
         public int? ProjetoIdFiltro { get; set; }
         public int? EmpresaIdFiltro { get; set; }
+        public string? PerfilUsuario { get; set; }
         public string StatusFiltro { get; set; } = "Todas";
         public int Limite { get; set; } = 6;
         public ContadoresExecucoesRecentesDto Contadores { get; set; } = new();

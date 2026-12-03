@@ -136,6 +136,13 @@ namespace QoreAnalytics.Applications.Services
                 VideoUrl = r.VideoUrl,
                 LiveUrl = r.LiveUrl,
                 ResumoExecucao = r.ResumoExecucao,
+                CriadoPor = r.CriadoPor == null ? null : new AutorExecucaoDto
+                {
+                    Id = r.CriadoPor.Id,
+                    Nome = r.CriadoPor.Nome,
+                    Email = r.CriadoPor.Email,
+                    Cargo = r.CriadoPor.Cargo
+                },
                 ExecutadoPor = r.ExecutadoPor == null ? null : new AutorExecucaoDto
                 {
                     Id = r.ExecutadoPor.Id,
@@ -143,6 +150,13 @@ namespace QoreAnalytics.Applications.Services
                     Email = r.ExecutadoPor.Email,
                     Cargo = r.ExecutadoPor.Cargo
                 },
+                AssignedDevs = r.AssignedDevs.Select(d => new DevAtribuidoDto
+                {
+                    Id = d.Id,
+                    Nome = d.Nome,
+                    Email = d.Email,
+                    Cargo = d.Cargo
+                }).ToList(),
                 AvaliacaoDod = r.AvaliacaoDod == null ? null : new AvaliacaoDodDto
                 {
                     Id = r.AvaliacaoDod.Id,

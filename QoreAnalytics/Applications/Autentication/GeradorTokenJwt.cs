@@ -50,8 +50,13 @@ namespace QoreAnalytics.Applications.Autentication
             {
                 new Claim(ClaimTypes.NameIdentifier, usuario.Id.ToString()),
                 new Claim(ClaimTypes.Name, usuario.Nome),
-                new Claim(ClaimTypes.Email, usuario.Email),
+                new Claim(ClaimTypes.Email, usuario.Email)
             };
+
+            if (usuario.Perfil != null)
+            {
+                claims.Add(new Claim(ClaimTypes.Role, usuario.Perfil.Nome.ToString()));
+            }
 
             var token = new JwtSecurityToken(
                 issuer: issuer,

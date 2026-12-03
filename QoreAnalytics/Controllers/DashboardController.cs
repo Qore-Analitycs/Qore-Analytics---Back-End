@@ -3,6 +3,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using QoreAnalytics.Applications.Autentication;
 using QoreAnalytics.Applications.Services;
 using QoreAnalytics.DTOs.DashboardDto;
 using QoreAnalytics.Exceptions;
@@ -40,7 +41,8 @@ namespace QoreAnalytics.Controllers
         {
             return await ExecutarSeguroAsync(async () =>
             {
-                var filtro = await _acessoService.ResolverFiltroAsync(User, projetoId, usuarioId, ct);
+                var usuarioEfetivo = usuarioId ?? HttpContextCallerHelper.ExtrairUsuarioFallback(Request);
+                var filtro = await _acessoService.ResolverFiltroAsync(User, projetoId, usuarioEfetivo, ct);
                 var painel = await _dashboardService.ObterPainelMonitoramentoAsync(
                     filtro,
                     empresaId,
@@ -65,7 +67,8 @@ namespace QoreAnalytics.Controllers
         {
             return await ExecutarSeguroAsync(async () =>
             {
-                var filtro = await _acessoService.ResolverFiltroAsync(User, projetoId, usuarioId, ct);
+                var usuarioEfetivo = usuarioId ?? HttpContextCallerHelper.ExtrairUsuarioFallback(Request);
+                var filtro = await _acessoService.ResolverFiltroAsync(User, projetoId, usuarioEfetivo, ct);
                 var historico = await _dashboardService.ObterHistoricoExecucoesLatenciaAsync(
                     filtro,
                     empresaId,
@@ -90,7 +93,8 @@ namespace QoreAnalytics.Controllers
         {
             return await ExecutarSeguroAsync(async () =>
             {
-                var filtro = await _acessoService.ResolverFiltroAsync(User, projetoId, usuarioId, ct);
+                var usuarioEfetivo = usuarioId ?? HttpContextCallerHelper.ExtrairUsuarioFallback(Request);
+                var filtro = await _acessoService.ResolverFiltroAsync(User, projetoId, usuarioEfetivo, ct);
                 var recentes = await _dashboardService.ObterExecucoesRecentesAsync(
                     filtro,
                     empresaId,
