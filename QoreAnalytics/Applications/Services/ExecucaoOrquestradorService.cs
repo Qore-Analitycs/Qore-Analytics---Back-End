@@ -24,6 +24,7 @@ namespace QoreAnalytics.Applications.Services
         private readonly IProjetoRepository? _projetoRepository;
         private readonly IHostApplicationLifetime? _hostLifetime;
         private readonly IProjetoAcessoService? _acessoService;
+        private readonly IAppCacheService? _cache;
 
         public ExecucaoOrquestradorService(
             IGeradorPlanoTeste geradorPlano,
@@ -33,7 +34,8 @@ namespace QoreAnalytics.Applications.Services
             IServiceScopeFactory scopeFactory,
             IProjetoRepository? projetoRepository = null,
             IHostApplicationLifetime? hostLifetime = null,
-            IProjetoAcessoService? acessoService = null)
+            IProjetoAcessoService? acessoService = null,
+            IAppCacheService? cache = null)
         {
             _geradorPlano = geradorPlano;
             _repositorio = repositorio;
@@ -43,6 +45,7 @@ namespace QoreAnalytics.Applications.Services
             _projetoRepository = projetoRepository;
             _hostLifetime = hostLifetime;
             _acessoService = acessoService;
+            _cache = cache;
         }
 
         /// <summary>
@@ -144,7 +147,7 @@ namespace QoreAnalytics.Applications.Services
                 planoTesteId: null,
                 ct);
 
-            return await _repositorio.SalvarPlanoRoteiroAsync(new SalvarRoteiroDbCommand
+            var planoSalvo = await _repositorio.SalvarPlanoRoteiroAsync(new SalvarRoteiroDbCommand
             {
                 ProjetoId = request.ProjetoId,
                 Titulo = string.IsNullOrWhiteSpace(request.Titulo) ? "Roteiro E2E" : request.Titulo.Trim(),
@@ -156,6 +159,9 @@ namespace QoreAnalytics.Applications.Services
                 EnderecoIp = caller.EnderecoIp,
                 AgenteUsuario = caller.AgenteUsuario
             }, ct);
+
+            await InvalidarCachesExecucaoAsync(_cache, incluirPlanos: true);
+            return planoSalvo;
         }
 
         /// <summary>
@@ -205,6 +211,7 @@ namespace QoreAnalytics.Applications.Services
                 _executor,
                 _repositorio,
                 _store,
+                _cache,
                 ct);
 
             return await ObterExecucaoAsync(preparado.ExecucaoId, ct)
@@ -225,6 +232,35 @@ namespace QoreAnalytics.Applications.Services
             int paginaAtual = Math.Max(pagina ?? 1, 1);
             int tamanho = Math.Clamp(tamanhoPagina ?? 10, 1, 100);
 
+            if (_cache == null || TemExecucaoAoVivo(projetoId, escopo, executadoPorId))
+            {
+                return await MontarExecucoesPaginadasAsync(projetoId, executadoPorId, escopo, paginaAtual, tamanho, ct);
+            }
+
+            var cacheKey = CacheKeyBuilder.Build(
+                "list",
+                CacheKeyBuilder.BuildScope(escopo),
+                projetoId is > 0 ? projetoId : null,
+                executadoPorId,
+                paginaAtual,
+                tamanho);
+
+            return await _cache.GetOrCreateAsync(
+                CacheNamespaces.Execucoes,
+                cacheKey,
+                token => MontarExecucoesPaginadasAsync(projetoId, executadoPorId, escopo, paginaAtual, tamanho, token),
+                shouldCache: _ => !TemExecucaoAoVivo(projetoId, escopo, executadoPorId),
+                ct: ct);
+        }
+
+        private async Task<PaginadoDto<ExecucaoResumoDto>> MontarExecucoesPaginadasAsync(
+            int? projetoId,
+            Guid? executadoPorId,
+            EscopoAcessoUsuario? escopo,
+            int paginaAtual,
+            int tamanho,
+            CancellationToken ct)
+        {
             var persistidas = await _repositorio.ListarExecucoesAsync(projetoId, executadoPorId, escopo, ct);
             var porId = persistidas.ToDictionary(x => x.ExecucaoId);
 
@@ -237,7 +273,7 @@ namespace QoreAnalytics.Applications.Services
 
                 // Se já existe no banco, sobrepõe somente enquanto estiver executando ao vivo
                 if (!porId.TryGetValue(live.ExecucaoId, out var existente) ||
-                    string.Equals(live.StatusGeral, "Executando", StringComparison.OrdinalIgnoreCase))
+                    EhExecucaoAtiva(live.StatusGeral))
                 {
                     if (existente?.AvaliacaoDod != null && resumoLive.AvaliacaoDod == null)
                     {
@@ -271,6 +307,31 @@ namespace QoreAnalytics.Applications.Services
             EscopoAcessoUsuario? escopo = null,
             CancellationToken ct = default)
         {
+            if (_cache == null || TemExecucaoAoVivo(projetoId, escopo, executadoPorId))
+            {
+                return await MontarHistoricoLogsAsync(projetoId, executadoPorId, escopo, ct);
+            }
+
+            var cacheKey = CacheKeyBuilder.Build(
+                "hist",
+                CacheKeyBuilder.BuildScope(escopo),
+                projetoId is > 0 ? projetoId : null,
+                executadoPorId);
+
+            return await _cache.GetOrCreateAsync(
+                CacheNamespaces.Historico,
+                cacheKey,
+                token => MontarHistoricoLogsAsync(projetoId, executadoPorId, escopo, token),
+                shouldCache: _ => !TemExecucaoAoVivo(projetoId, escopo, executadoPorId),
+                ct: ct);
+        }
+
+        private async Task<List<HistoricoLogTesteDto>> MontarHistoricoLogsAsync(
+            int? projetoId,
+            Guid? executadoPorId,
+            EscopoAcessoUsuario? escopo,
+            CancellationToken ct)
+        {
             var doBanco = await _repositorio.ListarHistoricoLogsAsync(projetoId, executadoPorId, escopo, ct);
             var porId = doBanco.ToDictionary(x => x.ExecucaoId);
 
@@ -283,7 +344,7 @@ namespace QoreAnalytics.Applications.Services
                     continue;
 
                 if (!porId.ContainsKey(live.ExecucaoId) ||
-                    string.Equals(live.StatusGeral, "Executando", StringComparison.OrdinalIgnoreCase))
+                    EhExecucaoAtiva(live.StatusGeral))
                 {
                     porId[live.ExecucaoId] = MapearLiveParaHistorico(live, escopo);
                 }
@@ -424,13 +485,23 @@ namespace QoreAnalytics.Applications.Services
             CancellationToken ct = default)
         {
             var live = _store.ObterSnapshot(execucaoId);
-            if (live != null && string.Equals(live.StatusGeral, "Executando", StringComparison.OrdinalIgnoreCase))
+            if (live != null && EhExecucaoAtiva(live.StatusGeral))
             {
                 return live;
             }
 
-            var doBanco = await _repositorio.ObterExecucaoDetalhadaAsync(execucaoId, ct);
-            return doBanco ?? live;
+            if (_cache == null)
+            {
+                var doBancoSemCache = await _repositorio.ObterExecucaoDetalhadaAsync(execucaoId, ct);
+                return doBancoSemCache ?? live;
+            }
+
+            return await _cache.GetOrCreateAsync(
+                CacheNamespaces.Execucoes,
+                CacheKeyBuilder.Build("det", execucaoId),
+                async token => await _repositorio.ObterExecucaoDetalhadaAsync(execucaoId, token) ?? _store.ObterSnapshot(execucaoId),
+                shouldCache: static r => r != null && !EhExecucaoAtiva(r.StatusGeral),
+                ct: ct);
         }
 
         /// <summary>
@@ -467,6 +538,7 @@ namespace QoreAnalytics.Applications.Services
                 r.CriteriosMinimosAtingidos = request.DecisaoParecer == TpDecisaoDod.APROVADO_POR_QA;
             });
 
+            await InvalidarCachesExecucaoAsync(_cache, incluirPlanos: true);
             return resultado;
         }
 
@@ -479,8 +551,21 @@ namespace QoreAnalytics.Applications.Services
                 throw new UnauthorizedAccessException("É necessário estar autenticado para consultar sua assinatura.");
             }
 
-            return await _repositorio.ObterAssinaturaPerfilAsync(caller.UsuarioId.Value, ct)
-                ?? throw new KeyNotFoundException("Usuário autenticado não encontrado.");
+            var usuarioId = caller.UsuarioId.Value;
+            if (_cache == null)
+            {
+                return await _repositorio.ObterAssinaturaPerfilAsync(usuarioId, ct)
+                    ?? throw new KeyNotFoundException("Usuário autenticado não encontrado.");
+            }
+
+            var assinatura = await _cache.GetOrCreateAsync(
+                CacheNamespaces.Assinaturas,
+                CacheKeyBuilder.Build("sig", usuarioId),
+                token => _repositorio.ObterAssinaturaPerfilAsync(usuarioId, token),
+                shouldCache: static a => a != null,
+                ct: ct);
+
+            return assinatura ?? throw new KeyNotFoundException("Usuário autenticado não encontrado.");
         }
 
         public async Task<AssinaturaPerfilDto> SalvarAssinaturaPadraoAsync(
@@ -493,20 +578,59 @@ namespace QoreAnalytics.Applications.Services
                 throw new UnauthorizedAccessException("É necessário estar autenticado para salvar sua assinatura.");
             }
 
-            return await _repositorio.SalvarAssinaturaPadraoUsuarioAsync(
+            var salva = await _repositorio.SalvarAssinaturaPadraoUsuarioAsync(
                 caller.UsuarioId.Value,
                 request.AssinaturaBase64,
                 ct);
+
+            if (_cache != null)
+            {
+                await _cache.InvalidateNamespaceAsync(
+                    CacheNamespaces.Assinaturas,
+                    CacheNamespaces.Historico,
+                    CacheNamespaces.Relatorios,
+                    CacheNamespaces.Execucoes);
+            }
+
+            return salva;
         }
 
         public Task<List<PlanoListAllDto>> ListarPlanosAsync(
             int? projetoId,
             EscopoAcessoUsuario? escopo = null,
-            CancellationToken ct = default) =>
-            _repositorio.ListarPlanosAsync(projetoId, escopo, ct);
+            CancellationToken ct = default)
+        {
+            if (_cache == null)
+            {
+                return _repositorio.ListarPlanosAsync(projetoId, escopo, ct);
+            }
 
-        public Task<PlanoListAllDto?> ObterPlanoAsync(int planoId, CancellationToken ct = default) =>
-            _repositorio.ObterPlanoPorIdAsync(planoId, ct);
+            var cacheKey = CacheKeyBuilder.Build(
+                "orq-list",
+                CacheKeyBuilder.BuildScope(escopo),
+                projetoId is > 0 ? projetoId : null);
+
+            return _cache.GetOrCreateAsync(
+                CacheNamespaces.Planos,
+                cacheKey,
+                token => _repositorio.ListarPlanosAsync(projetoId, escopo, token),
+                ct: ct);
+        }
+
+        public Task<PlanoListAllDto?> ObterPlanoAsync(int planoId, CancellationToken ct = default)
+        {
+            if (_cache == null)
+            {
+                return _repositorio.ObterPlanoPorIdAsync(planoId, ct);
+            }
+
+            return _cache.GetOrCreateAsync(
+                CacheNamespaces.Planos,
+                CacheKeyBuilder.Build("orq-id", planoId),
+                token => _repositorio.ObterPlanoPorIdAsync(planoId, token),
+                shouldCache: static p => p != null,
+                ct: ct);
+        }
 
         private async Task<ExecucaoIniciadaDto> IniciarEmBackgroundInternoAsync(
             ExecutarPassosMcpRequest request,
@@ -532,12 +656,14 @@ namespace QoreAnalytics.Applications.Services
                 await using var scope = _scopeFactory.CreateAsyncScope();
                 var executorBg = scope.ServiceProvider.GetRequiredService<IExecutorPlaywright>();
                 var repoBg = scope.ServiceProvider.GetRequiredService<IExecucaoRepositorio>();
+                var cacheBg = scope.ServiceProvider.GetService<IAppCacheService>();
                 await ExecutarComPersistenciaCoreAsync(
                     execucaoId,
                     request,
                     executorBg,
                     repoBg,
                     _store,
+                    cacheBg,
                     tokenBg);
             }, tokenBg);
 
@@ -658,6 +784,8 @@ namespace QoreAnalytics.Applications.Services
                     $"Iniciado por {inicioDb.ExecutadoPor.Nome} ({inicioDb.ExecutadoPor.Cargo}).");
             }
 
+            await InvalidarCachesExecucaoAsync(_cache, incluirPlanos: true);
+
             return new ExecucaoIniciadaDto
             {
                 ExecucaoId = execucaoId,
@@ -685,6 +813,7 @@ namespace QoreAnalytics.Applications.Services
             IExecutorPlaywright executor,
             IExecucaoRepositorio repositorio,
             ExecucaoAoVivoStore store,
+            IAppCacheService? cache,
             CancellationToken ct)
         {
             try
@@ -704,6 +833,7 @@ namespace QoreAnalytics.Applications.Services
                             CaminhoCapturaTela = passoResultado.ScreenshotDepoisUrl ?? passoResultado.ScreenshotAntesUrl,
                             DetalhesErro = passoResultado.Erro
                         }, ct);
+                        await InvalidarCachesExecucaoAsync(cache, incluirPlanos: false);
                     },
                     ct);
             }
@@ -736,6 +866,8 @@ namespace QoreAnalytics.Applications.Services
                         store.AdicionarLog(execucaoId, $"Aviso ao persistir fechamento no banco: {ex.Message}");
                     }
                 }
+
+                await InvalidarCachesExecucaoAsync(cache, incluirPlanos: true);
             }
         }
 
@@ -840,6 +972,24 @@ namespace QoreAnalytics.Applications.Services
         public async Task<RelatorioDetalheTesteDto?> ObterRelatorioDetalheAsync(
             int execucaoId,
             CancellationToken ct = default)
+        {
+            var live = _store.ObterSnapshot(execucaoId);
+            if (_cache == null || (live != null && EhExecucaoAtiva(live.StatusGeral)))
+            {
+                return await MontarRelatorioDetalheAsync(execucaoId, ct);
+            }
+
+            return await _cache.GetOrCreateAsync(
+                CacheNamespaces.Relatorios,
+                CacheKeyBuilder.Build("rel", execucaoId),
+                token => MontarRelatorioDetalheAsync(execucaoId, token),
+                shouldCache: static r => r != null && !EhExecucaoAtiva(r.StatusGeral),
+                ct: ct);
+        }
+
+        private async Task<RelatorioDetalheTesteDto?> MontarRelatorioDetalheAsync(
+            int execucaoId,
+            CancellationToken ct)
         {
             var rel = await ObterExecucaoAsync(execucaoId, ct);
             if (rel == null) return null;
@@ -1443,6 +1593,38 @@ namespace QoreAnalytics.Applications.Services
             {
                 throw new DomainException("Informe ao menos um caso de teste em 'passos' para executar.");
             }
+        }
+
+        private static bool EhExecucaoAtiva(string? status) =>
+            string.Equals(status, "Executando", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(status, "Pendente", StringComparison.OrdinalIgnoreCase);
+
+        private bool TemExecucaoAoVivo(int? projetoId, EscopoAcessoUsuario? escopo, Guid? executadoPorId) =>
+            _store.ListarSnapshots().Any(live =>
+                EhExecucaoAtiva(live.StatusGeral) &&
+                (!projetoId.HasValue || projetoId.Value <= 0 || live.ProjetoId == projetoId.Value) &&
+                SnapshotCorrespondeEscopo(live, escopo, executadoPorId));
+
+        private static Task InvalidarCachesExecucaoAsync(IAppCacheService? cache, bool incluirPlanos)
+        {
+            if (cache == null)
+            {
+                return Task.CompletedTask;
+            }
+
+            return incluirPlanos
+                ? cache.InvalidateNamespaceAsync(
+                    CacheNamespaces.Dashboard,
+                    CacheNamespaces.Execucoes,
+                    CacheNamespaces.Historico,
+                    CacheNamespaces.Relatorios,
+                    CacheNamespaces.Planos,
+                    CacheNamespaces.Projetos)
+                : cache.InvalidateNamespaceAsync(
+                    CacheNamespaces.Dashboard,
+                    CacheNamespaces.Execucoes,
+                    CacheNamespaces.Historico,
+                    CacheNamespaces.Relatorios);
         }
     }
 }

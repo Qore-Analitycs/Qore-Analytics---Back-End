@@ -24,25 +24,32 @@ namespace QoreAnalytics.Applications.Services
         private readonly IGitHubDiffPort? _gitHubDiff;
         private readonly IRepositorioRepository? _repositorioRepository;
         private readonly IProjetoRepository? _projetoRepository;
+        private readonly IAppCacheService? _cache;
 
         public PassosTesteService(
             IPassosTesteRepository passosTesteRepository,
             GeminiClientService geminiClient,
             IGitHubDiffPort? gitHubDiff = null,
             IRepositorioRepository? repositorioRepository = null,
-            IProjetoRepository? projetoRepository = null)
+            IProjetoRepository? projetoRepository = null,
+            IAppCacheService? cache = null)
         {
             _passosTesteRepository = passosTesteRepository;
             _geminiClient = geminiClient;
             _gitHubDiff = gitHubDiff;
             _repositorioRepository = repositorioRepository;
             _projetoRepository = projetoRepository;
+            _cache = cache;
         }
 
         public List<LerPassosTesteDto> Listar()
         {
-            List<TbPassosTeste> passos = _passosTesteRepository.Listar();
-            return passos.Select(PassosTesteParaDTO.ConverterParaDto).ToList();
+            if (_cache == null)
+            {
+                return CarregarTodosPassos();
+            }
+
+            return _cache.GetOrCreate(CacheNamespaces.Planos, "passos-all", CarregarTodosPassos);
         }
 
         public List<LerPassosTesteDto> ListarPorPlanoId(int planoTesteId)
@@ -52,6 +59,38 @@ namespace QoreAnalytics.Applications.Services
                 throw new DomainException("Informe um ID de plano de teste válido.");
             }
 
+            if (_cache == null)
+            {
+                return CarregarPassosPorPlano(planoTesteId);
+            }
+
+            return _cache.GetOrCreate(
+                CacheNamespaces.Planos,
+                CacheKeyBuilder.Build("passos-plano", planoTesteId),
+                () => CarregarPassosPorPlano(planoTesteId));
+        }
+
+        public LerPassosTesteDto ObterPorId(int id)
+        {
+            if (_cache == null)
+            {
+                return CarregarPassoPorId(id);
+            }
+
+            return _cache.GetOrCreate(
+                CacheNamespaces.Planos,
+                CacheKeyBuilder.Build("passo-id", id),
+                () => CarregarPassoPorId(id));
+        }
+
+        private List<LerPassosTesteDto> CarregarTodosPassos()
+        {
+            List<TbPassosTeste> passos = _passosTesteRepository.Listar();
+            return passos.Select(PassosTesteParaDTO.ConverterParaDto).ToList();
+        }
+
+        private List<LerPassosTesteDto> CarregarPassosPorPlano(int planoTesteId)
+        {
             if (_passosTesteRepository.ObterPlanoPorId(planoTesteId) == null)
             {
                 throw new KeyNotFoundException($"Plano de teste com ID {planoTesteId} não foi encontrado.");
@@ -61,7 +100,7 @@ namespace QoreAnalytics.Applications.Services
             return passos.Select(PassosTesteParaDTO.ConverterParaDto).ToList();
         }
 
-        public LerPassosTesteDto ObterPorId(int id)
+        private LerPassosTesteDto CarregarPassoPorId(int id)
         {
             TbPassosTeste? passo = _passosTesteRepository.ObterPorId(id);
             if (passo == null)
@@ -96,6 +135,7 @@ namespace QoreAnalytics.Applications.Services
             };
 
             _passosTesteRepository.Adicionar(novoPasso);
+            InvalidarCachePlanos();
             return PassosTesteParaDTO.ConverterParaDto(novoPasso);
         }
 
@@ -126,6 +166,7 @@ namespace QoreAnalytics.Applications.Services
             passoBanco.CodigoIdentificador = NormalizarOpcional(dto.CodigoIdentificador);
 
             _passosTesteRepository.Atualizar(passoBanco);
+            InvalidarCachePlanos();
             return PassosTesteParaDTO.ConverterParaDto(passoBanco);
         }
 
@@ -138,7 +179,11 @@ namespace QoreAnalytics.Applications.Services
             }
 
             _passosTesteRepository.Remover(passoBanco);
+            InvalidarCachePlanos();
         }
+
+        private void InvalidarCachePlanos() =>
+            _cache?.InvalidateNamespace(CacheNamespaces.Planos, CacheNamespaces.Dashboard);
 
         private void ValidarDadosPasso(
             int planoTesteId,

@@ -26,13 +26,16 @@ namespace QoreAnalytics.Applications.Services
 
         private readonly IDashboardRepository _repositorio;
         private readonly ExecucaoAoVivoStore _store;
+        private readonly IAppCacheService? _cache;
 
         public DashboardService(
             IDashboardRepository repositorio,
-            ExecucaoAoVivoStore store)
+            ExecucaoAoVivoStore store,
+            IAppCacheService? cache = null)
         {
             _repositorio = repositorio;
             _store = store;
+            _cache = cache;
         }
 
         public async Task<PainelMonitoramentoDto> ObterPainelMonitoramentoAsync(
@@ -43,9 +46,41 @@ namespace QoreAnalytics.Applications.Services
             int limiteRecentes = 6,
             CancellationToken ct = default)
         {
-            var agoraUtc = DateTime.UtcNow;
             var janelaDias = NormalizarJanelaDias(dias);
+            var empresaFiltro = empresaId is > 0 ? empresaId : null;
+            var limiteEfetivo = Math.Clamp(limiteRecentes, 1, 50);
 
+            if (_cache == null || TemExecucaoAoVivoNoEscopo(filtro))
+            {
+                return await MontarPainelMonitoramentoAsync(filtro, empresaFiltro, janelaDias, statusExecucoes, limiteEfetivo, ct);
+            }
+
+            var cacheKey = CacheKeyBuilder.Build(
+                "painel",
+                CacheKeyBuilder.BuildScope(filtro.Escopo),
+                filtro.ProjetoIdSolicitado,
+                empresaFiltro,
+                janelaDias,
+                statusExecucoes,
+                limiteEfetivo);
+
+            return await _cache.GetOrCreateAsync(
+                CacheNamespaces.Dashboard,
+                cacheKey,
+                token => MontarPainelMonitoramentoAsync(filtro, empresaFiltro, janelaDias, statusExecucoes, limiteEfetivo, token),
+                shouldCache: _ => !TemExecucaoAoVivoNoEscopo(filtro),
+                ct: ct);
+        }
+
+        private async Task<PainelMonitoramentoDto> MontarPainelMonitoramentoAsync(
+            FiltroProjetosResolvido filtro,
+            int? empresaId,
+            int janelaDias,
+            string? statusExecucoes,
+            int limiteRecentes,
+            CancellationToken ct)
+        {
+            var agoraUtc = DateTime.UtcNow;
             var historico = await ObterHistoricoExecucoesLatenciaAsync(filtro, empresaId, janelaDias, ct);
             var recentes = await ObterExecucoesRecentesAsync(filtro, empresaId, null, statusExecucoes, limiteRecentes, ct);
 
@@ -73,6 +108,34 @@ namespace QoreAnalytics.Applications.Services
             CancellationToken ct = default)
         {
             var janelaDias = NormalizarJanelaDias(dias);
+            var empresaFiltro = empresaId is > 0 ? empresaId : null;
+
+            if (_cache == null || TemExecucaoAoVivoNoEscopo(filtro))
+            {
+                return await MontarHistoricoExecucoesLatenciaAsync(filtro, empresaFiltro, janelaDias, ct);
+            }
+
+            var cacheKey = CacheKeyBuilder.Build(
+                "lat",
+                CacheKeyBuilder.BuildScope(filtro.Escopo),
+                filtro.ProjetoIdSolicitado,
+                empresaFiltro,
+                janelaDias);
+
+            return await _cache.GetOrCreateAsync(
+                CacheNamespaces.Dashboard,
+                cacheKey,
+                token => MontarHistoricoExecucoesLatenciaAsync(filtro, empresaFiltro, janelaDias, token),
+                shouldCache: _ => !TemExecucaoAoVivoNoEscopo(filtro),
+                ct: ct);
+        }
+
+        private async Task<HistoricoExecucoesLatenciaDto> MontarHistoricoExecucoesLatenciaAsync(
+            FiltroProjetosResolvido filtro,
+            int? empresaId,
+            int janelaDias,
+            CancellationToken ct)
+        {
             var agoraUtc = DateTime.UtcNow;
             var inicioJanelaUtc = agoraUtc.AddDays(-janelaDias);
 
@@ -113,9 +176,42 @@ namespace QoreAnalytics.Applications.Services
             CancellationToken ct = default)
         {
             var limiteEfetivo = Math.Clamp(limite, 1, 50);
+            var empresaFiltro = empresaId is > 0 ? empresaId : null;
+            int? diasNormalizados = dias is > 0 ? NormalizarJanelaDias(dias) : null;
+
+            if (_cache == null || TemExecucaoAoVivoNoEscopo(filtro))
+            {
+                return await MontarExecucoesRecentesAsync(filtro, empresaFiltro, diasNormalizados, status, limiteEfetivo, ct);
+            }
+
+            var cacheKey = CacheKeyBuilder.Build(
+                "rec",
+                CacheKeyBuilder.BuildScope(filtro.Escopo),
+                filtro.ProjetoIdSolicitado,
+                empresaFiltro,
+                diasNormalizados,
+                status,
+                limiteEfetivo);
+
+            return await _cache.GetOrCreateAsync(
+                CacheNamespaces.Dashboard,
+                cacheKey,
+                token => MontarExecucoesRecentesAsync(filtro, empresaFiltro, diasNormalizados, status, limiteEfetivo, token),
+                shouldCache: _ => !TemExecucaoAoVivoNoEscopo(filtro),
+                ct: ct);
+        }
+
+        private async Task<ExecucoesRecentesPainelDto> MontarExecucoesRecentesAsync(
+            FiltroProjetosResolvido filtro,
+            int? empresaId,
+            int? diasNormalizados,
+            string? status,
+            int limiteEfetivo,
+            CancellationToken ct)
+        {
             var agoraUtc = DateTime.UtcNow;
-            DateTime? inicioJanelaUtc = dias is > 0
-                ? agoraUtc.AddDays(-NormalizarJanelaDias(dias))
+            DateTime? inicioJanelaUtc = diasNormalizados.HasValue
+                ? agoraUtc.AddDays(-diasNormalizados.Value)
                 : null;
 
             var snapshot = await _repositorio.ObterDadosExecucoesRecentesAsync(
@@ -146,6 +242,17 @@ namespace QoreAnalytics.Applications.Services
             resultado.PerfilUsuario = filtro.Escopo.Perfil?.ToString();
             return resultado;
         }
+
+        private bool TemExecucaoAoVivoNoEscopo(FiltroProjetosResolvido filtro) =>
+            _store.ListarSnapshots().Any(s =>
+                (string.Equals(s.StatusGeral, "Executando", StringComparison.OrdinalIgnoreCase) ||
+                 string.Equals(s.StatusGeral, "Pendente", StringComparison.OrdinalIgnoreCase)) &&
+                (!filtro.ProjetoIdSolicitado.HasValue || s.ProjetoId == filtro.ProjetoIdSolicitado.Value) &&
+                filtro.Escopo.PodeAcessarProjeto(s.ProjetoId) &&
+                filtro.Escopo.PodeAcessarExecucao(
+                    s.CriadoPor?.Id,
+                    s.ExecutadoPor?.Id,
+                    s.AssignedDevs.Select(d => d.Id)));
 
         private static int NormalizarJanelaDias(int? dias) =>
             dias is > 0 ? Math.Clamp(dias.Value, 1, 365) : 30;

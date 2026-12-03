@@ -16,15 +16,18 @@ namespace QoreAnalytics.Applications.Services
         private readonly IProjetoRepository _projetoRepository;
         private readonly IEmpresaRepository _empresaRepository;
         private readonly ExecucaoAoVivoStore? _liveStore;
+        private readonly IAppCacheService? _cache;
 
         public ProjetoService(
             IProjetoRepository projetoRepository,
             IEmpresaRepository empresaRepository,
-            ExecucaoAoVivoStore? liveStore = null)
+            ExecucaoAoVivoStore? liveStore = null,
+            IAppCacheService? cache = null)
         {
             _projetoRepository = projetoRepository;
             _empresaRepository = empresaRepository;
             _liveStore = liveStore;
+            _cache = cache;
         }
 
         public PaginadoDto<LerProjetosDTO> Listar(
@@ -39,6 +42,36 @@ namespace QoreAnalytics.Applications.Services
             int paginaAtual = Math.Max(pagina ?? 1, 1);
             int tamanho = Math.Clamp(tamanhoPagina ?? 10, 1, 100);
 
+            if (_cache == null || TemExecucaoAoVivoParaFiltro(projetosPermitidos))
+            {
+                return CarregarProjetosPaginados(nome, empresa, empresaId, status, paginaAtual, tamanho, projetosPermitidos);
+            }
+
+            var key = CacheKeyBuilder.Build(
+                "list",
+                nome,
+                empresa,
+                empresaId > 0 ? empresaId : null,
+                status,
+                paginaAtual,
+                tamanho,
+                FormatarPermitidos(projetosPermitidos));
+
+            return _cache.GetOrCreate(
+                CacheNamespaces.Projetos,
+                key,
+                () => CarregarProjetosPaginados(nome, empresa, empresaId, status, paginaAtual, tamanho, projetosPermitidos));
+        }
+
+        private PaginadoDto<LerProjetosDTO> CarregarProjetosPaginados(
+            string? nome,
+            string? empresa,
+            int? empresaId,
+            bool? status,
+            int paginaAtual,
+            int tamanho,
+            IReadOnlyList<int>? projetosPermitidos)
+        {
             // resolve o filtro de empresa para um id (o filtro roda no banco)
             int? empresaFiltroId = empresaId > 0 ? empresaId : null;
 
@@ -85,8 +118,20 @@ namespace QoreAnalytics.Applications.Services
         }
         public LerProjetosDTO ObterPorId(int id)
         {
-            TbProjeto projeto = ObterProjetoOuFalhar(id);
-            return ConverterProjetoComEmpresa(projeto);
+            if (_cache == null || TemExecucaoAoVivoParaProjeto(id))
+            {
+                TbProjeto projeto = ObterProjetoOuFalhar(id);
+                return ConverterProjetoComEmpresa(projeto);
+            }
+
+            return _cache.GetOrCreate(
+                CacheNamespaces.Projetos,
+                CacheKeyBuilder.Build("by-id", id),
+                () =>
+                {
+                    TbProjeto projeto = ObterProjetoOuFalhar(id);
+                    return ConverterProjetoComEmpresa(projeto);
+                });
         }
 
         public LerProjetosDTO Adicionar(CriarProjetoDTO dto)
@@ -112,6 +157,7 @@ namespace QoreAnalytics.Applications.Services
             };
 
             _projetoRepository.Adicionar(novoProjeto);
+            InvalidarCachesProjeto();
 
             return ProjetoParaDTO.ConverterParaDto(novoProjeto, empresa.Id, empresa.Nome, ativo: true);
         }
@@ -155,6 +201,7 @@ namespace QoreAnalytics.Applications.Services
             projetoBanco.Ativo = novoAtivo;
 
             _projetoRepository.Atualizar(projetoBanco);
+            InvalidarCachesProjeto();
 
             return ProjetoParaDTO.ConverterParaDto(projetoBanco, novaEmpresaId, novaEmpresaNome, novoAtivo);
         }
@@ -168,6 +215,7 @@ namespace QoreAnalytics.Applications.Services
                 ?? Enums.TpEmpresa.ALFA_SOLUCOES.NomeExibicao();
 
             _projetoRepository.SalvarMetadadosProjeto(projetoBanco.Id, meta.EmpresaId, empNome, ativo);
+            InvalidarCachesProjeto();
             return ProjetoParaDTO.ConverterParaDto(projetoBanco, meta.EmpresaId, empNome, ativo);
         }
 
@@ -183,6 +231,7 @@ namespace QoreAnalytics.Applications.Services
             }
 
             _projetoRepository.Atualizar(projetoBanco);
+            InvalidarCachesProjeto();
             return ConverterProjetoComEmpresa(projetoBanco);
         }
 
@@ -195,6 +244,7 @@ namespace QoreAnalytics.Applications.Services
             {
                 projetoBanco.Usuarios.Add(usuario);
                 _projetoRepository.Atualizar(projetoBanco);
+                InvalidarCachesProjeto();
             }
 
             return ConverterProjetoComEmpresa(projetoBanco);
@@ -209,6 +259,7 @@ namespace QoreAnalytics.Applications.Services
             {
                 projetoBanco.Usuarios.Remove(existente);
                 _projetoRepository.Atualizar(projetoBanco);
+                InvalidarCachesProjeto();
             }
 
             return ConverterProjetoComEmpresa(projetoBanco);
@@ -218,6 +269,7 @@ namespace QoreAnalytics.Applications.Services
         {
             TbProjeto projetoBanco = ObterProjetoOuFalhar(id);
             _projetoRepository.Remover(projetoBanco);
+            InvalidarCachesProjeto();
         }
 
         private TbProjeto ObterProjetoOuFalhar(int id)
@@ -255,6 +307,41 @@ namespace QoreAnalytics.Applications.Services
             telemetria.NivelSaude = "azul";
             return telemetria;
         }
+
+        private bool TemExecucaoAoVivoParaProjeto(int projetoId) =>
+            _liveStore != null && _liveStore.ListarSnapshots().Any(s =>
+                s.ProjetoId == projetoId &&
+                (string.Equals(s.StatusGeral, "Executando", StringComparison.OrdinalIgnoreCase) ||
+                 string.Equals(s.StatusGeral, "Pendente", StringComparison.OrdinalIgnoreCase)));
+
+        private bool TemExecucaoAoVivoParaFiltro(IReadOnlyList<int>? projetosPermitidos)
+        {
+            if (_liveStore == null) return false;
+            var permitidosSet = projetosPermitidos?.ToHashSet();
+
+            return _liveStore.ListarSnapshots().Any(s =>
+                (string.Equals(s.StatusGeral, "Executando", StringComparison.OrdinalIgnoreCase) ||
+                 string.Equals(s.StatusGeral, "Pendente", StringComparison.OrdinalIgnoreCase)) &&
+                (permitidosSet == null || (s.ProjetoId.HasValue && permitidosSet.Contains(s.ProjetoId.Value))));
+        }
+
+        private static string FormatarPermitidos(IReadOnlyList<int>? projetosPermitidos)
+        {
+            if (projetosPermitidos == null) return "all";
+            if (projetosPermitidos.Count == 0) return "none";
+            return string.Join(",", projetosPermitidos.Distinct().OrderBy(x => x));
+        }
+
+        private void InvalidarCachesProjeto() =>
+            _cache?.InvalidateNamespace(
+                CacheNamespaces.Projetos,
+                CacheNamespaces.Empresas,
+                CacheNamespaces.Dashboard,
+                CacheNamespaces.Usuarios,
+                CacheNamespaces.Planos,
+                CacheNamespaces.Execucoes,
+                CacheNamespaces.Historico,
+                CacheNamespaces.Relatorios);
 
         private void ValidarNome(string nome, int? idProjetoAtual)
         {

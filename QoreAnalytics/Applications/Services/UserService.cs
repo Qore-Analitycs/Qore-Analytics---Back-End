@@ -20,11 +20,16 @@ namespace QoreAnalytics.Applications.Services
     {
         private readonly IUserRepository _userRepository;
         private readonly ArmazenamentoImagemService _armazenamento;
+        private readonly IAppCacheService? _cache;
 
-        public UserService(IUserRepository userRepository, ArmazenamentoImagemService armazenamento)
+        public UserService(
+            IUserRepository userRepository,
+            ArmazenamentoImagemService armazenamento,
+            IAppCacheService? cache = null)
         {
             _userRepository = userRepository;
             _armazenamento = armazenamento;
+            _cache = cache;
         }
 
         public UsuarioPaginadoDto ObterUsuarios(
@@ -33,13 +38,39 @@ namespace QoreAnalytics.Applications.Services
             int paginaAtual = Math.Max(pagina ?? 1, 1);
             int tamanho = Math.Clamp(tamanhoPagina ?? 10, 1, 100);
 
-            UsuarioPaginadoDto resultado = _userRepository.ObterUsuarios(paginaAtual, tamanho, nome, cargo, status, projetoId);
+            if (_cache == null)
+            {
+                return CarregarUsuariosPaginados(paginaAtual, tamanho, nome, cargo, status, projetoId);
+            }
 
+            return _cache.GetOrCreate(
+                CacheNamespaces.Usuarios,
+                CacheKeyBuilder.Build("list", paginaAtual, tamanho, nome, cargo, status, projetoId),
+                () => CarregarUsuariosPaginados(paginaAtual, tamanho, nome, cargo, status, projetoId));
+        }
+
+        public ListarUsuarioDto ObterUsuarioPorId(Guid id)
+        {
+            if (_cache == null)
+            {
+                return CarregarUsuarioPorId(id);
+            }
+
+            return _cache.GetOrCreate(
+                CacheNamespaces.Usuarios,
+                CacheKeyBuilder.Build("by-id", id),
+                () => CarregarUsuarioPorId(id));
+        }
+
+        private UsuarioPaginadoDto CarregarUsuariosPaginados(
+            int paginaAtual, int tamanho, string? nome, int? cargo, bool? status, int? projetoId)
+        {
+            UsuarioPaginadoDto resultado = _userRepository.ObterUsuarios(paginaAtual, tamanho, nome, cargo, status, projetoId);
             resultado.PorCargo = _userRepository.ContarPorCargo();
             return resultado;
         }
 
-        public ListarUsuarioDto ObterUsuarioPorId(Guid id)
+        private ListarUsuarioDto CarregarUsuarioPorId(Guid id)
         {
             TbUsuario? usuario = _userRepository.ObterUsuarioPorId(id);
             if (usuario == null)
@@ -106,6 +137,8 @@ namespace QoreAnalytics.Applications.Services
             {
                 _userRepository.DefinirProjetosUsuario(novoUsuario.Id, projetosAtribuir);
             }
+
+            InvalidarCachesUsuario();
         }
 
         public void DesativarUsuario(Guid id)
@@ -116,6 +149,7 @@ namespace QoreAnalytics.Applications.Services
                 throw new DomainException("Usuário não encontrado.");
             }
             _userRepository.DesativarUsuario(usuario.Id);
+            InvalidarCachesUsuario();
         }
 
         public void AtivarUsuario(Guid id)
@@ -128,6 +162,7 @@ namespace QoreAnalytics.Applications.Services
             }
 
             _userRepository.AtivarUsuario(usuario.Id);
+            InvalidarCachesUsuario();
         }
 
         public void AlterarUsuario(AlterarUsuarioDto dto, Guid id)
@@ -177,6 +212,8 @@ namespace QoreAnalytics.Applications.Services
             {
                 _userRepository.DefinirProjetosUsuario(id, projetosAtribuir);
             }
+
+            InvalidarCachesUsuario();
         }
 
         public ListarUsuarioDto AlterarProjetoUsuario(Guid usuarioId, int? projetoId, List<int>? projetosIds = null)
@@ -188,6 +225,7 @@ namespace QoreAnalytics.Applications.Services
                 ?? new List<int>();
 
             _userRepository.DefinirProjetosUsuario(usuario.Id, projetosAtribuir);
+            InvalidarCachesUsuario();
             return ObterUsuarioPorId(usuario.Id);
         }
 
@@ -256,6 +294,7 @@ namespace QoreAnalytics.Applications.Services
 
             _userRepository.AlterarFoto(usuarioId, novoCaminho);
             _armazenamento.Remover(usuario.FotoCaminho);
+            InvalidarCachesUsuario();
 
             return novoCaminho;
         }
@@ -267,7 +306,18 @@ namespace QoreAnalytics.Applications.Services
 
             _userRepository.AlterarFoto(usuarioId, null);
             _armazenamento.Remover(usuario.FotoCaminho);
+            InvalidarCachesUsuario();
         }
+
+        private void InvalidarCachesUsuario() =>
+            _cache?.InvalidateNamespace(
+                CacheNamespaces.Usuarios,
+                CacheNamespaces.Projetos,
+                CacheNamespaces.Dashboard,
+                CacheNamespaces.Execucoes,
+                CacheNamespaces.Historico,
+                CacheNamespaces.Relatorios,
+                CacheNamespaces.Assinaturas);
 
     }
 }

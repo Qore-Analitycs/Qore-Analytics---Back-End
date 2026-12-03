@@ -10,16 +10,36 @@ namespace QoreAnalytics.Applications.Services
     {
         private readonly IEmpresaRepository _empresaRepository;
         private readonly IProjetoRepository _projetoRepository;
+        private readonly IAppCacheService? _cache;
 
         public EmpresaService(
             IEmpresaRepository empresaRepository,
-            IProjetoRepository projetoRepository)
+            IProjetoRepository projetoRepository,
+            IAppCacheService? cache = null)
         {
             _empresaRepository = empresaRepository;
             _projetoRepository = projetoRepository;
+            _cache = cache;
         }
 
         public List<ListarEmpresaDTO> Listar(string? nome = null)
+        {
+            var todas = _cache != null
+                ? _cache.GetOrCreate(CacheNamespaces.Empresas, "all", CarregarEmpresasComProjetos)
+                : CarregarEmpresasComProjetos();
+
+            if (string.IsNullOrWhiteSpace(nome))
+            {
+                return todas;
+            }
+
+            var termo = nome.Trim();
+            return todas
+                .Where(e => e.Nome.Contains(termo, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+        }
+
+        private List<ListarEmpresaDTO> CarregarEmpresasComProjetos()
         {
             var empresas = _empresaRepository.Listar();
             var empresasPorId = empresas.ToDictionary(e => e.Id);
@@ -43,14 +63,7 @@ namespace QoreAnalytics.Applications.Services
                 .GroupBy(p => p.EmpresaId)
                 .ToDictionary(g => g.Key, g => g.ToList());
 
-            IEnumerable<EmpresaRegistro> filtradas = empresas;
-            if (!string.IsNullOrWhiteSpace(nome))
-            {
-                var termo = nome.Trim();
-                filtradas = filtradas.Where(e => e.Nome.Contains(termo, StringComparison.OrdinalIgnoreCase));
-            }
-
-            return filtradas
+            return empresas
                 .Select(e => new ListarEmpresaDTO
                 {
                     Id = e.Id,
@@ -88,6 +101,12 @@ namespace QoreAnalytics.Applications.Services
             }
 
             var criada = _empresaRepository.Adicionar(nomeLimpo);
+            _cache?.InvalidateNamespace(
+                CacheNamespaces.Empresas,
+                CacheNamespaces.Enums,
+                CacheNamespaces.Projetos,
+                CacheNamespaces.Dashboard);
+
             return new ListarEmpresaDTO
             {
                 Id = criada.Id,

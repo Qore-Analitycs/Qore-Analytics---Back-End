@@ -90,6 +90,49 @@ builder.Services.AddScoped<IPassosTesteRepository, PassosTesteRepository>();
 builder.Services.AddScoped<PassosTesteService>();
 builder.Services.AddScoped<IGeradorPlanoTeste>(sp => sp.GetRequiredService<PassosTesteService>());
 
+// Cache distribuído Redis (resiliente com circuit breaker e fallback em memória)
+builder.Services.AddMemoryCache();
+builder.Services.Configure<RedisSettings>(options =>
+{
+    builder.Configuration.GetSection("Redis").Bind(options);
+    var resolvedConn = RedisSettings.ResolverConnectionString(builder.Configuration);
+    if (!string.IsNullOrWhiteSpace(resolvedConn))
+    {
+        options.ConnectionString = resolvedConn;
+    }
+});
+builder.Services.AddSingleton<IAppCacheService>(sp =>
+{
+    var settings = sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<RedisSettings>>().Value;
+    var memoryCache = sp.GetRequiredService<Microsoft.Extensions.Caching.Memory.IMemoryCache>();
+    var cacheLogger = sp.GetRequiredService<ILogger<ResilientRedisCacheService>>();
+    var setupLogger = sp.GetRequiredService<ILoggerFactory>().CreateLogger("RedisSetup");
+
+    StackExchange.Redis.IConnectionMultiplexer? mux = null;
+    var options = RedisSettings.CriarConfigurationOptions(settings);
+    if (options == null)
+    {
+        setupLogger.LogInformation("Redis não configurado ou desabilitado; utilizando fallback em memória.");
+    }
+    else
+    {
+        try
+        {
+            mux = StackExchange.Redis.ConnectionMultiplexer.Connect(options);
+        }
+        catch (Exception ex)
+        {
+            setupLogger.LogWarning("Falha inicial ao conectar no Redis ({Mensagem}); fallback em memória permanecerá ativo até reconexão.", ex.Message);
+        }
+    }
+
+    return new ResilientRedisCacheService(
+        sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<RedisSettings>>(),
+        memoryCache,
+        cacheLogger,
+        mux);
+});
+
 // Playwright MCP & Orquestração de Execuções
 builder.Services.Configure<PlaywrightMcpSettings>(
     builder.Configuration.GetSection("PlaywrightMcp"));

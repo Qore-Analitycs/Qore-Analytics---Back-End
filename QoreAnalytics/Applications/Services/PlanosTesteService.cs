@@ -11,13 +11,44 @@ namespace QoreAnalytics.Applications.Services
     public class PlanosTesteService
     {
         private readonly IPlanosTesteRepository _planosTesteRepository;
-        public PlanosTesteService(IPlanosTesteRepository planosTesteRepository)
+        private readonly IAppCacheService? _cache;
+
+        public PlanosTesteService(
+            IPlanosTesteRepository planosTesteRepository,
+            IAppCacheService? cache = null)
         {
             _planosTesteRepository = planosTesteRepository;
+            _cache = cache;
         }
 
 
         public LerPlanosTesteDto ObterPorId(int id)
+        {
+            if (_cache == null)
+            {
+                return CarregarPorId(id);
+            }
+
+            return _cache.GetOrCreate(
+                CacheNamespaces.Planos,
+                CacheKeyBuilder.Build("crud-id", id),
+                () => CarregarPorId(id));
+        }
+
+        public List<LerPlanosTesteDto> Listar()
+        {
+            if (_cache == null)
+            {
+                return CarregarTodos();
+            }
+
+            return _cache.GetOrCreate(
+                CacheNamespaces.Planos,
+                "crud-all",
+                CarregarTodos);
+        }
+
+        private LerPlanosTesteDto CarregarPorId(int id)
         {
             TbPlanosTeste? plano = _planosTesteRepository.ObterPorId(id);
             if (plano == null)
@@ -28,7 +59,7 @@ namespace QoreAnalytics.Applications.Services
             return PlanosTesteParaDTO.ConverterParaDto(plano);
         }
 
-        public List<LerPlanosTesteDto> Listar()
+        private List<LerPlanosTesteDto> CarregarTodos()
         {
             List<TbPlanosTeste> listaBanco = _planosTesteRepository.Listar();
             return listaBanco.Select(PlanosTesteParaDTO.ConverterParaDto).ToList();
@@ -41,6 +72,7 @@ namespace QoreAnalytics.Applications.Services
                 throw new KeyNotFoundException($"Plano de teste com ID {id} não foi encontrado.");
             }
             _planosTesteRepository.Remover(planosTesteBanco);
+            InvalidarCachesPlanos();
         }
 
         public LerPlanosTesteDto Adicionar(CriarPlanosTesteDto criarPlanosTesteDto)
@@ -62,6 +94,7 @@ namespace QoreAnalytics.Applications.Services
 
             };
             _planosTesteRepository.Adicionar(novoPLanoTestes);
+            InvalidarCachesPlanos();
             return PlanosTesteParaDTO.ConverterParaDto(novoPLanoTestes);
         }
         public LerPlanosTesteDto Atualizar(int id, AtuaizarPlanosTesteDto dto)
@@ -85,9 +118,17 @@ namespace QoreAnalytics.Applications.Services
             planoBanco.ProjetoId = dto.ProjetoId;
 
             _planosTesteRepository.Atualizar(planoBanco);
+            InvalidarCachesPlanos();
 
             return PlanosTesteParaDTO.ConverterParaDto(planoBanco);
         }
+
+        private void InvalidarCachesPlanos() =>
+            _cache?.InvalidateNamespace(
+                CacheNamespaces.Planos,
+                CacheNamespaces.Dashboard,
+                CacheNamespaces.Execucoes,
+                CacheNamespaces.Historico);
 
         private void ValidarDadosPlanoTeste(
             string titulo,

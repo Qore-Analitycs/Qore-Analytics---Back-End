@@ -32,6 +32,17 @@ namespace QoreAnalytics.Applications.Services
                 var recuperadas = await repositorio.RecuperarExecucoesOrfasStartupAsync(cts.Token);
                 if (recuperadas > 0)
                 {
+                    var cache = scope.ServiceProvider.GetService<IAppCacheService>();
+                    if (cache != null)
+                    {
+                        await cache.InvalidateNamespaceAsync(
+                            CacheNamespaces.Dashboard,
+                            CacheNamespaces.Execucoes,
+                            CacheNamespaces.Historico,
+                            CacheNamespaces.Planos,
+                            CacheNamespaces.Relatorios);
+                    }
+
                     _logger.LogInformation("Recuperadas {Quantidade} execuções órfãs interrompidas antes do startup.", recuperadas);
                 }
             }

@@ -12,11 +12,16 @@ namespace QoreAnalytics.Applications.Services
     {
         private readonly IUserRepository _userRepository;
         private readonly GeradorTokenJwt _geradorTokenJwt;
+        private readonly IAppCacheService? _cache;
 
-        public AutenticacaoService(IUserRepository userRepository, GeradorTokenJwt geradorTokenJwt)
+        public AutenticacaoService(
+            IUserRepository userRepository,
+            GeradorTokenJwt geradorTokenJwt,
+            IAppCacheService? cache = null)
         {
             _userRepository = userRepository;
             _geradorTokenJwt = geradorTokenJwt;
+            _cache = cache;
         }
 
         private static bool VerificarSenha(string senhaDigitada, byte[] senhaHashBanco)
@@ -51,6 +56,20 @@ namespace QoreAnalytics.Applications.Services
         }
 
         public MeDto? ObterMe(Guid usuarioId)
+        {
+            if (_cache == null)
+            {
+                return MontarMe(usuarioId);
+            }
+
+            return _cache.GetOrCreate(
+                CacheNamespaces.Usuarios,
+                CacheKeyBuilder.Build("me", usuarioId),
+                () => MontarMe(usuarioId),
+                shouldCache: static me => me != null);
+        }
+
+        private MeDto? MontarMe(Guid usuarioId)
         {
             var usuario = _userRepository.ObterUsuarioPorId(usuarioId);
             if (usuario is null) return null;
