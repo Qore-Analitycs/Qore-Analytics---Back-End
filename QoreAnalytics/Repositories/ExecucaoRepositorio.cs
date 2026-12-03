@@ -1298,21 +1298,7 @@ namespace QoreAnalytics.Repositories
                 .GroupBy(l => l.RecursoAfetado)
                 .ToDictionary(g => g.Key, g => g.First().Usuario);
 
-            var avaliacoesLista = await _context.TbAvaliacoesDods
-                .AsNoTracking()
-                .Include(a => a.AvaliadoPorUsuario)
-                    .ThenInclude(u => u.Perfil)
-                .Include(a => a.AvaliadoPorUsuario)
-                    .ThenInclude(u => u.TbProjetosUsuarios)
-                        .ThenInclude(pu => pu.Projeto)
-                            .ThenInclude(pr => pr.EmpresaNavigation)
-                .Where(a => ids.Contains(a.ExecucaoTesteId))
-                .OrderByDescending(a => a.AssinadoEm)
-                .ToListAsync(ct);
-
-            var avaliacaoPorExecucao = avaliacoesLista
-                .GroupBy(a => a.ExecucaoTesteId)
-                .ToDictionary(g => g.Key, g => MapearAvaliacaoDod(g.First()));
+            var avaliacaoPorExecucao = await ObterAvaliacoesDodPorExecucaoAsync(ids, ct);
 
             var resultado = new List<ExecucaoResumoDto>(execucoes.Count);
 
@@ -1458,6 +1444,17 @@ namespace QoreAnalytics.Repositories
                 .GroupBy(l => l.RecursoAfetado)
                 .ToDictionary(g => g.Key, g => g.First().Usuario);
 
+            var execucaoIds = execucoes.Select(e => e.Id).ToList();
+            var avaliacaoPorExecucao = await ObterAvaliacoesDodPorExecucaoAsync(execucaoIds, ct);
+            var autoresParaAssinatura = execucoes
+                .SelectMany(e => new[] { e.ExecutadoPorUsuarioId, e.PlanoTeste?.CriadoPorUsuarioId })
+                .Concat(autorPorRecurso.Values.Where(u => u != null).Select(u => (Guid?)u!.Id))
+                .Where(id => id.HasValue && id.Value != Guid.Empty)
+                .Select(id => id!.Value)
+                .Distinct()
+                .ToList();
+            var assinaturasPadrao = await ObterAssinaturasPadraoUsuariosAsync(autoresParaAssinatura, ct);
+
             var historico = new List<HistoricoLogTesteDto>(execucoes.Count);
 
             var cargoUsuarioSolicitante = escopo?.Perfil?.ToString()
@@ -1470,6 +1467,17 @@ namespace QoreAnalytics.Repositories
                 if (usuarioId.HasValue && usuarioAutor?.Id != usuarioId.Value)
                 {
                     continue;
+                }
+
+                avaliacaoPorExecucao.TryGetValue(e.Id, out var avaliacaoDod);
+                string? assinaturaQa = avaliacaoDod?.AssinaturaBase64;
+                if (string.IsNullOrWhiteSpace(assinaturaQa) && usuarioAutor != null)
+                {
+                    assinaturasPadrao.TryGetValue(usuarioAutor.Id, out assinaturaQa);
+                }
+                if (string.IsNullOrWhiteSpace(assinaturaQa) && e.PlanoTeste?.CriadoPorUsuarioId is { } criadoPorUid)
+                {
+                    assinaturasPadrao.TryGetValue(criadoPorUid, out assinaturaQa);
                 }
 
                 var snapshot = DeserializarSnapshot(e.LogsBrutos);
@@ -1558,6 +1566,7 @@ namespace QoreAnalytics.Repositories
                     Impacto = string.IsNullOrWhiteSpace(snapshot?.Impacto) ? "Médio" : snapshot.Impacto,
                     StatusTeste = statusGeral,
                     StatusBadge = statusBadge,
+                    StatusDod = e.StatusDod.ToString(),
                     TotalPassos = totalPassos,
                     PassosAprovados = e.PassosAprovados,
                     PassosFalhos = e.PassosFalhos,
@@ -1571,6 +1580,8 @@ namespace QoreAnalytics.Repositories
                     CargoUsuarioSolicitante = cargoUsuarioSolicitante,
                     CriadoPor = criadoPorMapeado,
                     AssignedDevs = devsAtribuidos,
+                    AvaliacaoDod = avaliacaoDod,
+                    AssinaturaQaBase64 = assinaturaQa,
                     IniciadoEm = e.IniciadoEm,
                     FinalizadoEm = e.FinalizadoEm,
                     DataExecucao = dataStr,
@@ -1696,6 +1707,17 @@ namespace QoreAnalytics.Repositories
                 .OrderByDescending(a => a.AssinadoEm)
                 .Select(MapearAvaliacaoDod)
                 .FirstOrDefault();
+
+            if (avaliacao != null &&
+                string.IsNullOrWhiteSpace(avaliacao.AssinaturaBase64) &&
+                avaliacao.AvaliadoPor != null)
+            {
+                var mapaAss = await ObterAssinaturasPadraoUsuariosAsync(new List<Guid> { avaliacao.AvaliadoPor.Id }, ct);
+                if (mapaAss.TryGetValue(avaliacao.AvaliadoPor.Id, out var assPadrao))
+                {
+                    avaliacao.AssinaturaBase64 = assPadrao;
+                }
+            }
 
             var minTotal = passos.Count(p => p.CriterioMinimo);
             var minAprovados = passos.Count(p => p.CriterioMinimo && p.Status == "Aprovado");
@@ -2116,6 +2138,66 @@ namespace QoreAnalytics.Repositories
                 Email = u.Email,
                 Cargo = u.Perfil?.Nome.ToString() ?? "DEV"
             };
+        }
+
+        private async Task<Dictionary<int, AvaliacaoDodDto>> ObterAvaliacoesDodPorExecucaoAsync(
+            List<int> execucaoIds,
+            CancellationToken ct)
+        {
+            if (execucaoIds.Count == 0)
+            {
+                return new Dictionary<int, AvaliacaoDodDto>();
+            }
+
+            var avaliacoesLista = await _context.TbAvaliacoesDods
+                .AsNoTracking()
+                .Include(a => a.AvaliadoPorUsuario)
+                    .ThenInclude(u => u.Perfil)
+                .Include(a => a.AvaliadoPorUsuario)
+                    .ThenInclude(u => u.TbProjetosUsuarios)
+                        .ThenInclude(pu => pu.Projeto)
+                            .ThenInclude(pr => pr.EmpresaNavigation)
+                .Where(a => execucaoIds.Contains(a.ExecucaoTesteId))
+                .OrderByDescending(a => a.AssinadoEm)
+                .ToListAsync(ct);
+
+            return avaliacoesLista
+                .GroupBy(a => a.ExecucaoTesteId)
+                .ToDictionary(g => g.Key, g => MapearAvaliacaoDod(g.First()));
+        }
+
+        private async Task<Dictionary<Guid, string>> ObterAssinaturasPadraoUsuariosAsync(
+            List<Guid> usuarioIds,
+            CancellationToken ct)
+        {
+            if (usuarioIds.Count == 0)
+            {
+                return new Dictionary<Guid, string>();
+            }
+
+            try
+            {
+                var rows = await _context.Database
+                    .SqlQueryRaw<UsuarioAssinaturaRow>(
+                        "SELECT id AS \"UsuarioId\", assinatura_padrao AS \"AssinaturaBase64\" FROM public.tb_usuarios WHERE id = ANY({0}) AND assinatura_padrao IS NOT NULL",
+                        usuarioIds.ToArray())
+                    .ToListAsync(ct);
+
+                return rows
+                    .Where(r => !string.IsNullOrWhiteSpace(r.AssinaturaBase64))
+                    .GroupBy(r => r.UsuarioId)
+                    .ToDictionary(g => g.Key, g => g.First().AssinaturaBase64!);
+            }
+            catch
+            {
+                return new Dictionary<Guid, string>();
+            }
+        }
+
+        private sealed class UsuarioAssinaturaRow
+        {
+            public Guid UsuarioId { get; set; }
+            public string? AssinaturaBase64 { get; set; }
         }
 
         private static AutorExecucaoDto MapearAutor(TbUsuario u)

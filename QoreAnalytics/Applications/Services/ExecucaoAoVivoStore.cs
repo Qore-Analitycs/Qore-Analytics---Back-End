@@ -141,14 +141,18 @@ namespace QoreAnalytics.Applications.Services
                     Id = r.CriadoPor.Id,
                     Nome = r.CriadoPor.Nome,
                     Email = r.CriadoPor.Email,
-                    Cargo = r.CriadoPor.Cargo
+                    Cargo = r.CriadoPor.Cargo,
+                    EmpresaId = r.CriadoPor.EmpresaId,
+                    Empresa = r.CriadoPor.Empresa
                 },
                 ExecutadoPor = r.ExecutadoPor == null ? null : new AutorExecucaoDto
                 {
                     Id = r.ExecutadoPor.Id,
                     Nome = r.ExecutadoPor.Nome,
                     Email = r.ExecutadoPor.Email,
-                    Cargo = r.ExecutadoPor.Cargo
+                    Cargo = r.ExecutadoPor.Cargo,
+                    EmpresaId = r.ExecutadoPor.EmpresaId,
+                    Empresa = r.ExecutadoPor.Empresa
                 },
                 AssignedDevs = r.AssignedDevs.Select(d => new DevAtribuidoDto
                 {
@@ -163,13 +167,18 @@ namespace QoreAnalytics.Applications.Services
                     Decisao = r.AvaliacaoDod.Decisao,
                     JustificativaTecnica = r.AvaliacaoDod.JustificativaTecnica,
                     HashAssinatura = r.AvaliacaoDod.HashAssinatura,
+                    AssinaturaBase64 = r.AvaliacaoDod.AssinaturaBase64,
+                    TermoAceito = r.AvaliacaoDod.TermoAceito,
                     AssinadoEm = r.AvaliacaoDod.AssinadoEm,
+                    AssinadoEmFormatado = r.AvaliacaoDod.AssinadoEmFormatado,
                     AvaliadoPor = r.AvaliacaoDod.AvaliadoPor == null ? null : new AutorExecucaoDto
                     {
                         Id = r.AvaliacaoDod.AvaliadoPor.Id,
                         Nome = r.AvaliacaoDod.AvaliadoPor.Nome,
                         Email = r.AvaliacaoDod.AvaliadoPor.Email,
-                        Cargo = r.AvaliacaoDod.AvaliadoPor.Cargo
+                        Cargo = r.AvaliacaoDod.AvaliadoPor.Cargo,
+                        EmpresaId = r.AvaliacaoDod.AvaliadoPor.EmpresaId,
+                        Empresa = r.AvaliacaoDod.AvaliadoPor.Empresa
                     }
                 },
                 Logs = r.Logs.ToList(),

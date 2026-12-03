@@ -386,6 +386,7 @@ namespace QoreAnalytics.Applications.Services
                 Impacto = string.IsNullOrWhiteSpace(live.Impacto) ? "Médio" : live.Impacto,
                 StatusTeste = live.StatusGeral,
                 StatusBadge = statusBadge,
+                StatusDod = live.StatusDod,
                 TotalPassos = live.TotalPassos,
                 PassosAprovados = live.PassosAprovados,
                 PassosFalhos = live.PassosFalhos,
@@ -399,6 +400,8 @@ namespace QoreAnalytics.Applications.Services
                 CargoUsuarioSolicitante = escopo?.Perfil?.ToString() ?? (escopo?.AcessoIrrestrito == false ? string.Empty : "ADMIN"),
                 CriadoPor = live.CriadoPor,
                 AssignedDevs = live.AssignedDevs.ToList(),
+                AvaliacaoDod = live.AvaliacaoDod,
+                AssinaturaQaBase64 = live.AvaliacaoDod?.AssinaturaBase64,
                 IniciadoEm = live.IniciadoEm,
                 FinalizadoEm = live.FinalizadoEm,
                 DataExecucao = dataStr,
@@ -1012,6 +1015,7 @@ namespace QoreAnalytics.Applications.Services
             var videoSrc = ResolverAbs(d.VideoUrl, baseNorm);
             var videoDownloadHref = ResolverAbs(d.VideoDownloadUrl, baseNorm);
             var compartilharUrl = ResolverAbs(d.ExportarHtmlUrl, baseNorm);
+            var videoLocalExiste = false;
 
             if (incorporarVideoOffline)
             {
@@ -1019,7 +1023,13 @@ namespace QoreAnalytics.Applications.Services
                 if (!string.IsNullOrWhiteSpace(dataUri))
                 {
                     videoSrc = dataUri;
+                    videoLocalExiste = true;
                 }
+            }
+            else
+            {
+                var arquivoLocal = await GarantirArquivoVideoLocalAsync(execucaoId, ct);
+                videoLocalExiste = !string.IsNullOrWhiteSpace(arquivoLocal) && File.Exists(arquivoLocal);
             }
 
             var sb = new StringBuilder();
@@ -1037,6 +1047,15 @@ namespace QoreAnalytics.Applications.Services
             sb.AppendLine(".btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:10px 18px;border-radius:8px;font-size:13px;font-weight:600;text-decoration:none;cursor:pointer;border:1px solid #d4d4d8;background:#fff;color:#18181b}");
             sb.AppendLine(".btn-primary{background:#f97316;color:#fff;border-color:#f97316}");
             sb.AppendLine(".card{background:#fff;border-radius:12px;padding:24px;margin-bottom:24px;box-shadow:0 2px 8px rgba(0,0,0,0.05)}");
+            sb.AppendLine(".card-head{display:flex;justify-content:space-between;align-items:center;gap:12px;padding-bottom:14px;margin-bottom:16px;border-bottom:1px solid #f4f4f5;font-size:16px;font-weight:700;flex-wrap:wrap}");
+            sb.AppendLine(".res-body{font-size:13px;color:#3f3f46;line-height:1.5}");
+            sb.AppendLine(".auth-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px}");
+            sb.AppendLine(".auth-item{background:#fafafa;border:1px solid #e4e4e7;border-radius:8px;padding:12px 14px}");
+            sb.AppendLine(".auth-label{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:#71717a;margin-bottom:4px;font-weight:600}");
+            sb.AppendLine(".auth-val{font-size:13px;font-weight:600;color:#18181b}");
+            sb.AppendLine(".dod-badge{font-size:11px;font-weight:700;padding:4px 10px;border-radius:999px}");
+            sb.AppendLine(".dod-ok{background:#dcfce7;color:#15803d}.dod-fail{background:#fee2e2;color:#b91c1c}.dod-pending{background:#fef3c7;color:#b45309}");
+            sb.AppendLine(".no-video{padding:36px 20px;text-align:center;color:#94a3b8;font-size:13px}");
             sb.AppendLine(".video-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;font-size:13px;font-weight:600;flex-wrap:wrap;gap:10px}");
             sb.AppendLine(".dot{width:8px;height:8px;border-radius:50%;background:#f97316;display:inline-block;margin-right:6px}");
             sb.AppendLine(".badge-hd{background:#1e293b;color:#fff;font-size:11px;padding:2px 8px;border-radius:4px;margin-left:8px}");
@@ -1067,23 +1086,48 @@ namespace QoreAnalytics.Applications.Services
             sb.AppendLine(".err-box{margin-top:10px;padding:10px 12px;border-radius:6px;background:#fee2e2;border:1px solid #fca5a5;color:#991b1b;font-size:12px;font-family:monospace}");
             sb.AppendLine(".step-foot{display:flex;justify-content:space-between;align-items:center;margin-top:8px}");
             sb.AppendLine(".link-retry{font-size:12px;color:#dc2626;font-weight:600;cursor:pointer;background:none;border:none;text-decoration:underline}");
+            sb.AppendLine("@media print{body{background:#fff;padding:0}.actions,.tabs{display:none!important}.card{box-shadow:none;border:1px solid #e4e4e7;break-inside:avoid}}");
             sb.AppendLine("</style></head><body><div class=\"container\">");
 
             sb.AppendLine("<div class=\"top-row\"><div>");
-            sb.AppendLine($"<div class=\"crumb\">{H(d.CategoriaTopo)}</div>");
+            sb.AppendLine($"<div class=\"crumb\">{H(d.CategoriaTopo)}{(string.IsNullOrWhiteSpace(d.ProjetoNome) ? string.Empty : $" &bull; {H(d.ProjetoNome)}")}</div>");
             sb.AppendLine($"<h1>{H(d.Titulo)}</h1>");
             sb.AppendLine($"<p class=\"sub\">{H(d.Subtitulo)}</p></div>");
             sb.AppendLine("<div class=\"actions\">");
             sb.AppendLine($"<button class=\"btn\" data-share-url=\"{H(compartilharUrl)}\" onclick=\"compartilharRelatorio(this)\">Compartilhar</button>");
-            sb.AppendLine($"<a id=\"btn-dl-video\" class=\"btn btn-primary\" href=\"{H(videoDownloadHref)}\" download=\"execucao-{execucaoId}.webm\">Vídeo (.webm)</a>");
+            if (videoLocalExiste)
+            {
+                sb.AppendLine($"<a id=\"btn-dl-video\" class=\"btn btn-primary\" href=\"{H(videoDownloadHref)}\" download=\"execucao-{execucaoId}.webm\">Vídeo (.webm)</a>");
+            }
             sb.AppendLine("<button class=\"btn\" onclick=\"window.print()\">Imprimir / Salvar PDF</button>");
+            sb.AppendLine("</div></div>");
+
+            var criadoPorTexto = d.CriadoPor != null ? d.CriadoPor.AssinandoComoTexto : "Não identificado";
+            var executadoPorTexto = d.ExecutadoPor != null ? d.ExecutadoPor.AssinandoComoTexto : "Execução Automatizada";
+            var devsTexto = d.AssignedDevs.Count > 0
+                ? string.Join(", ", d.AssignedDevs.Select(dev => $"{dev.Nome} ({dev.Email})"))
+                : "Nenhum DEV vinculado";
+
+            sb.AppendLine("<div class=\"card\"><div class=\"card-head\"><div>Rastreabilidade e Responsáveis</div></div>");
+            sb.AppendLine("<div class=\"auth-grid\">");
+            sb.AppendLine($"<div class=\"auth-item\"><div class=\"auth-label\">Projeto</div><div class=\"auth-val\">{H(d.ProjetoNome ?? $"Projeto #{d.ProjetoId}")}</div></div>");
+            sb.AppendLine($"<div class=\"auth-item\"><div class=\"auth-label\">Criado por (QA)</div><div class=\"auth-val\">{H(criadoPorTexto)}</div></div>");
+            sb.AppendLine($"<div class=\"auth-item\"><div class=\"auth-label\">Executado por</div><div class=\"auth-val\">{H(executadoPorTexto)}</div></div>");
+            sb.AppendLine($"<div class=\"auth-item\"><div class=\"auth-label\">DEVs Atribuídos</div><div class=\"auth-val\">{H(devsTexto)}</div></div>");
             sb.AppendLine("</div></div>");
 
             sb.AppendLine("<div class=\"card\"><div class=\"video-head\">");
             sb.AppendLine($"<div><span class=\"dot\"></span>{H(d.SessaoVideo.TituloSessao)}<span class=\"badge-hd\">{H(d.SessaoVideo.QualidadeBadge)}</span></div>");
             sb.AppendLine($"<div>{H(d.SessaoVideo.DataExecucaoFormatada)}</div></div>");
             sb.AppendLine("<div class=\"video-box\">");
-            sb.AppendLine($"<video id=\"vid\" controls preload=\"metadata\" src=\"{H(videoSrc)}\"></video>");
+            if (videoLocalExiste)
+            {
+                sb.AppendLine($"<video id=\"vid\" controls preload=\"metadata\" src=\"{H(videoSrc)}\"></video>");
+            }
+            else
+            {
+                sb.AppendLine("<div class=\"no-video\">Gravação de vídeo indisponível nesta execução — evidências preservadas pelos prints e logs passo a passo.</div>");
+            }
             sb.AppendLine("<div class=\"markers\">");
             foreach (var m in d.SessaoVideo.MarcadoresTimeline)
             {
@@ -1149,8 +1193,10 @@ namespace QoreAnalytics.Applications.Services
             {
                 var ass = d.AssinaturaDocumento;
                 var assinante = ass.AvaliadoPor?.AssinandoComoTexto ?? "QA / Responsável Técnico";
+                var aprovado = string.Equals(ass.Decisao, nameof(TpDecisaoDod.APROVADO_POR_QA), StringComparison.OrdinalIgnoreCase);
+                var badgeCls = aprovado ? "dod-badge dod-ok" : "dod-badge dod-fail";
                 sb.AppendLine("<div class=\"card\"><div class=\"card-head\"><div>Assinatura e Homologação Interna do Documento</div>");
-                sb.AppendLine($"<div style=\"color:#16a34a;font-weight:700\">{H(ass.Decisao)}</div></div>");
+                sb.AppendLine($"<span class=\"{badgeCls}\">{H(ass.Decisao)}</span></div>");
                 sb.AppendLine("<div class=\"res-body\" style=\"display:flex;justify-content:space-between;align-items:center;gap:24px;flex-wrap:wrap\">");
                 sb.AppendLine("<div>");
                 sb.AppendLine($"<div style=\"font-size:15px;font-weight:700;color:#111827;margin-bottom:4px\">Assinado por: {H(assinante)}</div>");
@@ -1164,6 +1210,19 @@ namespace QoreAnalytics.Applications.Services
                     sb.AppendLine($"<img src=\"{H(ass.AssinaturaBase64)}\" alt=\"Assinatura digital\" style=\"max-height:80px;max-width:260px;display:block;margin:0 auto 4px\"/>");
                     sb.AppendLine("<div style=\"font-size:11px;color:#71717a\">Assinatura Digital Registrada</div></div>");
                 }
+                else
+                {
+                    sb.AppendLine("<div style=\"border:1px dashed #d4d4d8;border-radius:8px;padding:14px 20px;background:#fafafa;text-align:center;color:#71717a;font-size:12px\">Homologação registrada eletronicamente sem assinatura desenhada.</div>");
+                }
+                sb.AppendLine("</div></div>");
+            }
+            else
+            {
+                sb.AppendLine("<div class=\"card\"><div class=\"card-head\"><div>Assinatura e Homologação Interna do Documento</div>");
+                sb.AppendLine("<span class=\"dod-badge dod-pending\">PENDENTE_HOMOLOGACAO</span></div>");
+                sb.AppendLine("<div class=\"res-body\" style=\"display:flex;justify-content:space-between;align-items:center;gap:24px;flex-wrap:wrap\">");
+                sb.AppendLine($"<div>Aguardando assinatura digital e parecer de DoD pelo responsável ({H(executadoPorTexto)}).</div>");
+                sb.AppendLine("<div style=\"border:1px dashed #d4d4d8;border-radius:8px;padding:14px 26px;background:#fafafa;color:#71717a;font-size:12px\">Assinatura Pendente</div>");
                 sb.AppendLine("</div></div>");
             }
 

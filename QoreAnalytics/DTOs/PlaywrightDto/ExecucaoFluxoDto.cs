@@ -186,6 +186,7 @@ namespace QoreAnalytics.DTOs.PlaywrightDto
         public string Impacto { get; set; } = "Médio";
         public string StatusTeste { get; set; } = "PENDENTE";
         public string StatusBadge { get; set; } = "PENDENTE";
+        public string StatusDod { get; set; } = "PENDENTE";
         public int TotalPassos { get; set; }
         public int PassosAprovados { get; set; }
         public int PassosFalhos { get; set; }
@@ -199,6 +200,8 @@ namespace QoreAnalytics.DTOs.PlaywrightDto
         public string CargoUsuarioSolicitante { get; set; } = string.Empty;
         public AutorExecucaoDto? CriadoPor { get; set; }
         public List<DevAtribuidoDto> AssignedDevs { get; set; } = new();
+        public AvaliacaoDodDto? AvaliacaoDod { get; set; }
+        public string? AssinaturaQaBase64 { get; set; }
         public DateTime IniciadoEm { get; set; }
         public DateTime? FinalizadoEm { get; set; }
         public string DataExecucao { get; set; } = string.Empty;

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Microsoft.Extensions.Options;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
@@ -11,6 +12,9 @@ namespace QoreAnalytics.Applications.Services
     /// </summary>
     public class PlaywrightService
     {
+        private static readonly SemaphoreSlim _ffmpegLock = new(1, 1);
+        private static volatile bool _ffmpegVerificado;
+
         private readonly PlaywrightMcpSettings _settings;
         private readonly IWebHostEnvironment _env;
 
@@ -31,11 +35,92 @@ namespace QoreAnalytics.Applications.Services
         }
 
         /// <summary>
+        /// Garante que o executável FFmpeg do Playwright exista na máquina atual; se faltar, instala via npx antes de gravar vídeo.
+        /// </summary>
+        public async Task GarantirFfmpegInstaladoAsync(CancellationToken ct = default)
+        {
+            if (_ffmpegVerificado && PossuiFfmpegInstalado())
+            {
+                return;
+            }
+
+            await _ffmpegLock.WaitAsync(ct);
+            try
+            {
+                if (PossuiFfmpegInstalado())
+                {
+                    _ffmpegVerificado = true;
+                    return;
+                }
+
+                var psi = new ProcessStartInfo
+                {
+                    FileName = OperatingSystem.IsWindows() ? "npx.cmd" : "npx",
+                    WorkingDirectory = _env.ContentRootPath,
+                    UseShellExecute = false,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    CreateNoWindow = true
+                };
+                psi.ArgumentList.Add("-y");
+                psi.ArgumentList.Add(_settings.Package);
+                psi.ArgumentList.Add("install-browser");
+                psi.ArgumentList.Add("ffmpeg");
+
+                using var proc = Process.Start(psi);
+                if (proc != null)
+                {
+                    using var ctsTimeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                    ctsTimeout.CancelAfter(TimeSpan.FromSeconds(120));
+                    try
+                    {
+                        await proc.WaitForExitAsync(ctsTimeout.Token);
+                    }
+                    catch
+                    {
+                        try { if (!proc.HasExited) proc.Kill(entireProcessTree: true); } catch { }
+                    }
+                }
+
+                _ffmpegVerificado = PossuiFfmpegInstalado();
+            }
+            catch
+            {
+                // Se não conseguir instalar agora (ex.: sem internet), não trava a execução dos passos
+            }
+            finally
+            {
+                _ffmpegLock.Release();
+            }
+        }
+
+        private static bool PossuiFfmpegInstalado()
+        {
+            var customPath = Environment.GetEnvironmentVariable("PLAYWRIGHT_BROWSERS_PATH");
+            var cacheRoot = !string.IsNullOrWhiteSpace(customPath) && !customPath.Equals("0", StringComparison.Ordinal)
+                ? customPath
+                : (OperatingSystem.IsWindows()
+                    ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ms-playwright")
+                    : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".cache", "ms-playwright"));
+
+            if (!Directory.Exists(cacheRoot))
+            {
+                return false;
+            }
+
+            var exeName = OperatingSystem.IsWindows() ? "ffmpeg-win64.exe" : "ffmpeg";
+            return Directory.EnumerateDirectories(cacheRoot, "ffmpeg-*")
+                .Any(dir => File.Exists(Path.Combine(dir, exeName)));
+        }
+
+        /// <summary>
         /// Sobe uma sessão isolada do @playwright/mcp e retorna o cliente MCP conectado.
         /// Use com "await using" para encerrar o navegador ao final da execução.
         /// </summary>
         public async Task<McpClient> IniciarSessaoAsync(int execucaoId, CancellationToken ct = default)
         {
+            await GarantirFfmpegInstaladoAsync(ct);
+
             var pastaEvidencias = ObterPastaEvidencias(execucaoId);
             Directory.CreateDirectory(pastaEvidencias);
 
