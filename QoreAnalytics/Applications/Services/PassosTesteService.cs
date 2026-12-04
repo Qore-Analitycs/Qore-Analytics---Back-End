@@ -25,6 +25,7 @@ namespace QoreAnalytics.Applications.Services
         private readonly IRepositorioRepository? _repositorioRepository;
         private readonly IProjetoRepository? _projetoRepository;
         private readonly IAppCacheService? _cache;
+        private readonly ISegurancaSiteService? _segurancaSite;
 
         public PassosTesteService(
             IPassosTesteRepository passosTesteRepository,
@@ -32,7 +33,8 @@ namespace QoreAnalytics.Applications.Services
             IGitHubDiffPort? gitHubDiff = null,
             IRepositorioRepository? repositorioRepository = null,
             IProjetoRepository? projetoRepository = null,
-            IAppCacheService? cache = null)
+            IAppCacheService? cache = null,
+            ISegurancaSiteService? segurancaSite = null)
         {
             _passosTesteRepository = passosTesteRepository;
             _geminiClient = geminiClient;
@@ -40,6 +42,7 @@ namespace QoreAnalytics.Applications.Services
             _repositorioRepository = repositorioRepository;
             _projetoRepository = projetoRepository;
             _cache = cache;
+            _segurancaSite = segurancaSite;
         }
 
         public List<LerPassosTesteDto> Listar()
@@ -234,11 +237,16 @@ namespace QoreAnalytics.Applications.Services
             return string.IsNullOrWhiteSpace(valor) ? null : valor.Trim();
         }
 
-        private const string prePrompt = "Você é um Arquiteto de QA (ISTQB, ISO/IEC/IEEE 29119). Transforme o objetivo do usuário (e eventual diff de Pull Request/Commit) em um roteiro estruturado de casos de teste E2E executáveis por um agente Playwright em navegador real (navegar, clicar, preencher, selecionar, upload, verificar).\r\n\r\nRegras:\r\n- Cada passo é um caso de teste atômico com id sequencial (1, 2, 3...).\r\n- Preencha os campos de governança da suíte: focoTeste (ex.: \"Caminho Feliz, Validação Negativa e Borda\"), impacto (\"Alto\"|\"Médio\"|\"Baixo\"), arquivosAlterados (lista de arquivos impactados), preCondicoes (lista de 2 a 5 pré-condições gerais para execução) e criteriosMinimosAceitacao (lista de 2 a 5 critérios de aceite DoD da suíte).\r\n- Cobertura obrigatória de QA: englobe casos de teste dos tipos Funcional (Caminho Feliz), Regressão, Negativo e Borda, aplicando as técnicas de Partição de Equivalência, Análise de Valor Limite, Transição de Estado e Teste Baseado em Risco (cobrindo Funcional, Regra de Negócio e Segurança). Marque como \"criterioMinimo\": true os casos de prioridade Crítica ou Alta essenciais para o DoD.\r\n- Fidelidade estrita ao pedido do usuário: NÃO invente fluxos não solicitados quando o usuário deu passos explícitos, e PRESERVE TODA condição (\"se...\", \"caso...\", \"apenas se...\", \"somente quando...\"), quantidade ou filtro tanto em \"descricao\" quanto em \"resultadoEsperado\" (ex.: se o pedido diz \"clicar no 4º item se for iPhone ou notebook\", o resultadoEsperado deve exigir explicitamente que o 4º item seja iPhone/notebook antes do clique e falhar caso seja outro produto).\r\n- Se o usuário pedir várias tentativas (ex.: \"2 e-mails aleatórios\"), crie um passo por tentativa.\r\n- Teste negativo e de borda: a rejeição/bloqueio ou mensagem de validação é o resultado esperado (se o sistema bloquear a entrada inválida, o teste passou).\r\n- Se o usuário pedir uma quantidade de passos, obedeça exatamente. Sem limite artificial.\r\n- Valores permitidos para acao: navegar|clicar|preencher|selecionar|upload|verificar.\r\n- Quando houver campo ou botão de upload de imagem/capa/foto/anexo, inclua passo com acao=\"upload\" (o Quantum enviará automaticamente sua imagem fixa de registro).\r\n- \"alvo\" é a rota ou o seletor; \"descricao\" é a instrução completa e executável na UI; \"dadosTeste\" são os valores exatos de entrada/validação; \"resultadoEsperado\" deve ser verificável objetivamente na interface.\r\n- TODOS os campos de texto (inclusive \"dadosTeste\") devem ser strings simples, nunca objetos JSON.\r\n\r\nResponda SOMENTE com JSON neste formato:\r\n{\"titulo\":\"\",\"focoTeste\":\"Caminho Feliz e Casos de Borda\",\"impacto\":\"Médio\",\"arquivosAlterados\":[],\"preCondicoes\":[\"\"],\"criteriosMinimosAceitacao\":[\"\"],\"passos\":[{\"id\":1,\"titulo\":\"\",\"acao\":\"navegar\",\"alvo\":\"\",\"descricao\":\"\",\"dadosTeste\":\"\",\"resultadoEsperado\":\"\",\"criterioMinimo\":true}]}";
+        private const string prePrompt = "Você é um Arquiteto de QA (ISTQB, ISO/IEC/IEEE 29119). Transforme o objetivo do usuário (e eventual diff de Pull Request/Commit) em um roteiro estruturado de casos de teste E2E executáveis por um agente Playwright em navegador real (navegar, clicar, preencher, selecionar, upload, verificar).\r\n\r\nRegras:\r\n- SEGURANÇA OBRIGATÓRIA: se o site alvo ou o pedido envolver site malicioso (phishing, malware, golpe), conteúdo sensível impróprio ou conteúdo pornográfico (+18/adulto/NSFW), NÃO gere roteiro de teste e responda exclusivamente com {\"siteIndevido\":true,\"categoriaRisco\":\"PORNOGRAFICO|CONTEUDO_SENSIVEL|MALICIOSO\",\"motivoBloqueio\":\"motivo objetivo em português\",\"passos\":[]}.\r\n- Cada passo é um caso de teste atômico com id sequencial (1, 2, 3...).\r\n- Preencha os campos de governança da suíte: focoTeste (ex.: \"Caminho Feliz, Validação Negativa e Borda\"), impacto (\"Alto\"|\"Médio\"|\"Baixo\"), arquivosAlterados (lista de arquivos impactados), preCondicoes (lista de 2 a 5 pré-condições gerais para execução) e criteriosMinimosAceitacao (lista de 2 a 5 critérios de aceite DoD da suíte).\r\n- Cobertura obrigatória de QA: englobe casos de teste dos tipos Funcional (Caminho Feliz), Regressão, Negativo e Borda, aplicando as técnicas de Partição de Equivalência, Análise de Valor Limite, Transição de Estado e Teste Baseado em Risco (cobrindo Funcional, Regra de Negócio e Segurança). Marque como \"criterioMinimo\": true os casos de prioridade Crítica ou Alta essenciais para o DoD.\r\n- Fidelidade estrita ao pedido do usuário: NÃO invente fluxos não solicitados quando o usuário deu passos explícitos, e PRESERVE TODA condição (\"se...\", \"caso...\", \"apenas se...\", \"somente quando...\"), quantidade ou filtro tanto em \"descricao\" quanto em \"resultadoEsperado\" (ex.: se o pedido diz \"clicar no 4º item se for iPhone ou notebook\", o resultadoEsperado deve exigir explicitamente que o 4º item seja iPhone/notebook antes do clique e falhar caso seja outro produto).\r\n- Se o usuário pedir várias tentativas (ex.: \"2 e-mails aleatórios\"), crie um passo por tentativa.\r\n- Teste negativo e de borda: a rejeição/bloqueio ou mensagem de validação é o resultado esperado (se o sistema bloquear a entrada inválida, o teste passou).\r\n- Se o usuário pedir uma quantidade de passos, obedeça exatamente. Sem limite artificial.\r\n- Valores permitidos para acao: navegar|clicar|preencher|selecionar|upload|verificar.\r\n- Quando houver campo ou botão de upload de imagem/capa/foto/anexo, inclua passo com acao=\"upload\" (o Quantum enviará automaticamente sua imagem fixa de registro).\r\n- \"alvo\" é a rota ou o seletor; \"descricao\" é a instrução completa e executável na UI; \"dadosTeste\" são os valores exatos de entrada/validação; \"resultadoEsperado\" deve ser verificável objetivamente na interface.\r\n- TODOS os campos de texto (inclusive \"dadosTeste\") devem ser strings simples, nunca objetos JSON.\r\n\r\nResponda SOMENTE com JSON neste formato:\r\n{\"siteIndevido\":false,\"categoriaRisco\":\"SEGURO\",\"motivoBloqueio\":\"\",\"titulo\":\"\",\"focoTeste\":\"Caminho Feliz e Casos de Borda\",\"impacto\":\"Médio\",\"arquivosAlterados\":[],\"preCondicoes\":[\"\"],\"criteriosMinimosAceitacao\":[\"\"],\"passos\":[{\"id\":1,\"titulo\":\"\",\"acao\":\"navegar\",\"alvo\":\"\",\"descricao\":\"\",\"dadosTeste\":\"\",\"resultadoEsperado\":\"\",\"criterioMinimo\":true}]}";
 
-        public Task<string> GerarRespostaAsync(string prompt)
+        public async Task<string> GerarRespostaAsync(string prompt)
         {
-            return _geminiClient.GerarJsonAsync(prePrompt, prompt, temperature: 0.15);
+            if (_segurancaSite != null)
+            {
+                await _segurancaSite.ValidarSiteAntesDeAcessarAsync(null, prompt);
+            }
+
+            return await _geminiClient.GerarJsonAsync(prePrompt, prompt, temperature: 0.15);
         }
 
         public Task<GerarPlanoTesteDto> GerarPlanoAsync(string prompt)
@@ -259,6 +267,15 @@ namespace QoreAnalytics.Applications.Services
             {
                 throw new DomainException(
                     "Informe o prompt do fluxo, a URL do Pull Request / Commit ou vincule um repositório Git ativo ao projeto.");
+            }
+
+            if (_segurancaSite != null)
+            {
+                await _segurancaSite.ValidarSiteAntesDeAcessarAsync(
+                    urlAlvoLimpa ?? ExtrairUrlAlvoDoTexto(promptLimpo),
+                    promptLimpo,
+                    string.IsNullOrWhiteSpace(urlGit) ? null : new[] { urlGit },
+                    ct);
             }
 
             GitHubDiffContextoDto? gitCtx = null;
@@ -576,6 +593,19 @@ namespace QoreAnalytics.Applications.Services
                 }
 
                 if (root.ValueKind != JsonValueKind.Object) return false;
+
+                if (LerBool(root, "siteIndevido", padrao: false))
+                {
+                    var cat = LerTexto(root, "categoriaRisco");
+                    var motivo = LerTexto(root, "motivoBloqueio");
+                    throw new SiteIndevidoException(
+                        string.IsNullOrWhiteSpace(cat) ? "INDEVIDO" : cat,
+                        string.IsNullOrWhiteSpace(motivo)
+                            ? "Alerta de site indevido: a IA identificou conteúdo malicioso, sensível ou pornográfico e bloqueou o acesso."
+                            : (motivo.StartsWith("Alerta de site indevido", StringComparison.OrdinalIgnoreCase)
+                                ? motivo
+                                : $"Alerta de site indevido: {motivo}"));
+                }
 
                 plano.Titulo = LerTexto(root, "titulo");
                 plano.Commit = LerTexto(root, "commit");

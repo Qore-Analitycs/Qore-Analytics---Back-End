@@ -416,6 +416,10 @@ namespace QoreAnalytics.Controllers
             {
                 return await acao();
             }
+            catch (SiteIndevidoException ex)
+            {
+                return BadRequest(new { alertaSiteIndevido = true, categoriaRisco = ex.Categoria, valido = false, mensagem = ex.Message });
+            }
             catch (DomainException ex)
             {
                 return BadRequest(new { mensagem = ex.Message });

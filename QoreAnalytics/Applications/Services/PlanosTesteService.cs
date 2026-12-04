@@ -12,13 +12,16 @@ namespace QoreAnalytics.Applications.Services
     {
         private readonly IPlanosTesteRepository _planosTesteRepository;
         private readonly IAppCacheService? _cache;
+        private readonly ISegurancaSiteService? _segurancaSite;
 
         public PlanosTesteService(
             IPlanosTesteRepository planosTesteRepository,
-            IAppCacheService? cache = null)
+            IAppCacheService? cache = null,
+            ISegurancaSiteService? segurancaSite = null)
         {
             _planosTesteRepository = planosTesteRepository;
             _cache = cache;
+            _segurancaSite = segurancaSite;
         }
 
 
@@ -165,6 +168,8 @@ namespace QoreAnalytics.Applications.Services
             {
                 throw new DomainException("A URL alvo não pode exceder 300 caracteres.");
             }
+
+            _segurancaSite?.ValidarSiteAntesDeAcessarSync(urlAlvo, promptOrigem);
 
             if (!string.IsNullOrWhiteSpace(modeloIaUtilizado) && modeloIaUtilizado.Trim().Length > 100)
             {

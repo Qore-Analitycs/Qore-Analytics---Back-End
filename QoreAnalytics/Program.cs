@@ -89,6 +89,7 @@ builder.Services.AddHttpClient<IGitHubDiffPort, GitHubRestAdapter>(client =>
     client.Timeout = TimeSpan.FromSeconds(20);
 });
 builder.Services.AddScoped<IPassosTesteRepository, PassosTesteRepository>();
+builder.Services.AddScoped<ISegurancaSiteService, SegurancaSiteService>();
 builder.Services.AddScoped<PassosTesteService>();
 builder.Services.AddScoped<IGeradorPlanoTeste>(sp => sp.GetRequiredService<PassosTesteService>());
 

@@ -193,22 +193,67 @@ namespace QoreAnalytics.Applications.Services
         {
             using var json = JsonDocument.Parse(corpo);
 
-            if (json.RootElement.TryGetProperty("candidates", out var candidates)
-                && candidates.GetArrayLength() > 0
-                && candidates[0].TryGetProperty("content", out var content)
-                && content.TryGetProperty("parts", out var parts))
+            if (json.RootElement.TryGetProperty("promptFeedback", out var feedback) &&
+                feedback.TryGetProperty("blockReason", out var blockReasonProp))
             {
-                var texto = string.Concat(parts.EnumerateArray()
-                    .Where(p => p.TryGetProperty("text", out _))
-                    .Select(p => p.GetProperty("text").GetString()));
-
-                if (!string.IsNullOrWhiteSpace(texto))
+                var blockReason = blockReasonProp.GetString();
+                if (!string.IsNullOrWhiteSpace(blockReason))
                 {
-                    return texto;
+                    throw new SiteIndevidoException(
+                        MapearCategoriaGemini(blockReason),
+                        $"Alerta de site indevido: a IA identificou conteúdo sensível, malicioso ou impróprio ({blockReason}) e bloqueou o acesso.");
+                }
+            }
+
+            if (json.RootElement.TryGetProperty("candidates", out var candidates)
+                && candidates.GetArrayLength() > 0)
+            {
+                var primeiro = candidates[0];
+                if (primeiro.TryGetProperty("finishReason", out var finishReasonProp))
+                {
+                    var finishReason = finishReasonProp.GetString();
+                    if (EhBloqueioSegurancaGemini(finishReason))
+                    {
+                        throw new SiteIndevidoException(
+                            MapearCategoriaGemini(finishReason!),
+                            $"Alerta de site indevido: a IA bloqueou a análise por risco de conteúdo malicioso, sensível ou pornográfico ({finishReason}).");
+                    }
+                }
+
+                if (primeiro.TryGetProperty("content", out var content)
+                    && content.TryGetProperty("parts", out var parts))
+                {
+                    var texto = string.Concat(parts.EnumerateArray()
+                        .Where(p => p.TryGetProperty("text", out _))
+                        .Select(p => p.GetProperty("text").GetString()));
+
+                    if (!string.IsNullOrWhiteSpace(texto))
+                    {
+                        return texto;
+                    }
                 }
             }
 
             throw new DomainException("A IA não retornou conteúdo. Tente reformular o pedido.");
+        }
+
+        private static bool EhBloqueioSegurancaGemini(string? reason)
+        {
+            if (string.IsNullOrWhiteSpace(reason)) return false;
+            return reason.Equals("SAFETY", StringComparison.OrdinalIgnoreCase) ||
+                   reason.Equals("PROHIBITED_CONTENT", StringComparison.OrdinalIgnoreCase) ||
+                   reason.Equals("BLOCKLIST", StringComparison.OrdinalIgnoreCase) ||
+                   reason.Equals("IMAGE_SAFETY", StringComparison.OrdinalIgnoreCase) ||
+                   reason.Equals("SPII", StringComparison.OrdinalIgnoreCase) ||
+                   reason.Equals("SEXUALLY_EXPLICIT", StringComparison.OrdinalIgnoreCase) ||
+                   reason.Equals("DANGEROUS_CONTENT", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static string MapearCategoriaGemini(string reason)
+        {
+            if (reason.Contains("SEX", StringComparison.OrdinalIgnoreCase)) return "PORNOGRAFICO";
+            if (reason.Contains("DANGEROUS", StringComparison.OrdinalIgnoreCase)) return "MALICIOSO";
+            return "CONTEUDO_SENSIVEL";
         }
 
         private static string LimparCercasMarkdown(string texto)

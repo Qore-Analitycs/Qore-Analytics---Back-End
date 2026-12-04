@@ -17,17 +17,20 @@ namespace QoreAnalytics.Applications.Services
         private readonly IEmpresaRepository _empresaRepository;
         private readonly ExecucaoAoVivoStore? _liveStore;
         private readonly IAppCacheService? _cache;
+        private readonly ISegurancaSiteService? _segurancaSite;
 
         public ProjetoService(
             IProjetoRepository projetoRepository,
             IEmpresaRepository empresaRepository,
             ExecucaoAoVivoStore? liveStore = null,
-            IAppCacheService? cache = null)
+            IAppCacheService? cache = null,
+            ISegurancaSiteService? segurancaSite = null)
         {
             _projetoRepository = projetoRepository;
             _empresaRepository = empresaRepository;
             _liveStore = liveStore;
             _cache = cache;
+            _segurancaSite = segurancaSite;
         }
 
         public PaginadoDto<LerProjetosDTO> Listar(
@@ -145,6 +148,11 @@ namespace QoreAnalytics.Applications.Services
                 ? dto.UrlAlvo.Trim()
                 : string.Empty;
 
+            if (!string.IsNullOrWhiteSpace(urlAlvoLimpa))
+            {
+                _segurancaSite?.ValidarSiteAntesDeAcessarSync(urlAlvoLimpa, dto.Nome);
+            }
+
             TbProjeto novoProjeto = new TbProjeto
             {
                 Nome = dto.Nome.Trim(),
@@ -191,7 +199,9 @@ namespace QoreAnalytics.Applications.Services
             if (!string.IsNullOrWhiteSpace(dto.UrlAlvo) &&
                 !dto.UrlAlvo.Trim().Equals("string", StringComparison.OrdinalIgnoreCase))
             {
-                projetoBanco.UrlAlvo = dto.UrlAlvo.Trim();
+                var novaUrl = dto.UrlAlvo.Trim();
+                _segurancaSite?.ValidarSiteAntesDeAcessarSync(novaUrl, dto.Nome);
+                projetoBanco.UrlAlvo = novaUrl;
             }
             else
             {

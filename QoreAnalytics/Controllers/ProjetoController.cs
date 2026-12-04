@@ -163,6 +163,10 @@ namespace QoreAnalytics.Controllers
             {
                 return NotFound(new { mensagem = ex.Message });
             }
+            catch (SiteIndevidoException ex)
+            {
+                return BadRequest(new { alertaSiteIndevido = true, categoriaRisco = ex.Categoria, valido = false, mensagem = ex.Message });
+            }
             catch (DomainException ex)
             {
                 return BadRequest(new { mensagem = ex.Message });

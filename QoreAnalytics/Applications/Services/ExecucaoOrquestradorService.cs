@@ -25,6 +25,7 @@ namespace QoreAnalytics.Applications.Services
         private readonly IHostApplicationLifetime? _hostLifetime;
         private readonly IProjetoAcessoService? _acessoService;
         private readonly IAppCacheService? _cache;
+        private readonly ISegurancaSiteService? _segurancaSite;
 
         public ExecucaoOrquestradorService(
             IGeradorPlanoTeste geradorPlano,
@@ -35,7 +36,8 @@ namespace QoreAnalytics.Applications.Services
             IProjetoRepository? projetoRepository = null,
             IHostApplicationLifetime? hostLifetime = null,
             IProjetoAcessoService? acessoService = null,
-            IAppCacheService? cache = null)
+            IAppCacheService? cache = null,
+            ISegurancaSiteService? segurancaSite = null)
         {
             _geradorPlano = geradorPlano;
             _repositorio = repositorio;
@@ -46,6 +48,7 @@ namespace QoreAnalytics.Applications.Services
             _hostLifetime = hostLifetime;
             _acessoService = acessoService;
             _cache = cache;
+            _segurancaSite = segurancaSite;
         }
 
         /// <summary>
@@ -58,6 +61,7 @@ namespace QoreAnalytics.Applications.Services
         {
             request.UrlAlvo = ResolverUrlAlvo(request.UrlAlvo, request.ProjetoId, request.Prompt, null);
             ValidarUrlAlvo(request.UrlAlvo);
+            await ValidarSegurancaSiteAsync(request.UrlAlvo, request.Prompt, null, ct);
             if (string.IsNullOrWhiteSpace(request.Prompt) &&
                 string.IsNullOrWhiteSpace(request.UrlPullRequest))
             {
@@ -139,6 +143,7 @@ namespace QoreAnalytics.Applications.Services
             request.UrlAlvo = ResolverUrlAlvo(request.UrlAlvo, request.ProjetoId, request.PromptOrigem, request.Passos);
             ValidarUrlAlvo(request.UrlAlvo);
             ValidarPassosObrigatorios(request.Passos);
+            await ValidarSegurancaSiteAsync(request.UrlAlvo, request.PromptOrigem ?? request.Titulo, request.Passos, ct);
 
             var (escopo, devsValidados) = await ValidarCriacaoOuExecucaoAsync(
                 caller,
@@ -167,7 +172,7 @@ namespace QoreAnalytics.Applications.Services
         /// <summary>
         /// Persiste os passos recebidos e inicia a execução ao vivo em background.
         /// </summary>
-        public Task<ExecucaoIniciadaDto> IniciarExecucaoPassosAsync(
+        public async Task<ExecucaoIniciadaDto> IniciarExecucaoPassosAsync(
             ExecutarPassosMcpRequest request,
             ContextoCallerExecucao caller,
             CancellationToken ct = default)
@@ -175,8 +180,9 @@ namespace QoreAnalytics.Applications.Services
             request.UrlAlvo = ResolverUrlAlvo(request.UrlAlvo, request.ProjetoId, null, request.Passos);
             ValidarUrlAlvo(request.UrlAlvo);
             ValidarPassosObrigatorios(request.Passos);
+            await ValidarSegurancaSiteAsync(request.UrlAlvo, request.Titulo, request.Passos, ct);
 
-            return IniciarEmBackgroundInternoAsync(
+            return await IniciarEmBackgroundInternoAsync(
                 request,
                 caller,
                 modoExecucao: "executar-passos/iniciar",
@@ -196,6 +202,7 @@ namespace QoreAnalytics.Applications.Services
             request.UrlAlvo = ResolverUrlAlvo(request.UrlAlvo, request.ProjetoId, null, request.Passos);
             ValidarUrlAlvo(request.UrlAlvo);
             ValidarPassosObrigatorios(request.Passos);
+            await ValidarSegurancaSiteAsync(request.UrlAlvo, request.Titulo, request.Passos, ct);
 
             var preparado = await PrepararExecucaoPersistidaAsync(
                 request,
@@ -1665,6 +1672,23 @@ namespace QoreAnalytics.Applications.Services
                 "Pendente" => TpStatusPasso.PENDENTE,
                 _ => TpStatusPasso.FALHO
             };
+        }
+
+        private async Task ValidarSegurancaSiteAsync(
+            string? urlAlvo,
+            string? contexto,
+            List<PassoTesteDto>? passos,
+            CancellationToken ct)
+        {
+            if (_segurancaSite == null) return;
+
+            var extras = passos?
+                .SelectMany(p => new[] { p.Alvo, p.DadosTeste, p.Descricao, p.Titulo })
+                .Where(s => !string.IsNullOrWhiteSpace(s))
+                .Select(s => s!)
+                .ToList();
+
+            await _segurancaSite.ValidarSiteAntesDeAcessarAsync(urlAlvo, contexto, extras, ct);
         }
 
         private static void ValidarUrlAlvo(string? urlAlvo)

@@ -54,6 +54,8 @@ Responda SOMENTE com um objeto JSON válido neste formato exato:
   ""submit"": false,
   ""condicaoAtendida"": true,
   ""criterioAtingido"": false,
+  ""siteIndevido"": false,
+  ""categoriaRisco"": ""SEGURO"",
   ""evidenciaObservada"": ""trecho LITERAL copiado do snapshot atual ou alerta que fundamenta sua decisão"",
   ""motivo"": ""explicação factual e objetiva baseada estritamente no que aparece no snapshot/retorno real""
 }
@@ -73,7 +75,9 @@ REGRAS CRÍTICAS DE FIDELIDADE E ANTI-ALUCINAÇÃO:
    - Quando houver campo <input type=""file"">, capa, foto ou anexo, utilize SEMPRE o caminho da imagem fixa do Quantum (""O Quantum está testando"").
    - Se o snapshot já mostrar File chooser aberto, envie acao=""upload"" com valor=""<caminho_fixo>""; caso contrário envie acao=""upload"" com target=""<ref>"" e valor=""<caminho_fixo>"".
 5. TESTES NEGATIVOS OU DE BORDA:
-   - Em testes declaradamente do tipo 'Negativo' ou 'Borda', se o sistema bloquear ou exibir a validação esperada, isso comprova o critério -> use ""aprovar"" (criterioAtingido=true).";
+   - Em testes declaradamente do tipo 'Negativo' ou 'Borda', se o sistema bloquear ou exibir a validação esperada, isso comprova o critério -> use ""aprovar"" (criterioAtingido=true).
+6. BLOQUEIO DE SITE INDEVIDO (SEGURANÇA E CONTEÚDO):
+   - Se a página carregada ou qualquer redirecionamento exibir conteúdo malicioso (phishing, site enganoso/deceptive, malware, golpe), conteúdo sensível chocante/ilegal ou conteúdo pornográfico (+18/adulto/NSFW), NÃO interaja com a página. Responda IMEDIATAMENTE com acao=""reprovar"", siteIndevido=true, categoriaRisco=""PORNOGRAFICO|CONTEUDO_SENSIVEL|MALICIOSO"", condicaoAtendida=false, criterioAtingido=false e motivo explicando o alerta.";
 
         private const string SystemPromptAuditor = @"Você é um Auditor Sênior de QA (cético, literal e estritamente factual).
 Sua tarefa é revisar se o caso de teste E2E REALMENTE deve ser APROVADO ou se o agente executou algo errado / alucinou / ignorou uma condição.
@@ -92,15 +96,18 @@ Critérios obrigatórios para aprovado=true:
         private readonly PlaywrightService _playwright;
         private readonly GeminiClientService _gemini;
         private readonly ExecucaoAoVivoStore _store;
+        private readonly ISegurancaSiteService? _segurancaSite;
 
         public PlaywrightAgenteService(
             PlaywrightService playwright,
             GeminiClientService gemini,
-            ExecucaoAoVivoStore store)
+            ExecucaoAoVivoStore store,
+            ISegurancaSiteService? segurancaSite = null)
         {
             _playwright = playwright;
             _gemini = gemini;
             _store = store;
+            _segurancaSite = segurancaSite;
         }
 
         public async Task<ResultadoAgenteMcpDto> ExecutarObjetivoAsync(
@@ -112,6 +119,11 @@ Critérios obrigatórios para aprovado=true:
             if (string.IsNullOrWhiteSpace(request.Objetivo))
                 throw new DomainException("O objetivo do teste é obrigatório.");
 
+            if (_segurancaSite != null)
+            {
+                await _segurancaSite.ValidarSiteAntesDeAcessarAsync(request.UrlAlvo, request.Objetivo, null, ct);
+            }
+
             var maxIteracoes = Math.Clamp(request.MaxIteracoes, 1, 25);
             var acoes = new List<RegistroAcaoMcpDto>();
 
@@ -121,6 +133,7 @@ Critérios obrigatórios para aprovado=true:
             await _playwright.NavegarAsync(mcp, request.UrlAlvo, ct);
             await AguardarEstabilizacaoInicialAsync(ct);
             var snapshotAtual = await _playwright.CapturarSnapshotAsync(mcp, ct);
+            await ValidarSnapshotCarregadoAsync(snapshotAtual, ct);
             string? ultimoAlerta = ExtrairTextoDialogo(snapshotAtual);
             string? ultimaSaidaTool = null;
 
@@ -136,6 +149,7 @@ Critérios obrigatórios para aprovado=true:
                 };
                 var prompt = MontarPrompt(request.Objetivo, acoes, ctxPrompt, request.ExecucaoId, imagemFixaBot);
                 var decisao = await DecidirProximaAcaoResilienteAsync(prompt, ct);
+                ValidarDecisaoSegura(decisao);
                 var acaoNormalizada = NormalizarAcao(decisao.Acao);
 
                 if (EhDecisaoDeEncerramento(acaoNormalizada, decisao))
@@ -269,6 +283,15 @@ Critérios obrigatórios para aprovado=true:
 
             try
             {
+                if (_segurancaSite != null)
+                {
+                    await _segurancaSite.ValidarSiteAntesDeAcessarAsync(
+                        request.UrlAlvo,
+                        request.Titulo,
+                        request.Passos.SelectMany(p => new[] { p.Alvo, p.DadosTeste, p.Descricao, p.Titulo }).Where(s => !string.IsNullOrWhiteSpace(s))!,
+                        ct);
+                }
+
                 _store.AdicionarLog(execucaoId, $"Abrindo navegador Chromium via Playwright MCP para {request.UrlAlvo}...");
                 mcp = await _playwright.IniciarSessaoAsync(execucaoId, ct);
 
@@ -286,6 +309,7 @@ Critérios obrigatórios para aprovado=true:
                 await _playwright.AtualizarFrameAoVivoAsync(mcp, execucaoId, ct);
                 await AguardarEstabilizacaoInicialAsync(ct);
                 var snapshotAtual = await _playwright.CapturarSnapshotAsync(mcp, ct);
+                await ValidarSnapshotCarregadoAsync(snapshotAtual, ct);
                 var resumoPassosAnteriores = new List<string>();
                 string? ultimoAlertaGlobal = ExtrairTextoDialogo(snapshotAtual);
                 var imagemFixaBot = PrepararImagemFixaSegura(execucaoId);
@@ -330,6 +354,10 @@ Critérios obrigatórios para aprovado=true:
                             mcp, execucaoId, $"tc_{numeroPasso:D2}_depois.png", atualizarLive: true, ct);
                     }
                     catch (OperationCanceledException)
+                    {
+                        throw;
+                    }
+                    catch (SiteIndevidoException)
                     {
                         throw;
                     }
@@ -418,7 +446,9 @@ Critérios obrigatórios para aprovado=true:
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 statusFinal = "Falho";
-                resumoFinal = $"Erro durante a execução: {ex.Message}";
+                resumoFinal = ex is SiteIndevidoException
+                    ? ex.Message
+                    : $"Erro durante a execução: {ex.Message}";
                 _store.Atualizar(execucaoId, r =>
                 {
                     foreach (var p in r.Passos.Where(x => x.Status is "Pendente" or "Executando"))
@@ -427,7 +457,11 @@ Critérios obrigatórios para aprovado=true:
                         p.Erro ??= ex.Message;
                     }
                 });
-                _store.AdicionarLog(execucaoId, $"ERRO FATAL: {ex.Message}");
+                _store.AdicionarLog(
+                    execucaoId,
+                    ex is SiteIndevidoException
+                        ? $"[ALERTA DE SITE INDEVIDO] {ex.Message}"
+                        : $"ERRO FATAL: {ex.Message}");
             }
             finally
             {
@@ -502,6 +536,7 @@ Critérios obrigatórios para aprovado=true:
 
                 var prompt = MontarPrompt(objetivoPasso, acoesPasso, ctxPrompt, requestIdOuContagem: execucaoId, imagemFixaBot);
                 var decisao = await DecidirProximaAcaoResilienteAsync(prompt, ct);
+                ValidarDecisaoSegura(decisao);
                 var acaoNormalizada = NormalizarAcao(decisao.Acao);
 
                 if (EhDecisaoDeEncerramento(acaoNormalizada, decisao))
@@ -513,6 +548,7 @@ Critérios obrigatórios para aprovado=true:
                     return (ok, motivo, ok ? null : motivo, snapshotAtual, ultimoAlerta);
                 }
 
+                var hostAntesAcao = ExtrairHost(ctxPrompt.UrlAtual);
                 var (registro, saidaTool) = await TentarExecutarAcaoAsync(
                     mcp, iteracao, acaoNormalizada, decisao, snapshotAtual, execucaoId, imagemFixaBot, ct);
                 acoesPasso.Add(registro);
@@ -521,6 +557,13 @@ Critérios obrigatórios para aprovado=true:
                 await AguardarPosAcaoSeNecessarioAsync(acaoNormalizada, ct);
                 await _playwright.AtualizarFrameAoVivoAsync(mcp, execucaoId, ct);
                 snapshotAtual = await CapturarSnapshotResilienteAsync(mcp, snapshotAtual, ct);
+                var hostDepoisAcao = ExtrairHost(ExtrairUrl(saidaTool) ?? ExtrairUrl(snapshotAtual));
+                if (acaoNormalizada == "navegar" ||
+                    (!string.IsNullOrWhiteSpace(hostDepoisAcao) &&
+                     !string.Equals(hostDepoisAcao, hostAntesAcao, StringComparison.OrdinalIgnoreCase)))
+                {
+                    await ValidarSnapshotCarregadoAsync(snapshotAtual, ct);
+                }
                 ultimoAlerta = ExtrairTextoDialogo(saidaTool) ?? ExtrairTextoDialogo(snapshotAtual) ?? ultimoAlerta;
             }
 
@@ -538,6 +581,10 @@ Critérios obrigatórios para aprovado=true:
                     return await DecidirProximaAcaoAsync(prompt, ct);
                 }
                 catch (OperationCanceledException)
+                {
+                    throw;
+                }
+                catch (SiteIndevidoException)
                 {
                     throw;
                 }
@@ -777,7 +824,12 @@ Critérios obrigatórios para aprovado=true:
                 case "tecla":
                     return await _playwright.PressionarTeclaAsync(mcp, decisao.Valor ?? "Enter", ct);
                 case "navegar":
-                    return await _playwright.NavegarAsync(mcp, decisao.Valor ?? string.Empty, ct);
+                    var destino = decisao.Valor ?? string.Empty;
+                    if (_segurancaSite != null)
+                    {
+                        await _segurancaSite.ValidarSiteAntesDeAcessarAsync(destino, decisao.Motivo, null, ct);
+                    }
+                    return await _playwright.NavegarAsync(mcp, destino, ct);
                 case "aguardar":
                     var segundos = double.TryParse(decisao.Valor, NumberStyles.Any, CultureInfo.InvariantCulture, out var s) ? s : 1.5;
                     return await _playwright.AguardarAsync(mcp, segundos, null, ct);
@@ -848,6 +900,10 @@ Critérios obrigatórios para aprovado=true:
                 try { await mcpAtual.DisposeAsync(); } catch { }
 
                 var novoMcp = await _playwright.IniciarSessaoAsync(execucaoId, ct);
+                if (_segurancaSite != null)
+                {
+                    await _segurancaSite.ValidarSiteAntesDeAcessarAsync(urlAlvo, null, null, ct);
+                }
                 await _playwright.NavegarAsync(novoMcp, urlAlvo, ct);
                 var novoSnap = await _playwright.CapturarSnapshotAsync(novoMcp, ct);
                 return (novoMcp, novoSnap, false);
@@ -1060,8 +1116,36 @@ Critérios obrigatórios para aprovado=true:
             public bool Submit { get; set; }
             public bool? CondicaoAtendida { get; set; }
             public bool? CriterioAtingido { get; set; }
+            public bool SiteIndevido { get; set; }
+            public string? CategoriaRisco { get; set; }
             public string? EvidenciaObservada { get; set; }
             public string? Motivo { get; set; }
+        }
+
+        private async Task ValidarSnapshotCarregadoAsync(string snapshot, CancellationToken ct)
+        {
+            if (_segurancaSite == null) return;
+            var urlAtual = ExtrairUrl(snapshot);
+            var tituloAtual = ExtrairTituloPagina(snapshot);
+            await _segurancaSite.ValidarPaginaCarregadaAsync(urlAtual, tituloAtual, snapshot, ct);
+        }
+
+        private static void ValidarDecisaoSegura(DecisaoAgenteMcp decisao)
+        {
+            if (!decisao.SiteIndevido) return;
+            var cat = string.IsNullOrWhiteSpace(decisao.CategoriaRisco) ? "INDEVIDO" : decisao.CategoriaRisco.Trim();
+            var motivo = string.IsNullOrWhiteSpace(decisao.Motivo)
+                ? "Alerta de site indevido: a IA detectou conteúdo malicioso, sensível ou pornográfico na página e bloqueou a continuação."
+                : (decisao.Motivo.StartsWith("Alerta de site indevido", StringComparison.OrdinalIgnoreCase)
+                    ? decisao.Motivo
+                    : $"Alerta de site indevido: {decisao.Motivo}");
+            throw new SiteIndevidoException(cat, motivo);
+        }
+
+        private static string? ExtrairHost(string? url)
+        {
+            if (string.IsNullOrWhiteSpace(url)) return null;
+            return Uri.TryCreate(url.Trim(), UriKind.Absolute, out var uri) ? uri.Host : null;
         }
     }
 }
