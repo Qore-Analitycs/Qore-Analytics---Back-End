@@ -48,7 +48,8 @@ namespace QoreAnalytics.Applications.Services
         public async Task<string> GerarJsonAsync(
             string systemInstruction,
             string userPrompt,
-            CancellationToken ct = default)
+            CancellationToken ct = default,
+            double? temperature = null)
         {
             var cfg = _geminiOptions.Value;
 
@@ -79,11 +80,15 @@ namespace QoreAnalytics.Applications.Services
                     .OrderBy(m => CooldownPorModelo.GetValueOrDefault(m)))
                 .ToList();
 
+            var generationConfig = temperature.HasValue
+                ? (object)new { responseMimeType = "application/json", temperature = temperature.Value }
+                : new { responseMimeType = "application/json", temperature = 0.2 };
+
             var payload = new
             {
                 systemInstruction = new { parts = new[] { new { text = systemInstruction } } },
                 contents = new[] { new { parts = new[] { new { text = userPrompt } } } },
-                generationConfig = new { responseMimeType = "application/json" }
+                generationConfig
             };
 
             var swTotal = Stopwatch.StartNew();

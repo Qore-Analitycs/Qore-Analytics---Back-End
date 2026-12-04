@@ -7,6 +7,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace QoreAnalytics.Applications.Services
 {
@@ -17,38 +18,76 @@ namespace QoreAnalytics.Applications.Services
     {
         private const int MaxSnapshotChars = 25000;
 
+        private static readonly Regex RegexCondicional = new(
+            @"\b(se\s+|caso\s+|apenas\s+se|somente\s+se|somente\s+quando|desde\s+que|quando\s+for|se\s+for|se\s+houver)\b",
+            RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+        private static readonly Regex RegexPageUrl = new(
+            @"Page URL:\s*(.+)$",
+            RegexOptions.IgnoreCase | RegexOptions.Multiline | RegexOptions.Compiled);
+
+        private static readonly Regex RegexPageTitle = new(
+            @"Page Title:\s*(.+)$",
+            RegexOptions.IgnoreCase | RegexOptions.Multiline | RegexOptions.Compiled);
+
+        private static readonly Regex RegexDialogText = new(
+            @"(?:dialog|alert|confirm|prompt)[^\r\n""]*[""']([^""'\r\n]{2,200})[""']|Modal state[^\r\n]*:\s*\[([^\]]+)\]",
+            RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
         private static readonly JsonSerializerOptions JsonOpts = new()
         {
             PropertyNameCaseInsensitive = true
         };
 
-        private const string SystemPromptAgente = @"Você é o Quantum, agente autônomo de testes E2E usando o Playwright MCP.
+        private const string SystemPromptAgente = @"Você é o Quantum, agente autônomo rigoroso de testes E2E usando o Playwright MCP.
 A cada rodada você recebe:
-1. O objetivo ou caso de teste atual (com descrição, dados e resultado esperado);
-2. O histórico das ações já executadas;
-3. O snapshot YAML da página atual, onde cada elemento interativo possui uma referência como [ref=e12].
+1. O caso de teste atual (instrução completa, condição/pré-condição, dados de teste e resultado esperado);
+2. Resumo dos passos anteriores da suíte e o histórico de ações já tentadas neste passo;
+3. URL/Título atual, eventual último alerta/diálogo JS capturado e o SNAPSHOT ATUAL DA PÁGINA ([ref=e...]).
 
 Responda SOMENTE com um objeto JSON válido neste formato exato:
 {
-  ""acao"": ""clicar | digitar | selecionar | upload | tecla | navegar | aguardar | concluir | falhar"",
+  ""acao"": ""clicar | digitar | selecionar | upload | tecla | navegar | aguardar | aprovar | reprovar"",
   ""target"": ""ref exata do snapshot (ex: e12), obrigatória para clicar, digitar e selecionar (e opcional em upload)"",
   ""element"": ""descrição curta do elemento (opcional)"",
   ""valor"": ""texto para digitar, caminho da imagem fixa para upload, opção para selecionar, tecla (ex: Enter), URL para navegar ou segundos para aguardar"",
   ""submit"": false,
-  ""motivo"": ""explicação curta do motivo desta decisão ou diagnóstico da validação""
+  ""condicaoAtendida"": true,
+  ""criterioAtingido"": false,
+  ""evidenciaObservada"": ""trecho LITERAL copiado do snapshot atual ou alerta que fundamenta sua decisão"",
+  ""motivo"": ""explicação factual e objetiva baseada estritamente no que aparece no snapshot/retorno real""
 }
 
-Regras:
-- Execute apenas UMA ação por rodada usando exclusivamente refs [ref=e...] presentes no snapshot atual.
-- Se uma ação anterior falhou, observe o erro e o novo snapshot para corrigir a estratégia.
-- UPLOAD DE IMAGEM / ARQUIVO (obrigatório quando houver campo <input type=""file"">, capa, foto ou anexo):
-  * NUNCA peça imagem ao usuário nem deixe campo obrigatório de imagem sem envio.
-  * Utilize SEMPRE o caminho da imagem fixa do Quantum informada no bloco de massa (""O Quantum está testando"").
-  * Se o snapshot já mostrar '[Modal state: File chooser]' ou seletor de arquivos aberto, responda imediatamente com acao=""upload"" e valor=""<caminho_fixo>"".
-  * Caso contrário, envie acao=""upload"" com target=""<ref do botão ou input de arquivo>"" e valor=""<caminho_fixo>"" (ou clique no botão de upload e na rodada seguinte use acao=""upload"").
-- Em testes do tipo 'Negativo' ou 'Borda', se o sistema bloquear ou exibir a mensagem de erro esperada, use ""concluir"".
-- Use ""concluir"" apenas quando o snapshot comprovar que todo o resultado esperado do passo foi atingido.
-- Use ""falhar"" apenas para encerrar o passo atual se houver erro realmente bloqueante nesse passo; a suíte continuará automaticamente para os próximos testes.";
+REGRAS CRÍTICAS DE FIDELIDADE E ANTI-ALUCINAÇÃO:
+1. NUNCA CONFUNDA ""aprovar"" COM ""encerrar"":
+   - Use acao=""aprovar"" (com condicaoAtendida=true e criterioAtingido=true) SOMENTE quando 100% da instrução, pré-condições, dados e resultado esperado estiverem comprovados no snapshot atual ou no último retorno do navegador.
+   - Se QUALQUER verificação falhar, faltar item esperado, aparecer tabela vazia quando deveria haver itens, abrir item diferente do pedido ou surgir erro inesperado, use acao=""reprovar"" (com criterioAtingido=false). JAMAIS use ""aprovar"" dizendo que o critério não foi atingido!
+2. CONDIÇÕES E FILTROS SÃO BLOQUEANTES (""se..."", ""caso..."", ""apenas se..."", ""somente quando..."", ""desde que...""):
+   - Se a instrução tiver uma condição para clicar/executar (ex.: ""clicar no 4º produto se for um iPhone ou notebook""), PRIMEIRO leia no snapshot todos os itens da lista na ordem exata e compare o item daquela posição com a condição exigida.
+   - Se o item real naquela posição NÃO atender à condição (ex.: o 4º item é ""Samsung galaxy s7"", e não iPhone nem notebook), É PROIBIDO CLICAR NELE! Responda IMEDIATAMENTE com acao=""reprovar"", condicaoAtendida=false, criterioAtingido=false, evidenciaObservada=""<nome exato do item encontrado no snapshot>"", explicando a divergência.
+   - Nunca dê a desculpa ""embora peça X, vou clicar em Y mesmo assim"". Condição falsa = TESTE REPROVADO.
+3. NÃO ALUCINE ELEMENTOS OU ESTADOS (SPA / AJAX):
+   - Use exclusivamente refs [ref=...] visíveis no SNAPSHOT ATUAL DA PÁGINA. Execute apenas UMA ação por rodada.
+   - Se acabou de navegar (ex.: Home ou Carrinho) e o catálogo/tabela ainda estiver vazio carregando via AJAX, use acao=""aguardar"" com valor=""2"" antes de concluir ou clicar no elemento errado.
+4. UPLOAD DE IMAGEM / ARQUIVO:
+   - Quando houver campo <input type=""file"">, capa, foto ou anexo, utilize SEMPRE o caminho da imagem fixa do Quantum (""O Quantum está testando"").
+   - Se o snapshot já mostrar File chooser aberto, envie acao=""upload"" com valor=""<caminho_fixo>""; caso contrário envie acao=""upload"" com target=""<ref>"" e valor=""<caminho_fixo>"".
+5. TESTES NEGATIVOS OU DE BORDA:
+   - Em testes declaradamente do tipo 'Negativo' ou 'Borda', se o sistema bloquear ou exibir a validação esperada, isso comprova o critério -> use ""aprovar"" (criterioAtingido=true).";
+
+        private const string SystemPromptAuditor = @"Você é um Auditor Sênior de QA (cético, literal e estritamente factual).
+Sua tarefa é revisar se o caso de teste E2E REALMENTE deve ser APROVADO ou se o agente executou algo errado / alucinou / ignorou uma condição.
+
+Responda SOMENTE com JSON válido neste formato exato:
+{
+  ""aprovado"": true,
+  ""motivo"": ""diagnóstico objetivo citando literalmente o que consta no snapshot e nas ações""
+}
+
+Critérios obrigatórios para aprovado=true:
+1. Toda condição declarada na instrução/título/ação (""se..."", ""caso..."", ""apenas se..."", marca/nome/categoria/posição exata do item, ex.: ""iPhone ou notebook"") foi LITERALMENTE cumprida? Se o agente clicou ou abriu um item diferente (ex.: abriu ""Samsung galaxy s7"" quando a regra exigia iPhone ou notebook), responda aprovado=false IMEDIATAMENTE!
+2. As ações executadas neste passo e o SNAPSHOT ATUAL / ÚLTIMO ALERTA comprovam literalmente o Resultado Esperado (sem tabela vazia quando esperava itens, sem alerta faltando, sem tela errada)?
+3. Caso haja qualquer dúvida, inconsistência ou aprovação parcial, responda aprovado=false.";
 
         private readonly PlaywrightService _playwright;
         private readonly GeminiClientService _gemini;
@@ -80,32 +119,36 @@ Regras:
             var imagemFixaBot = PrepararImagemFixaSegura(request.ExecucaoId);
 
             await _playwright.NavegarAsync(mcp, request.UrlAlvo, ct);
+            await AguardarEstabilizacaoInicialAsync(ct);
             var snapshotAtual = await _playwright.CapturarSnapshotAsync(mcp, ct);
+            string? ultimoAlerta = ExtrairTextoDialogo(snapshotAtual);
+            string? ultimaSaidaTool = null;
 
             for (var iteracao = 1; iteracao <= maxIteracoes; iteracao++)
             {
-                var prompt = MontarPrompt(request.Objetivo, acoes, snapshotAtual, request.ExecucaoId, imagemFixaBot);
-                var decisao = await DecidirProximaAcaoAsync(prompt, ct);
+                var ctxPrompt = new ContextoPromptExecucao
+                {
+                    SnapshotAtual = snapshotAtual,
+                    UltimoAlerta = ultimoAlerta,
+                    UltimaSaidaTool = ultimaSaidaTool,
+                    UrlAtual = ExtrairUrl(ultimaSaidaTool) ?? ExtrairUrl(snapshotAtual),
+                    TituloPaginaAtual = ExtrairTituloPagina(ultimaSaidaTool) ?? ExtrairTituloPagina(snapshotAtual)
+                };
+                var prompt = MontarPrompt(request.Objetivo, acoes, ctxPrompt, request.ExecucaoId, imagemFixaBot);
+                var decisao = await DecidirProximaAcaoResilienteAsync(prompt, ct);
                 var acaoNormalizada = NormalizarAcao(decisao.Acao);
 
-                if (acaoNormalizada is "concluir" or "falhar")
+                if (EhDecisaoDeEncerramento(acaoNormalizada, decisao))
                 {
-                    var sucesso = acaoNormalizada == "concluir";
-                    acoes.Add(new RegistroAcaoMcpDto
-                    {
-                        Iteracao = iteracao,
-                        Acao = acaoNormalizada,
-                        Motivo = decisao.Motivo ?? string.Empty,
-                        Sucesso = sucesso
-                    });
+                    var (ok, motivo) = await AvaliarDecisaoFinalAsync(
+                        request.Objetivo, acoes, ctxPrompt, decisao, acaoNormalizada, ct);
+                    RegistrarEncerramento(acoes, iteracao, ok, motivo);
 
                     var screenshotFinal = await TentarCapturarScreenshotAsync(mcp, ct);
                     return new ResultadoAgenteMcpDto
                     {
-                        Sucesso = sucesso,
-                        MensagemFinal = string.IsNullOrWhiteSpace(decisao.Motivo)
-                            ? (sucesso ? "Objetivo concluído com sucesso." : "Execução marcada como falha pela IA.")
-                            : decisao.Motivo,
+                        Sucesso = ok,
+                        MensagemFinal = motivo,
                         UrlAlvo = request.UrlAlvo,
                         IteracoesExecutadas = iteracao,
                         ScreenshotFinal = screenshotFinal,
@@ -114,10 +157,13 @@ Regras:
                     };
                 }
 
-                var registro = await TentarExecutarAcaoAsync(
+                var (registro, saidaTool) = await TentarExecutarAcaoAsync(
                     mcp, iteracao, acaoNormalizada, decisao, snapshotAtual, request.ExecucaoId, imagemFixaBot, ct);
                 acoes.Add(registro);
+                ultimaSaidaTool = saidaTool ?? registro.Erro;
+                await AguardarPosAcaoSeNecessarioAsync(acaoNormalizada, ct);
                 snapshotAtual = await CapturarSnapshotResilienteAsync(mcp, snapshotAtual, ct);
+                ultimoAlerta = ExtrairTextoDialogo(saidaTool) ?? ExtrairTextoDialogo(snapshotAtual) ?? ultimoAlerta;
             }
 
             return new ResultadoAgenteMcpDto
@@ -238,7 +284,10 @@ Regras:
                 }
 
                 await _playwright.AtualizarFrameAoVivoAsync(mcp, execucaoId, ct);
+                await AguardarEstabilizacaoInicialAsync(ct);
                 var snapshotAtual = await _playwright.CapturarSnapshotAsync(mcp, ct);
+                var resumoPassosAnteriores = new List<string>();
+                string? ultimoAlertaGlobal = ExtrairTextoDialogo(snapshotAtual);
                 var imagemFixaBot = PrepararImagemFixaSegura(execucaoId);
                 if (!string.IsNullOrWhiteSpace(imagemFixaBot))
                 {
@@ -274,8 +323,8 @@ Regras:
                             mcp, execucaoId, $"tc_{numeroPasso:D2}_antes.png", atualizarLive: true, ct);
                         _store.Atualizar(execucaoId, r => r.Passos[idx].ScreenshotAntesUrl = printAntes);
 
-                        (ok, diagnostico, erro, snapshotAtual) = await ExecutarUmPassoComIaAsync(
-                            mcp, execucaoId, passo, codigo, snapshotAtual, imagemFixaBot, acoesPasso, maxIteracoes, ct);
+                        (ok, diagnostico, erro, snapshotAtual, ultimoAlertaGlobal) = await ExecutarUmPassoComIaAsync(
+                            mcp, execucaoId, passo, codigo, snapshotAtual, ultimoAlertaGlobal, resumoPassosAnteriores, imagemFixaBot, acoesPasso, maxIteracoes, ct);
 
                         printDepois = await _playwright.CapturarEvidenciaPassoAsync(
                             mcp, execucaoId, $"tc_{numeroPasso:D2}_depois.png", atualizarLive: true, ct);
@@ -295,6 +344,10 @@ Regras:
                     {
                         swPasso.Stop();
                     }
+
+                    var resumoCurto = string.IsNullOrWhiteSpace(diagnostico) ? tituloPasso : diagnostico;
+                    if (resumoCurto.Length > 180) resumoCurto = resumoCurto[..180] + "...";
+                    resumoPassosAnteriores.Add($"{codigo} [{(ok ? "APROVADO" : "FALHO")}]: {tituloPasso} -> {resumoCurto}");
 
                     if (!ok && idx < request.Passos.Count - 1)
                     {
@@ -419,54 +472,60 @@ Regras:
             return _store.ObterSnapshot(execucaoId)!;
         }
 
-        private async Task<(bool Ok, string Diagnostico, string? Erro, string SnapshotFinal)> ExecutarUmPassoComIaAsync(
+        private async Task<(bool Ok, string Diagnostico, string? Erro, string SnapshotFinal, string? UltimoAlerta)> ExecutarUmPassoComIaAsync(
             McpClient mcp,
             int execucaoId,
             PassoTesteDto passo,
             string codigo,
             string snapshotAtual,
+            string? ultimoAlerta,
+            List<string> resumoPassosAnteriores,
             string? imagemFixaBot,
             List<RegistroAcaoMcpDto> acoesPasso,
             int maxIteracoes,
             CancellationToken ct)
         {
             var objetivoPasso = MontarObjetivoDoPasso(passo, codigo);
+            string? ultimaSaidaTool = null;
 
             for (var iteracao = 1; iteracao <= maxIteracoes; iteracao++)
             {
-                var prompt = MontarPrompt(objetivoPasso, acoesPasso, snapshotAtual, execucaoId, imagemFixaBot);
+                var ctxPrompt = new ContextoPromptExecucao
+                {
+                    SnapshotAtual = snapshotAtual,
+                    UltimoAlerta = ultimoAlerta,
+                    UltimaSaidaTool = ultimaSaidaTool,
+                    UrlAtual = ExtrairUrl(ultimaSaidaTool) ?? ExtrairUrl(snapshotAtual),
+                    TituloPaginaAtual = ExtrairTituloPagina(ultimaSaidaTool) ?? ExtrairTituloPagina(snapshotAtual),
+                    ResumoPassosAnteriores = resumoPassosAnteriores
+                };
+
+                var prompt = MontarPrompt(objetivoPasso, acoesPasso, ctxPrompt, requestIdOuContagem: execucaoId, imagemFixaBot);
                 var decisao = await DecidirProximaAcaoResilienteAsync(prompt, ct);
                 var acaoNormalizada = NormalizarAcao(decisao.Acao);
 
-                if (acaoNormalizada is "concluir" or "falhar")
+                if (EhDecisaoDeEncerramento(acaoNormalizada, decisao))
                 {
-                    var ok = acaoNormalizada == "concluir";
-                    var motivo = string.IsNullOrWhiteSpace(decisao.Motivo)
-                        ? (ok ? "Critérios do passo validados na tela." : "O passo falhou na validação da IA.")
-                        : decisao.Motivo;
+                    var (ok, motivo) = await AvaliarDecisaoFinalAsync(
+                        objetivoPasso, acoesPasso, ctxPrompt, decisao, acaoNormalizada, ct);
+                    RegistrarEncerramento(acoesPasso, iteracao, ok, motivo);
 
-                    acoesPasso.Add(new RegistroAcaoMcpDto
-                    {
-                        Iteracao = iteracao,
-                        Acao = acaoNormalizada,
-                        Motivo = motivo,
-                        Sucesso = ok,
-                        Erro = ok ? null : motivo
-                    });
-
-                    return (ok, motivo, ok ? null : motivo, snapshotAtual);
+                    return (ok, motivo, ok ? null : motivo, snapshotAtual, ultimoAlerta);
                 }
 
-                var registro = await TentarExecutarAcaoAsync(
+                var (registro, saidaTool) = await TentarExecutarAcaoAsync(
                     mcp, iteracao, acaoNormalizada, decisao, snapshotAtual, execucaoId, imagemFixaBot, ct);
                 acoesPasso.Add(registro);
+                ultimaSaidaTool = saidaTool ?? registro.Erro;
 
+                await AguardarPosAcaoSeNecessarioAsync(acaoNormalizada, ct);
                 await _playwright.AtualizarFrameAoVivoAsync(mcp, execucaoId, ct);
                 snapshotAtual = await CapturarSnapshotResilienteAsync(mcp, snapshotAtual, ct);
+                ultimoAlerta = ExtrairTextoDialogo(saidaTool) ?? ExtrairTextoDialogo(snapshotAtual) ?? ultimoAlerta;
             }
 
             var timeoutMsg = $"Limite de {maxIteracoes} interações atingido no passo {codigo} sem concluir.";
-            return (false, timeoutMsg, timeoutMsg, snapshotAtual);
+            return (false, timeoutMsg, timeoutMsg, snapshotAtual, ultimoAlerta);
         }
 
         private async Task<DecisaoAgenteMcp> DecidirProximaAcaoResilienteAsync(string prompt, CancellationToken ct)
@@ -497,7 +556,7 @@ Regras:
 
         private async Task<DecisaoAgenteMcp> DecidirProximaAcaoAsync(string prompt, CancellationToken ct)
         {
-            var respostaIa = await _gemini.GerarJsonAsync(SystemPromptAgente, prompt, ct);
+            var respostaIa = await _gemini.GerarJsonAsync(SystemPromptAgente, prompt, ct, temperature: 0.0);
 
             try
             {
@@ -510,7 +569,115 @@ Regras:
             }
         }
 
-        private async Task<RegistroAcaoMcpDto> TentarExecutarAcaoAsync(
+        private static bool EhDecisaoDeEncerramento(string acaoNormalizada, DecisaoAgenteMcp decisao) =>
+            acaoNormalizada is "aprovar" or "reprovar" || decisao.CondicaoAtendida == false;
+
+        private async Task<(bool Ok, string Motivo)> AvaliarDecisaoFinalAsync(
+            string objetivoPasso,
+            List<RegistroAcaoMcpDto> acoesPasso,
+            ContextoPromptExecucao ctxPrompt,
+            DecisaoAgenteMcp decisao,
+            string acaoNormalizada,
+            CancellationToken ct)
+        {
+            var aprovacaoBruta = acaoNormalizada == "aprovar" &&
+                                 decisao.CondicaoAtendida != false &&
+                                 decisao.CriterioAtingido != false;
+
+            var motivo = string.IsNullOrWhiteSpace(decisao.Motivo)
+                ? (aprovacaoBruta ? "Critérios do passo validados na tela." : "O passo falhou na validação da IA.")
+                : decisao.Motivo;
+
+            if (aprovacaoBruta)
+            {
+                var audit = await AuditarAprovacaoPassoAsync(
+                    objetivoPasso, acoesPasso, ctxPrompt, decisao, ct);
+                if (audit is { Aprovado: false })
+                {
+                    aprovacaoBruta = false;
+                    var msgAudit = string.IsNullOrWhiteSpace(audit.Motivo)
+                        ? "Divergência detectada entre os critérios do passo e o snapshot atual."
+                        : audit.Motivo.Trim();
+                    motivo = $"[AUDITORIA QA REPROVOU] {msgAudit}";
+                }
+            }
+
+            return (aprovacaoBruta, motivo);
+        }
+
+        private static void RegistrarEncerramento(
+            List<RegistroAcaoMcpDto> acoes,
+            int iteracao,
+            bool ok,
+            string motivo) =>
+            acoes.Add(new RegistroAcaoMcpDto
+            {
+                Iteracao = iteracao,
+                Acao = ok ? "aprovar" : "reprovar",
+                Motivo = motivo,
+                Sucesso = ok,
+                Erro = ok ? null : motivo
+            });
+
+        private async Task<AuditAprovacaoResult?> AuditarAprovacaoPassoAsync(
+            string objetivoPasso,
+            List<RegistroAcaoMcpDto> acoesPasso,
+            ContextoPromptExecucao ctxPrompt,
+            DecisaoAgenteMcp decisaoAgente,
+            CancellationToken ct)
+        {
+            try
+            {
+                var sb = new StringBuilder();
+                sb.AppendLine("OBJETIVO COMPLETO DO CASO DE TESTE:");
+                sb.AppendLine(objetivoPasso);
+                sb.AppendLine();
+
+                if (!string.IsNullOrWhiteSpace(ctxPrompt.UrlAtual))
+                    sb.AppendLine($"URL ATUAL: {ctxPrompt.UrlAtual}");
+                if (!string.IsNullOrWhiteSpace(ctxPrompt.TituloPaginaAtual))
+                    sb.AppendLine($"TÍTULO DA PÁGINA: {ctxPrompt.TituloPaginaAtual}");
+                if (!string.IsNullOrWhiteSpace(ctxPrompt.UltimoAlerta))
+                    sb.AppendLine($"ÚLTIMO ALERTA/DIÁLOGO JS CAPTURADO: {ctxPrompt.UltimoAlerta}");
+
+                sb.AppendLine("AÇÕES EXECUTADAS NESTE PASSO:");
+                if (acoesPasso.Count == 0)
+                {
+                    sb.AppendLine("- (nenhuma ação executada neste passo ainda; avaliou diretamente a tela atual)");
+                }
+                else
+                {
+                    foreach (var a in acoesPasso.TakeLast(10))
+                    {
+                        var st = a.Sucesso ? "OK" : $"ERRO ({a.Erro})";
+                        sb.AppendLine($"- #{a.Iteracao} {a.Acao} target='{a.Target}' valor='{a.Valor}' -> {st} | motivo='{a.Motivo}'");
+                    }
+                }
+                sb.AppendLine();
+
+                sb.AppendLine($"PROPOSTA DE APROVAÇÃO DO AGENTE: motivo='{decisaoAgente.Motivo}' | evidencia='{decisaoAgente.EvidenciaObservada}'");
+                sb.AppendLine();
+                var snapshot = ctxPrompt.SnapshotAtual.Length <= MaxSnapshotChars
+                    ? ctxPrompt.SnapshotAtual
+                    : ctxPrompt.SnapshotAtual[..MaxSnapshotChars] + "\n... (snapshot truncado)";
+                sb.AppendLine("SNAPSHOT ATUAL DA PÁGINA:");
+                sb.AppendLine(snapshot);
+
+                var respostaAudit = await _gemini.GerarJsonAsync(SystemPromptAuditor, sb.ToString(), ct, temperature: 0.0);
+                return JsonSerializer.Deserialize<AuditAprovacaoResult>(respostaAudit, JsonOpts);
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch
+            {
+                // Se o auditor falhar por instabilidade transitória da IA, mantém a decisão estruturada primária
+                return null;
+            }
+        }
+
+        private async Task<(RegistroAcaoMcpDto Registro, string? SaidaTool)> TentarExecutarAcaoAsync(
             McpClient mcp,
             int iteracao,
             string acaoNormalizada,
@@ -531,29 +698,32 @@ Regras:
                 Motivo = decisao.Motivo ?? string.Empty
             };
 
+            string? saidaTool = null;
             try
             {
-                await ExecutarAcaoMcpAsync(mcp, acaoNormalizada, decisao, snapshotAtual, execucaoId, imagemFixaBot, ct);
+                saidaTool = await ExecutarAcaoMcpAsync(mcp, acaoNormalizada, decisao, snapshotAtual, execucaoId, imagemFixaBot, ct);
                 registro.Sucesso = true;
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                // Se alguma tool falhou por haver um modal (ex.: fileChooser) aberto, limpa/atende o modal para não travar as próximas rodadas
+                // Se alguma tool falhou por haver um modal (ex.: fileChooser ou alert/dialog) aberto, limpa/atende o modal para não travar as próximas rodadas
                 if (ex.Message.Contains("modal state", StringComparison.OrdinalIgnoreCase) ||
                     ex.Message.Contains("fileChooser", StringComparison.OrdinalIgnoreCase) ||
-                    ex.Message.Contains("File chooser", StringComparison.OrdinalIgnoreCase))
+                    ex.Message.Contains("File chooser", StringComparison.OrdinalIgnoreCase) ||
+                    ex.Message.Contains("dialog", StringComparison.OrdinalIgnoreCase))
                 {
                     await _playwright.LimparModaisPendentesAsync(mcp, ex.Message, ct);
                 }
 
                 registro.Sucesso = false;
                 registro.Erro = ex.Message;
+                saidaTool = ex.Message;
             }
 
-            return registro;
+            return (registro, saidaTool);
         }
 
-        private async Task ExecutarAcaoMcpAsync(
+        private async Task<string?> ExecutarAcaoMcpAsync(
             McpClient mcp,
             string acao,
             DecisaoAgenteMcp decisao,
@@ -565,25 +735,22 @@ Regras:
             switch (acao)
             {
                 case "clicar":
-                    await _playwright.ClicarAsync(mcp, decisao.Target ?? string.Empty, decisao.Element, ct);
-                    break;
+                    return await _playwright.ClicarAsync(mcp, decisao.Target ?? string.Empty, decisao.Element, ct);
                 case "digitar":
-                    await _playwright.DigitarAsync(
+                    return await _playwright.DigitarAsync(
                         mcp,
                         decisao.Target ?? string.Empty,
                         decisao.Valor ?? string.Empty,
                         decisao.Submit,
                         decisao.Element,
                         ct);
-                    break;
                 case "selecionar":
-                    await _playwright.SelecionarOpcaoAsync(
+                    return await _playwright.SelecionarOpcaoAsync(
                         mcp,
                         decisao.Target ?? string.Empty,
                         decisao.Valor ?? string.Empty,
                         decisao.Element,
                         ct);
-                    break;
                 case "upload":
                     var caminhoUpload = !string.IsNullOrWhiteSpace(imagemFixaBot)
                         ? imagemFixaBot
@@ -597,8 +764,7 @@ Regras:
                     {
                         try
                         {
-                            await _playwright.UploadArquivoAsync(mcp, new[] { caminhoUpload }, ct);
-                            break;
+                            return await _playwright.UploadArquivoAsync(mcp, new[] { caminhoUpload }, ct);
                         }
                         catch (DomainException)
                         {
@@ -607,18 +773,14 @@ Regras:
                         }
                     }
 
-                    await _playwright.UploadArquivoAsync(mcp, new[] { caminhoUpload }, ct);
-                    break;
+                    return await _playwright.UploadArquivoAsync(mcp, new[] { caminhoUpload }, ct);
                 case "tecla":
-                    await _playwright.PressionarTeclaAsync(mcp, decisao.Valor ?? "Enter", ct);
-                    break;
+                    return await _playwright.PressionarTeclaAsync(mcp, decisao.Valor ?? "Enter", ct);
                 case "navegar":
-                    await _playwright.NavegarAsync(mcp, decisao.Valor ?? string.Empty, ct);
-                    break;
+                    return await _playwright.NavegarAsync(mcp, decisao.Valor ?? string.Empty, ct);
                 case "aguardar":
-                    var segundos = double.TryParse(decisao.Valor, NumberStyles.Any, CultureInfo.InvariantCulture, out var s) ? s : 1;
-                    await _playwright.AguardarAsync(mcp, segundos, null, ct);
-                    break;
+                    var segundos = double.TryParse(decisao.Valor, NumberStyles.Any, CultureInfo.InvariantCulture, out var s) ? s : 1.5;
+                    return await _playwright.AguardarAsync(mcp, segundos, null, ct);
                 default:
                     throw new DomainException($"Ação '{acao}' não reconhecida para o Playwright MCP.");
             }
@@ -741,22 +903,73 @@ Regras:
             var norm = (acao ?? string.Empty).Trim().ToLowerInvariant();
             return norm switch
             {
+                "concluir" or "passar" or "aprovado" or "ok" or "sucesso" => "aprovar",
+                "falhar" or "falhou" or "reprovado" or "rejeitar" or "erro" => "reprovar",
+                "esperar" or "wait" => "aguardar",
                 "anexar" or "enviar_arquivo" or "file_upload" or "upload_arquivo" or "imagem" => "upload",
                 _ => norm
             };
+        }
+
+        private static Task AguardarEstabilizacaoInicialAsync(CancellationToken ct) =>
+            Task.Delay(650, ct);
+
+        private static Task AguardarPosAcaoSeNecessarioAsync(string acaoNormalizada, CancellationToken ct) =>
+            acaoNormalizada switch
+            {
+                "navegar" => Task.Delay(750, ct),
+                "clicar" or "tecla" => Task.Delay(350, ct),
+                _ => Task.CompletedTask
+            };
+
+        private static string? ExtrairUrl(string? texto)
+        {
+            if (string.IsNullOrWhiteSpace(texto)) return null;
+            var m = RegexPageUrl.Match(texto);
+            return m.Success ? m.Groups[1].Value.Trim() : null;
+        }
+
+        private static string? ExtrairTituloPagina(string? texto)
+        {
+            if (string.IsNullOrWhiteSpace(texto)) return null;
+            var m = RegexPageTitle.Match(texto);
+            return m.Success ? m.Groups[1].Value.Trim() : null;
+        }
+
+        private static string? ExtrairTextoDialogo(string? texto)
+        {
+            if (string.IsNullOrWhiteSpace(texto)) return null;
+            var m = RegexDialogText.Match(texto);
+            if (!m.Success) return null;
+            var valor = m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value;
+            return string.IsNullOrWhiteSpace(valor) ? null : valor.Trim();
         }
 
         private static string MontarObjetivoDoPasso(PassoTesteDto passo, string codigo)
         {
             var sb = new StringBuilder();
             var titulo = passo.ObterTituloNormalizado(passo.Id > 0 ? passo.Id : 1);
-            var acao = passo.ObterAcaoNormalizada();
+            var acaoBruta = string.IsNullOrWhiteSpace(passo.Acao) ? passo.ObterAcaoNormalizada() : passo.Acao.Trim();
+            var instrucaoCompleta = new[] { passo.Descricao, passo.Acao, titulo }
+                .FirstOrDefault(s => !string.IsNullOrWhiteSpace(s))?.Trim() ?? titulo;
+
             sb.AppendLine($"CASO DE TESTE ATUAL: {codigo} - {titulo}");
             if (!string.IsNullOrWhiteSpace(passo.DadosTeste))
                 sb.AppendLine($"Dados de teste: {passo.DadosTeste}");
-            sb.AppendLine($"Ação sugerida: {acao} | Alvo sugerido: {passo.Alvo}");
-            sb.AppendLine($"Instrução a executar: {(!string.IsNullOrWhiteSpace(passo.Descricao) ? passo.Descricao : titulo)}");
+            sb.AppendLine($"Ação / Comando completo: {acaoBruta} | Alvo sugerido: {passo.Alvo}");
+            sb.AppendLine($"Instrução completa a executar: {instrucaoCompleta}");
+            if (!string.IsNullOrWhiteSpace(passo.Acao) &&
+                !string.Equals(passo.Acao.Trim(), instrucaoCompleta, StringComparison.OrdinalIgnoreCase))
+            {
+                sb.AppendLine($"Detalhe adicional de ação: {passo.Acao.Trim()}");
+            }
             sb.AppendLine($"Resultado esperado para APROVAR: {passo.ResultadoEsperado}");
+
+            if (RegexCondicional.IsMatch(instrucaoCompleta) || RegexCondicional.IsMatch(acaoBruta) || RegexCondicional.IsMatch(titulo))
+            {
+                sb.AppendLine("ALERTA DE CONDIÇÃO BLOQUEANTE: Este caso possui cláusula condicional ('se...', 'caso...', 'apenas se...').");
+                sb.AppendLine("Antes de clicar/aprovar, valide literalmente no snapshot se o elemento real satisfaz essa condição. Se NÃO satisfizer, NÃO clique e responda imediatamente com acao='reprovar', condicaoAtendida=false e criterioAtingido=false.");
+            }
 
             if (passo.CriterioMinimo && !string.IsNullOrWhiteSpace(passo.ResultadoEsperado))
                 sb.AppendLine($"Critério mínimo obrigatório (DoD): {passo.ResultadoEsperado}");
@@ -767,19 +980,29 @@ Regras:
         private static string MontarPrompt(
             string objetivo,
             List<RegistroAcaoMcpDto> historico,
-            string snapshotAtual,
-            int execucaoId,
+            ContextoPromptExecucao ctx,
+            int requestIdOuContagem,
             string? imagemFixaBot)
         {
             var sb = new StringBuilder();
             sb.AppendLine($"OBJETIVO DO TESTE:\n{objetivo}\n");
             sb.AppendLine(TestDataGerador.GerarBlocoPrompt(
-                execucaoId > 0 ? execucaoId : historico.Count + 1,
+                requestIdOuContagem > 0 ? requestIdOuContagem : historico.Count + 1,
                 imagemFixaBot));
+
+            if (ctx.ResumoPassosAnteriores is { Count: > 0 })
+            {
+                sb.AppendLine("CONTEXTO DOS PASSOS ANTERIORES DESTA EXECUÇÃO:");
+                foreach (var r in ctx.ResumoPassosAnteriores.TakeLast(6))
+                {
+                    sb.AppendLine($"- {r}");
+                }
+                sb.AppendLine();
+            }
 
             if (historico.Count > 0)
             {
-                sb.AppendLine("HISTÓRICO RECENTE:");
+                sb.AppendLine("HISTÓRICO RECENTE DESTE PASSO:");
                 foreach (var h in historico.TakeLast(8))
                 {
                     var status = h.Sucesso ? "OK" : $"ERRO ({h.Erro})";
@@ -788,14 +1011,44 @@ Regras:
                 sb.AppendLine();
             }
 
-            var snapshot = snapshotAtual.Length <= MaxSnapshotChars
-                ? snapshotAtual
-                : snapshotAtual[..MaxSnapshotChars] + "\n... (snapshot truncado)";
+            if (!string.IsNullOrWhiteSpace(ctx.UrlAtual))
+                sb.AppendLine($"URL ATUAL: {ctx.UrlAtual}");
+            if (!string.IsNullOrWhiteSpace(ctx.TituloPaginaAtual))
+                sb.AppendLine($"TÍTULO ATUAL: {ctx.TituloPaginaAtual}");
+            if (!string.IsNullOrWhiteSpace(ctx.UltimoAlerta))
+                sb.AppendLine($"ÚLTIMO ALERTA/DIÁLOGO JS CAPTURADO: {ctx.UltimoAlerta}");
+            if (!string.IsNullOrWhiteSpace(ctx.UltimaSaidaTool))
+            {
+                var saidaResumida = ctx.UltimaSaidaTool.Length <= 800
+                    ? ctx.UltimaSaidaTool
+                    : ctx.UltimaSaidaTool[..800] + "...";
+                sb.AppendLine($"ÚLTIMO RETORNO DO NAVEGADOR:\n{saidaResumida}");
+            }
+
+            var snapshot = ctx.SnapshotAtual.Length <= MaxSnapshotChars
+                ? ctx.SnapshotAtual
+                : ctx.SnapshotAtual[..MaxSnapshotChars] + "\n... (snapshot truncado)";
 
             sb.AppendLine("SNAPSHOT ATUAL DA PÁGINA:");
             sb.AppendLine(snapshot);
 
             return sb.ToString();
+        }
+
+        private sealed class ContextoPromptExecucao
+        {
+            public string SnapshotAtual { get; set; } = string.Empty;
+            public string? UrlAtual { get; set; }
+            public string? TituloPaginaAtual { get; set; }
+            public string? UltimoAlerta { get; set; }
+            public string? UltimaSaidaTool { get; set; }
+            public List<string>? ResumoPassosAnteriores { get; set; }
+        }
+
+        private sealed class AuditAprovacaoResult
+        {
+            public bool Aprovado { get; set; }
+            public string? Motivo { get; set; }
         }
 
         private class DecisaoAgenteMcp
@@ -805,6 +1058,9 @@ Regras:
             public string? Element { get; set; }
             public string? Valor { get; set; }
             public bool Submit { get; set; }
+            public bool? CondicaoAtendida { get; set; }
+            public bool? CriterioAtingido { get; set; }
+            public string? EvidenciaObservada { get; set; }
             public string? Motivo { get; set; }
         }
     }

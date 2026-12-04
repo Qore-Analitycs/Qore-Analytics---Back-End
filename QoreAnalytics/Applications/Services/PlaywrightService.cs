@@ -368,7 +368,7 @@ namespace QoreAnalytics.Applications.Services
                     await ExecutarToolAsync(
                         client,
                         "browser_handle_dialog",
-                        new Dictionary<string, object?> { ["accept"] = false },
+                        new Dictionary<string, object?> { ["accept"] = true },
                         ct);
                 }
                 catch { }
