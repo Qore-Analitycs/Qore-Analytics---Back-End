@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using QoreAnalytics.Applications.Services;
 using QoreAnalytics.DTOs.AutenticacaoDto;
 using QoreAnalytics.Exceptions;
+using QoreAnalytics.Helpers;
 using QoreAnalytics.Models;
 using System.Security.Claims;
 
@@ -11,6 +12,7 @@ namespace QoreAnalytics.Controllers
 {
     [Route("api/[controller]")]
     [ApiController]
+    [Authorize]
     public class AutenticacaoController : ControllerBase
     {
         private readonly AutenticacaoService _autenticacaoService;
@@ -21,6 +23,7 @@ namespace QoreAnalytics.Controllers
         }
 
         [HttpPost("login")]
+        [AllowAnonymous]
         public ActionResult<TokenDto> Login(LoginDto loginDto)
         {
             try
@@ -43,7 +46,16 @@ namespace QoreAnalytics.Controllers
                 return Unauthorized();
 
             var me = _autenticacaoService.ObterMe(id);
-            return me is null ? NotFound() : Ok(me);
+            if (me is null) return NotFound();
+
+            if (!string.IsNullOrWhiteSpace(me.pathFoto))
+            {
+                me.pathFoto = UrlPublicaHelper.ResolverOpcional(
+                    me.pathFoto,
+                    UrlPublicaHelper.ObterBaseUrlPublica(Request));
+            }
+
+            return Ok(me);
         }
     }
 }

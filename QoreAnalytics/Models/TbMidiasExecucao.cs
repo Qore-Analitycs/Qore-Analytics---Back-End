@@ -10,14 +10,17 @@ public partial class TbMidiasExecucao
 
     public long TamanhoBytes { get; set; }
 
-	public TpTipoMidia TipoMidia { get; set; }
-	public int Id { get; set; }
+    public int Id { get; set; }
 
     public int ExecucaoTesteId { get; set; }
+
+    public TpTipoMidia TipoMidia { get; set; }
 
     public bool EstaExpurgado { get; set; }
 
     public string CaminhoArmazenamento { get; set; } = null!;
+
+    public string? ConteudoBase64 { get; set; }
 
     public virtual TbExecucoesTeste ExecucaoTeste { get; set; } = null!;
 }

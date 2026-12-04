@@ -1,4 +1,5 @@
 using NpgsqlTypes;
+using System.ComponentModel.DataAnnotations;
 
 namespace QoreAnalytics.Enums;
 
@@ -122,4 +123,11 @@ public enum TpTipoTeste
 	BORDA = 4,
 	[PgName("SEGURANCA")]
 	SEGURANCA = 5
+}
+
+public enum TpEmpresa
+{
+    [Display(Name = "Alfa Soluções")][PgName("ALFA_SOLUCOES")] ALFA_SOLUCOES = 1,
+    [Display(Name = "Beta Sistemas")][PgName("BETA_SISTEMAS")] BETA_SISTEMAS = 2,
+    [Display(Name = "Gama Tecnologia")][PgName("GAMA_TECNOLOGIA")] GAMA_TECNOLOGIA = 3
 }

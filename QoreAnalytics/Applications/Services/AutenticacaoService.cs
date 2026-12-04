@@ -1,4 +1,5 @@
-﻿using QoreAnalytics.Applications.Autentication;
+﻿using QoreAnalytics.Applications.Autenticacao;
+using QoreAnalytics.Applications.Autentication;
 using QoreAnalytics.DTOs.AutenticacaoDto;
 using QoreAnalytics.Exceptions;
 using QoreAnalytics.Interfaces;
@@ -11,11 +12,23 @@ namespace QoreAnalytics.Applications.Services
     {
         private readonly IUserRepository _userRepository;
         private readonly GeradorTokenJwt _geradorTokenJwt;
+        private readonly IAppCacheService? _cache;
 
-        public AutenticacaoService(IUserRepository userRepository, GeradorTokenJwt geradorTokenJwt)
+        public AutenticacaoService(
+            IUserRepository userRepository,
+            GeradorTokenJwt geradorTokenJwt,
+            IAppCacheService? cache = null)
         {
             _userRepository = userRepository;
             _geradorTokenJwt = geradorTokenJwt;
+            _cache = cache;
+        }
+
+        private static bool VerificarSenha(string senhaDigitada, byte[] senhaHashBanco)
+        {
+            var hashDigitado = CriptografiaUsuario.CriptografarSenha(senhaDigitada);
+
+            return hashDigitado.SequenceEqual(senhaHashBanco);
         }
 
         public TokenDto Login(LoginDto loginDto)
@@ -32,7 +45,7 @@ namespace QoreAnalytics.Applications.Services
                 throw new DomainException("Usuário inativo.");
             };
 
-            if (usuario.HashSenha != loginDto.Senha)
+            if (!CriptografiaUsuario.VerificarSenha(loginDto.Senha, usuario.HashSenha))
             {
                 throw new DomainException("Usuário ou senha incorreta.");
             }
@@ -44,6 +57,20 @@ namespace QoreAnalytics.Applications.Services
 
         public MeDto? ObterMe(Guid usuarioId)
         {
+            if (_cache == null)
+            {
+                return MontarMe(usuarioId);
+            }
+
+            return _cache.GetOrCreate(
+                CacheNamespaces.Usuarios,
+                CacheKeyBuilder.Build("me", usuarioId),
+                () => MontarMe(usuarioId),
+                shouldCache: static me => me != null);
+        }
+
+        private MeDto? MontarMe(Guid usuarioId)
+        {
             var usuario = _userRepository.ObterUsuarioPorId(usuarioId);
             if (usuario is null) return null;
 
@@ -51,7 +78,9 @@ namespace QoreAnalytics.Applications.Services
             {
                 Nome = usuario.Nome,
                 Email = usuario.Email,
-                Cargo = usuario.Perfil.Nome.ToString()
+                Cargo = usuario.Perfil.Nome.ToString(),
+                id = usuario.Id,
+                pathFoto = usuario.FotoCaminho,
             };
         }
     }

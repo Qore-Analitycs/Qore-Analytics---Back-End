@@ -1,93 +1,123 @@
-﻿using Microsoft.AspNetCore.Http;
+﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using QoreAnalytics.Applications.Conversoes;
+using QoreAnalytics.Applications.Autentication;
 using QoreAnalytics.Applications.Services;
-using QoreAnalytics.DTOs.PlanosTesteDto;
+using QoreAnalytics.DTOs.PlaywrightDto;
+using QoreAnalytics.Enums;
 using QoreAnalytics.Exceptions;
-using QoreAnalytics.Models;
+using QoreAnalytics.Interfaces;
 
 namespace QoreAnalytics.Controllers
 {
+    /// <summary>
+    /// Listagem e salvamento de roteiros/planos de teste com controle RBAC (ADMIN/QA/DEV).
+    /// </summary>
     [Route("api/[controller]")]
     [ApiController]
+    [Authorize]
     public class PlanosTesteController : ControllerBase
     {
-        private readonly PlanosTesteService _service;
-        public PlanosTesteController(PlanosTesteService service)
+        private readonly ExecucaoOrquestradorService _orquestrador;
+        private readonly IProjetoAcessoService? _acessoService;
+
+        public PlanosTesteController(
+            ExecucaoOrquestradorService orquestrador,
+            IProjetoAcessoService? acessoService = null)
         {
-            _service = service;
+            _orquestrador = orquestrador;
+            _acessoService = acessoService;
         }
-        // GET: api/PlanosTeste
+
+        // GET: api/PlanosTeste?projetoId=2&usuarioId=
         [HttpGet]
-        public ActionResult<List<LerPlanosTesteDto>> Listar()
-        {
-            var planos = _service.Listar();
-            return Ok(planos);
-        }
-        // GET: api/PlanosTeste/{id}
-        [HttpGet("{id}")]
-        public ActionResult<LerPlanosTesteDto> ObterPorId(int id)
+        public async Task<ActionResult<List<PlanoListAllDto>>> Listar(
+            [FromQuery] int? projetoId = null,
+            [FromQuery] Guid? usuarioId = null,
+            CancellationToken ct = default)
         {
             try
             {
-                var plano = _service.ObterPorId(id);
+                var escopo = _acessoService != null
+                    ? await _acessoService.ResolverEscopoAsync(User, usuarioId ?? HttpContextCallerHelper.ExtrairUsuarioFallback(Request), ct)
+                    : null;
+
+                var planos = await _orquestrador.ListarPlanosAsync(projetoId, escopo, ct);
+                return Ok(planos);
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new { mensagem = ex.Message });
+            }
+        }
+
+        // GET: api/PlanosTeste/{id}?usuarioId=
+        [HttpGet("{id}")]
+        public async Task<ActionResult<PlanoListAllDto>> ObterPorId(
+            int id,
+            [FromQuery] Guid? usuarioId = null,
+            CancellationToken ct = default)
+        {
+            try
+            {
+                var escopo = _acessoService != null
+                    ? await _acessoService.ResolverEscopoAsync(User, usuarioId ?? HttpContextCallerHelper.ExtrairUsuarioFallback(Request), ct)
+                    : null;
+
+                var plano = await _orquestrador.ObterPlanoAsync(id, ct);
+                if (plano == null)
+                {
+                    return NotFound(new { mensagem = $"Plano de teste com ID {id} não foi encontrado." });
+                }
+
+                if (escopo != null)
+                {
+                    _acessoService!.GarantirAcessoExecucao(
+                        escopo,
+                        plano.CriadoPor?.Id,
+                        plano.CriadoPor?.Id,
+                        plano.AssignedDevs.Select(d => d.Id));
+                }
+
                 return Ok(plano);
             }
-            catch (DomainException ex)
+            catch (UnauthorizedAccessException ex)
             {
-                return NotFound(new { mensagem = ex.Message });
+                return StatusCode(StatusCodes.Status403Forbidden, new { mensagem = ex.Message });
             }
         }
-        // POST: api/PlanosTeste
-        [HttpPost]
-        public ActionResult<LerPlanosTesteDto> Criar([FromBody] CriarPlanosTesteDto dto)
+
+        // POST: api/PlanosTeste/salvar
+        // Atende ao botão secundário "Salvar Roteiro" (permitido somente a ADMIN/QA; QA deve informar 'assignedDevs')
+        [HttpPost("salvar")]
+        [Authorize(Roles = "ADMIN,QA")]
+        [ExigirPerfis(TpPerfilUsuario.ADMIN, TpPerfilUsuario.QA)]
+        public async Task<ActionResult<PlanoListAllDto>> SalvarRoteiro(
+            [FromBody] SalvarRoteiroRequest request,
+            CancellationToken ct = default)
         {
-            if (!ModelState.IsValid)
-            {
-                return BadRequest(ModelState);
-            }
             try
             {
-                var novoPlano = _service.Adicionar(dto);
-                return CreatedAtAction(nameof(ObterPorId), new { id = novoPlano.Id }, novoPlano);
+                var caller = HttpContextCallerHelper.ExtrairContextoCaller(HttpContext, request?.UsuarioId);
+                var salvo = await _orquestrador.SalvarRoteiroAsync(request!, caller, ct);
+                return CreatedAtAction(nameof(ObterPorId), new { id = salvo.Id }, salvo);
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new { mensagem = ex.Message });
+            }
+            catch (SiteIndevidoException ex)
+            {
+                return BadRequest(new { alertaSiteIndevido = true, categoriaRisco = ex.Categoria, valido = false, mensagem = ex.Message });
             }
             catch (DomainException ex)
             {
                 return BadRequest(new { mensagem = ex.Message });
             }
-        }
-        // PUT: api/PlanosTeste/{id}
-        [HttpPut("{id}")]
-        public ActionResult<LerPlanosTesteDto> Atualizar(int id, [FromBody] AtuaizarPlanosTesteDto dto)
-        {
-            if (!ModelState.IsValid)
-            {
-                return BadRequest(ModelState);
-            }
-            try
-            {
-                var planoAtualizado = _service.Atualizar(id, dto);
-                return Ok(planoAtualizado);
-            }
-            catch (DomainException ex)
-            {
-                return NotFound(new { mensagem = ex.Message });
-            }
-        }
-        // DELETE: api/PlanosTeste/{id}
-        [HttpDelete("{id}")]
-        public IActionResult Remover(int id)
-        {
-            try
-            {
-                _service.Remover(id);
-                return NoContent();
-            }
-            catch (DomainException ex)
+            catch (KeyNotFoundException ex)
             {
                 return NotFound(new { mensagem = ex.Message });
             }
         }
     }
 }
-

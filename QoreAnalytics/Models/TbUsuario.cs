@@ -1,3 +1,4 @@
+﻿using QoreAnalytics.Enums;
 using System;
 using System.Collections.Generic;
 
@@ -15,17 +16,29 @@ public partial class TbUsuario
 
     public string Email { get; set; } = null!;
 
-    public string HashSenha { get; set; } = null!;
+    public short PerfilId { get; set; }
 
-    public short? PerfilId { get; set; }
+    public string? FotoCaminho { get; set; }
 
-    public virtual TbPerfi? Perfil { get; set; }
+    public byte[] HashSenha { get; set; } = null!;
+
+    public virtual TbPerfi Perfil { get; set; } = null!;
 
     public virtual ICollection<TbAvaliacoesDod> TbAvaliacoesDods { get; set; } = new List<TbAvaliacoesDod>();
 
+    public virtual ICollection<TbExecucoesDev> TbExecucoesDevs { get; set; } = new List<TbExecucoesDev>();
+
+    public virtual ICollection<TbExecucoesTeste> TbExecucoesTestes { get; set; } = new List<TbExecucoesTeste>();
+
+    public virtual ICollection<TbLogsAuditorium> TbLogsAuditoria { get; set; } = new List<TbLogsAuditorium>();
+
     public virtual ICollection<TbLogsAutoCura> TbLogsAutoCuras { get; set; } = new List<TbLogsAutoCura>();
 
-    public virtual ICollection<TbTokensAtualizacao> TbTokensAtualizacaos { get; set; } = new List<TbTokensAtualizacao>();
+    public virtual ICollection<TbPlanosDev> TbPlanosDevs { get; set; } = new List<TbPlanosDev>();
 
-    public virtual ICollection<TbProjeto> Projetos { get; set; } = new List<TbProjeto>();
+    public virtual ICollection<TbPlanosTeste> TbPlanosTestes { get; set; } = new List<TbPlanosTeste>();
+
+    public virtual ICollection<TbProjetosUsuario> TbProjetosUsuarios { get; set; } = new List<TbProjetosUsuario>();
+
+    public virtual ICollection<TbTokensAtualizacao> TbTokensAtualizacaos { get; set; } = new List<TbTokensAtualizacao>();
 }

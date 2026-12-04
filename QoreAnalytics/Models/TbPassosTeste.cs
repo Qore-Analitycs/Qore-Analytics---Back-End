@@ -10,8 +10,9 @@ public partial class TbPassosTeste
 
     public int PlanoTesteId { get; set; }
 
-	public TpTipoTeste TipoTeste { get; set; }
-	public short NumeroPasso { get; set; }
+    public TpTipoTeste TipoTeste { get; set; }
+
+    public short NumeroPasso { get; set; }
 
     public bool EhSeletorEstrito { get; set; }
 

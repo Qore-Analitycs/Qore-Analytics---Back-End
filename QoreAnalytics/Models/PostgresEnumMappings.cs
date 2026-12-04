@@ -9,9 +9,10 @@ namespace QoreAnalytics.Models;
 public static class PostgresEnumMappings
 {
     // 1. Mapeamento no NpgsqlDataSourceBuilder (ADO.NET)
+    private static readonly INpgsqlNameTranslator translator = new NpgsqlNullNameTranslator();
     public static NpgsqlDataSourceBuilder MapearEnumsPostgres(this NpgsqlDataSourceBuilder builder)
     {
-        var translator = new NpgsqlNullNameTranslator();
+        //var translator = new NpgsqlNullNameTranslator();
 
         builder.MapEnum<TpCamadaArquitetural>("tp_camada_arquitetural", translator);
         builder.MapEnum<TpDecisaoDod>("tp_decisao_dod", translator);
@@ -23,6 +24,7 @@ public static class PostgresEnumMappings
         builder.MapEnum<TpTipoAlteracaoGit>("tp_tipo_alteracao_git", translator);
         builder.MapEnum<TpTipoMidia>("tp_tipo_midia", translator);
         builder.MapEnum<TpTipoTeste>("tp_tipo_teste", translator);
+        builder.MapEnum<TpEmpresa>("tp_empresa", translator);
 
         return builder;
     }
@@ -30,7 +32,7 @@ public static class PostgresEnumMappings
     // 2. Mapeamento no NpgsqlDbContextOptionsBuilder (EF Core TypeMappingSource)
     public static NpgsqlDbContextOptionsBuilder MapearEnumsPostgres(this NpgsqlDbContextOptionsBuilder builder)
     {
-        var translator = new NpgsqlNullNameTranslator();
+        //var translator = new NpgsqlNullNameTranslator();
 
         builder.MapEnum<TpCamadaArquitetural>("tp_camada_arquitetural", "public", translator);
         builder.MapEnum<TpDecisaoDod>("tp_decisao_dod", "public", translator);
@@ -42,6 +44,7 @@ public static class PostgresEnumMappings
         builder.MapEnum<TpTipoAlteracaoGit>("tp_tipo_alteracao_git", "public", translator);
         builder.MapEnum<TpTipoMidia>("tp_tipo_midia", "public", translator);
         builder.MapEnum<TpTipoTeste>("tp_tipo_teste", "public", translator);
+        builder.MapEnum<TpEmpresa>("tp_empresa", "public", translator);
 
         return builder;
     }
@@ -49,7 +52,7 @@ public static class PostgresEnumMappings
     // 3. Mapeamento no ModelBuilder (EF Core Metadata)
     public static void MapearEnumsPostgres(this ModelBuilder modelBuilder)
     {
-        var translator = new NpgsqlNullNameTranslator();
+        //var translator = new NpgsqlNullNameTranslator();
 
         modelBuilder.HasPostgresEnum<TpCamadaArquitetural>("public", "tp_camada_arquitetural", translator);
         modelBuilder.HasPostgresEnum<TpDecisaoDod>("public", "tp_decisao_dod", translator);
@@ -61,5 +64,6 @@ public static class PostgresEnumMappings
         modelBuilder.HasPostgresEnum<TpTipoAlteracaoGit>("public", "tp_tipo_alteracao_git", translator);
         modelBuilder.HasPostgresEnum<TpTipoMidia>("public", "tp_tipo_midia", translator);
         modelBuilder.HasPostgresEnum<TpTipoTeste>("public", "tp_tipo_teste", translator);
+        modelBuilder.HasPostgresEnum<TpEmpresa>("public", "tp_empresa", translator);
     }
 }

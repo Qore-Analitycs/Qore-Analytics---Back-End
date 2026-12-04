@@ -10,12 +10,13 @@ public partial class TbPassosExecucao
 
     public int ExecucaoTesteId { get; set; }
 
-	public TpStatusPasso StatusPasso { get; set; }
-	public int? PassoTesteId { get; set; }
+    public int? PassoTesteId { get; set; }
 
     public int DuracaoMs { get; set; }
 
     public int TimestampRelativoMs { get; set; }
+
+    public TpStatusPasso StatusPasso { get; set; } = TpStatusPasso.PENDENTE;
 
     public short NumeroPasso { get; set; }
 

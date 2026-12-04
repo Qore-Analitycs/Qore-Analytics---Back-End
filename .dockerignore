@@ -1,0 +1,31 @@
+# VCS & IDE
+.git/
+.github/
+.vs/
+.vscode/
+.idea/
+
+# Build & Publish artifacts
+**/bin/
+**/obj/
+**/publish/
+**/[Tt]est[Rr]esult*/
+*.user
+*.suo
+*.log
+logs/
+
+# Secrets, local config & database dumps (nunca embutir na imagem Docker)
+.env
+.env.*
+secrets.json
+QoreAnalytics/appsettings.json
+QoreAnalytics/appsettings.*.json
+*.sql
+*.db
+*.sqlite
+*.sqlite3
+
+# Runtime generated media (evidências e uploads devem ir em volume persistente em produção)
+QoreAnalytics/wwwroot/evidencias/
+QoreAnalytics/uploads/

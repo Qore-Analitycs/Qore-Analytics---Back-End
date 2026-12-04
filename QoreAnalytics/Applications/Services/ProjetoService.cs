@@ -1,5 +1,10 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using QoreAnalytics.Applications.Conversoes;
+using QoreAnalytics.DTOs.PaginadoDto;
 using QoreAnalytics.DTOs.ProjetoDTO;
+using QoreAnalytics.Enums;
 using QoreAnalytics.Exceptions;
 using QoreAnalytics.Interfaces;
 using QoreAnalytics.Models;
@@ -9,64 +14,226 @@ namespace QoreAnalytics.Applications.Services
     public class ProjetoService
     {
         private readonly IProjetoRepository _projetoRepository;
+        private readonly IEmpresaRepository _empresaRepository;
+        private readonly ExecucaoAoVivoStore? _liveStore;
+        private readonly IAppCacheService? _cache;
+        private readonly ISegurancaSiteService? _segurancaSite;
 
-        public ProjetoService(IProjetoRepository projetoRepository)
+        public ProjetoService(
+            IProjetoRepository projetoRepository,
+            IEmpresaRepository empresaRepository,
+            ExecucaoAoVivoStore? liveStore = null,
+            IAppCacheService? cache = null,
+            ISegurancaSiteService? segurancaSite = null)
         {
             _projetoRepository = projetoRepository;
+            _empresaRepository = empresaRepository;
+            _liveStore = liveStore;
+            _cache = cache;
+            _segurancaSite = segurancaSite;
         }
 
-        public List<LerProjetosDTO> Listar()
+        public PaginadoDto<LerProjetosDTO> Listar(
+            string? nome = null,
+            string? empresa = null,
+            int? empresaId = null,
+            bool? status = null,
+            int? pagina = null,
+            int? tamanhoPagina = null,
+            IReadOnlyList<int>? projetosPermitidos = null)
         {
-            List<TbProjeto> listaBanco = _projetoRepository.Listar();
-            return listaBanco.Select(ProjetoParaDTO.ConverterParaDto).ToList();
-        }
+            int paginaAtual = Math.Max(pagina ?? 1, 1);
+            int tamanho = Math.Clamp(tamanhoPagina ?? 10, 1, 100);
 
-        public LerProjetosDTO ObterPorId(int id)
-        {
-            TbProjeto? projeto = _projetoRepository.ObterPorId(id);
-            if (projeto == null)
+            if (_cache == null || TemExecucaoAoVivoParaFiltro(projetosPermitidos))
             {
-                throw new KeyNotFoundException($"Projeto com ID {id} não foi encontrado.");
+                return CarregarProjetosPaginados(nome, empresa, empresaId, status, paginaAtual, tamanho, projetosPermitidos);
             }
 
-            return ProjetoParaDTO.ConverterParaDto(projeto);
+            var key = CacheKeyBuilder.Build(
+                "list",
+                nome,
+                empresa,
+                empresaId > 0 ? empresaId : null,
+                status,
+                paginaAtual,
+                tamanho,
+                FormatarPermitidos(projetosPermitidos));
+
+            return _cache.GetOrCreate(
+                CacheNamespaces.Projetos,
+                key,
+                () => CarregarProjetosPaginados(nome, empresa, empresaId, status, paginaAtual, tamanho, projetosPermitidos));
+        }
+
+        private PaginadoDto<LerProjetosDTO> CarregarProjetosPaginados(
+            string? nome,
+            string? empresa,
+            int? empresaId,
+            bool? status,
+            int paginaAtual,
+            int tamanho,
+            IReadOnlyList<int>? projetosPermitidos)
+        {
+            // resolve o filtro de empresa para um id (o filtro roda no banco)
+            int? empresaFiltroId = empresaId > 0 ? empresaId : null;
+
+            if (empresaFiltroId == null && !string.IsNullOrWhiteSpace(empresa))
+            {
+                var empFiltro = _empresaRepository.ObterPorReferencia(empresa);
+                empresaFiltroId = empFiltro?.Id ?? -1; // -1: empresa não existe, não casa com nenhum projeto
+            }
+
+            var (listaBanco, total) = _projetoRepository.Listar(
+                nome,
+                empresaFiltroId,
+                status,
+                paginaAtual,
+                tamanho,
+                projetosPermitidos);
+
+            // metadados e telemetria só dos itens da página
+            var metadados = _projetoRepository.ObterMetadadosProjetos(listaBanco);
+            var telemetrias = _projetoRepository.ObterTelemetriaProjetos(listaBanco);
+            var empresasPorId = _empresaRepository.Listar().ToDictionary(e => e.Id);
+
+            var itens = listaBanco.Select(p =>
+            {
+                var (empId, empNomeMeta, ativo) = metadados.TryGetValue(p.Id, out var m)
+                    ? m
+                    : ((int)Enums.TpEmpresa.ALFA_SOLUCOES, null, true);
+
+                var empNome = empresasPorId.TryGetValue(empId, out var empReg)
+                    ? empReg.Nome
+                    : empNomeMeta;
+
+                telemetrias.TryGetValue(p.Id, out var telemetria);
+                telemetria = EnriquecerTelemetriaComLive(p.Id, telemetria);
+
+                return ProjetoParaDTO.ConverterParaDto(p, empId, empNome, ativo, telemetria);
+            }).ToList();
+
+            return new PaginadoDto<LerProjetosDTO>
+            {
+                TotalItens = total,
+                Itens = itens
+            };
+        }
+        public LerProjetosDTO ObterPorId(int id)
+        {
+            if (_cache == null || TemExecucaoAoVivoParaProjeto(id))
+            {
+                TbProjeto projeto = ObterProjetoOuFalhar(id);
+                return ConverterProjetoComEmpresa(projeto);
+            }
+
+            return _cache.GetOrCreate(
+                CacheNamespaces.Projetos,
+                CacheKeyBuilder.Build("by-id", id),
+                () =>
+                {
+                    TbProjeto projeto = ObterProjetoOuFalhar(id);
+                    return ConverterProjetoComEmpresa(projeto);
+                });
         }
 
         public LerProjetosDTO Adicionar(CriarProjetoDTO dto)
         {
-            ValidarDadosBasicos(dto.Nome, dto.UrlAlvo, dto.UrlSwagger, null);
-            List<TbUsuario> usuariosVinculados = ValidarEObterUsuarios(dto.UsuariosIds);
+            ValidarNome(dto.Nome, null);
+            List<TbUsuario> usuariosVinculados = ValidarEObterUsuarios(dto.UsuariosIds, null);
+            EmpresaRegistro empresa = ResolverEmpresaObrigatoria(dto.Empresa, dto.EmpresaId);
+
+            var urlAlvoLimpa = !string.IsNullOrWhiteSpace(dto.UrlAlvo) &&
+                               !dto.UrlAlvo.Trim().Equals("string", StringComparison.OrdinalIgnoreCase)
+                ? dto.UrlAlvo.Trim()
+                : string.Empty;
+
+            if (!string.IsNullOrWhiteSpace(urlAlvoLimpa))
+            {
+                _segurancaSite?.ValidarSiteAntesDeAcessarSync(urlAlvoLimpa, dto.Nome);
+            }
 
             TbProjeto novoProjeto = new TbProjeto
             {
                 Nome = dto.Nome.Trim(),
                 CriadoEm = DateTime.UtcNow,
-                UrlAlvo = dto.UrlAlvo.Trim(),
-                UrlSwagger = string.IsNullOrWhiteSpace(dto.UrlSwagger) ? null : dto.UrlSwagger.Trim(),
+                UrlAlvo = urlAlvoLimpa,
+                UrlSwagger = null,
+                EmpresaId = empresa.Id,
+                Ativo = true,
                 Usuarios = usuariosVinculados
             };
 
             _projetoRepository.Adicionar(novoProjeto);
+            InvalidarCachesProjeto();
 
-            return ProjetoParaDTO.ConverterParaDto(novoProjeto);
+            return ProjetoParaDTO.ConverterParaDto(novoProjeto, empresa.Id, empresa.Nome, ativo: true);
         }
 
         public LerProjetosDTO Atualizar(int id, AtualizarProjetoDTO dto)
         {
-            TbProjeto? projetoBanco = _projetoRepository.ObterPorId(id);
-            if (projetoBanco == null)
+            TbProjeto projetoBanco = ObterProjetoOuFalhar(id);
+            ValidarNome(dto.Nome, id);
+
+            var metaAtual = _projetoRepository.ObterMetadadosProjeto(projetoBanco);
+
+            if (dto.UsuariosIds != null)
             {
-                throw new KeyNotFoundException($"Projeto com ID {id} não foi encontrado.");
+                List<TbUsuario> usuariosVinculados = ValidarEObterUsuarios(dto.UsuariosIds, id);
+                projetoBanco.Usuarios.Clear();
+                foreach (var usuario in usuariosVinculados)
+                {
+                    projetoBanco.Usuarios.Add(usuario);
+                }
             }
 
-            ValidarDadosBasicos(dto.Nome, dto.UrlAlvo, dto.UrlSwagger, id);
-            List<TbUsuario> usuariosVinculados = ValidarEObterUsuarios(dto.UsuariosIds);
+            EmpresaRegistro? empresaInformada = ResolverEmpresaOpcional(dto.Empresa, dto.EmpresaId);
+            int novaEmpresaId = empresaInformada?.Id ?? metaAtual.EmpresaId;
+            string novaEmpresaNome = empresaInformada?.Nome
+                ?? _empresaRepository.ObterPorId(metaAtual.EmpresaId)?.Nome
+                ?? metaAtual.EmpresaNome
+                ?? Enums.TpEmpresa.ALFA_SOLUCOES.NomeExibicao();
+            bool novoAtivo = dto.Ativo ?? metaAtual.Ativo;
 
             projetoBanco.Nome = dto.Nome.Trim();
-            projetoBanco.UrlAlvo = dto.UrlAlvo.Trim();
-            projetoBanco.UrlSwagger = string.IsNullOrWhiteSpace(dto.UrlSwagger) ? null : dto.UrlSwagger.Trim();
+            if (!string.IsNullOrWhiteSpace(dto.UrlAlvo) &&
+                !dto.UrlAlvo.Trim().Equals("string", StringComparison.OrdinalIgnoreCase))
+            {
+                var novaUrl = dto.UrlAlvo.Trim();
+                _segurancaSite?.ValidarSiteAntesDeAcessarSync(novaUrl, dto.Nome);
+                projetoBanco.UrlAlvo = novaUrl;
+            }
+            else
+            {
+                projetoBanco.UrlAlvo ??= string.Empty;
+            }
+            projetoBanco.EmpresaId = novaEmpresaId;
+            projetoBanco.Ativo = novoAtivo;
 
-            // Atualiza os usuários associados (relacionamento N:N)
+            _projetoRepository.Atualizar(projetoBanco);
+            InvalidarCachesProjeto();
+
+            return ProjetoParaDTO.ConverterParaDto(projetoBanco, novaEmpresaId, novaEmpresaNome, novoAtivo);
+        }
+
+        public LerProjetosDTO AlterarStatus(int id, bool ativo)
+        {
+            TbProjeto projetoBanco = ObterProjetoOuFalhar(id);
+            var meta = _projetoRepository.ObterMetadadosProjeto(projetoBanco);
+            var empNome = _empresaRepository.ObterPorId(meta.EmpresaId)?.Nome
+                ?? meta.EmpresaNome
+                ?? Enums.TpEmpresa.ALFA_SOLUCOES.NomeExibicao();
+
+            _projetoRepository.SalvarMetadadosProjeto(projetoBanco.Id, meta.EmpresaId, empNome, ativo);
+            InvalidarCachesProjeto();
+            return ProjetoParaDTO.ConverterParaDto(projetoBanco, meta.EmpresaId, empNome, ativo);
+        }
+
+        public LerProjetosDTO DefinirUsuarios(int id, List<Guid>? usuariosIds)
+        {
+            TbProjeto projetoBanco = ObterProjetoOuFalhar(id);
+            List<TbUsuario> usuariosVinculados = ValidarEObterUsuarios(usuariosIds, id);
+
             projetoBanco.Usuarios.Clear();
             foreach (var usuario in usuariosVinculados)
             {
@@ -74,23 +241,119 @@ namespace QoreAnalytics.Applications.Services
             }
 
             _projetoRepository.Atualizar(projetoBanco);
+            InvalidarCachesProjeto();
+            return ConverterProjetoComEmpresa(projetoBanco);
+        }
 
-            return ProjetoParaDTO.ConverterParaDto(projetoBanco);
+        public LerProjetosDTO AdicionarUsuario(int id, Guid usuarioId)
+        {
+            TbProjeto projetoBanco = ObterProjetoOuFalhar(id);
+            var usuario = ValidarEObterUsuarios(new List<Guid> { usuarioId }, id).First();
+
+            if (!projetoBanco.Usuarios.Any(u => u.Id == usuario.Id))
+            {
+                projetoBanco.Usuarios.Add(usuario);
+                _projetoRepository.Atualizar(projetoBanco);
+                InvalidarCachesProjeto();
+            }
+
+            return ConverterProjetoComEmpresa(projetoBanco);
+        }
+
+        public LerProjetosDTO RemoverUsuario(int id, Guid usuarioId)
+        {
+            TbProjeto projetoBanco = ObterProjetoOuFalhar(id);
+            var existente = projetoBanco.Usuarios.FirstOrDefault(u => u.Id == usuarioId);
+
+            if (existente != null)
+            {
+                projetoBanco.Usuarios.Remove(existente);
+                _projetoRepository.Atualizar(projetoBanco);
+                InvalidarCachesProjeto();
+            }
+
+            return ConverterProjetoComEmpresa(projetoBanco);
         }
 
         public void Remover(int id)
         {
-            TbProjeto? projetoBanco = _projetoRepository.ObterPorId(id);
-            if (projetoBanco == null)
-            {
-                throw new KeyNotFoundException($"Projeto com ID {id} não foi encontrado.");
-            }
-
+            TbProjeto projetoBanco = ObterProjetoOuFalhar(id);
             _projetoRepository.Remover(projetoBanco);
+            InvalidarCachesProjeto();
         }
 
+        private TbProjeto ObterProjetoOuFalhar(int id)
+        {
+            return _projetoRepository.ObterPorId(id)
+                ?? throw new KeyNotFoundException($"Projeto com ID {id} não foi encontrado.");
+        }
 
-        private void ValidarDadosBasicos(string nome, string urlAlvo, string? urlSwagger, int? idProjetoAtual)
+        private LerProjetosDTO ConverterProjetoComEmpresa(TbProjeto projeto)
+        {
+            var meta = _projetoRepository.ObterMetadadosProjeto(projeto);
+            var nomeEmpresa = _empresaRepository.ObterPorId(meta.EmpresaId)?.Nome ?? meta.EmpresaNome;
+            var telemetrias = _projetoRepository.ObterTelemetriaProjetos(new[] { projeto });
+            telemetrias.TryGetValue(projeto.Id, out var telemetria);
+            telemetria = EnriquecerTelemetriaComLive(projeto.Id, telemetria);
+            return ProjetoParaDTO.ConverterParaDto(projeto, meta.EmpresaId, nomeEmpresa, meta.Ativo, telemetria);
+        }
+
+        private ProjetoTelemetriaRegistro? EnriquecerTelemetriaComLive(
+            int projetoId,
+            ProjetoTelemetriaRegistro? telemetria)
+        {
+            if (_liveStore == null) return telemetria;
+
+            var emExecucao = _liveStore.ListarSnapshots().Any(s =>
+                s.ProjetoId == projetoId &&
+                (string.Equals(s.StatusGeral, "Executando", StringComparison.OrdinalIgnoreCase) ||
+                 string.Equals(s.StatusGeral, "Pendente", StringComparison.OrdinalIgnoreCase)));
+
+            if (!emExecucao) return telemetria;
+
+            telemetria ??= new ProjetoTelemetriaRegistro { ProjetoId = projetoId };
+            telemetria.EmExecucao = true;
+            telemetria.BadgeStatus = "Operacional";
+            telemetria.NivelSaude = "azul";
+            return telemetria;
+        }
+
+        private bool TemExecucaoAoVivoParaProjeto(int projetoId) =>
+            _liveStore != null && _liveStore.ListarSnapshots().Any(s =>
+                s.ProjetoId == projetoId &&
+                (string.Equals(s.StatusGeral, "Executando", StringComparison.OrdinalIgnoreCase) ||
+                 string.Equals(s.StatusGeral, "Pendente", StringComparison.OrdinalIgnoreCase)));
+
+        private bool TemExecucaoAoVivoParaFiltro(IReadOnlyList<int>? projetosPermitidos)
+        {
+            if (_liveStore == null) return false;
+            var permitidosSet = projetosPermitidos?.ToHashSet();
+
+            return _liveStore.ListarSnapshots().Any(s =>
+                (string.Equals(s.StatusGeral, "Executando", StringComparison.OrdinalIgnoreCase) ||
+                 string.Equals(s.StatusGeral, "Pendente", StringComparison.OrdinalIgnoreCase)) &&
+                (permitidosSet == null || (s.ProjetoId.HasValue && permitidosSet.Contains(s.ProjetoId.Value))));
+        }
+
+        private static string FormatarPermitidos(IReadOnlyList<int>? projetosPermitidos)
+        {
+            if (projetosPermitidos == null) return "all";
+            if (projetosPermitidos.Count == 0) return "none";
+            return string.Join(",", projetosPermitidos.Distinct().OrderBy(x => x));
+        }
+
+        private void InvalidarCachesProjeto() =>
+            _cache?.InvalidateNamespace(
+                CacheNamespaces.Projetos,
+                CacheNamespaces.Empresas,
+                CacheNamespaces.Dashboard,
+                CacheNamespaces.Usuarios,
+                CacheNamespaces.Planos,
+                CacheNamespaces.Execucoes,
+                CacheNamespaces.Historico,
+                CacheNamespaces.Relatorios);
+
+        private void ValidarNome(string nome, int? idProjetoAtual)
         {
             if (string.IsNullOrWhiteSpace(nome) || nome.Trim().Length < 2 || nome.Trim().Length > 150)
             {
@@ -101,36 +364,39 @@ namespace QoreAnalytics.Applications.Services
             {
                 throw new DomainException($"Já existe um projeto cadastrado com o nome '{nome.Trim()}'.");
             }
-
-            if (!ValidarUrl(urlAlvo))
-            {
-                throw new DomainException("A URL Alvo informada não é válida. Exemplo: https://meuapp.com");
-            }
-
-            if (urlAlvo.Trim().Length > 300)
-            {
-                throw new DomainException("A URL Alvo não pode exceder 300 caracteres.");
-            }
-
-            if (!string.IsNullOrWhiteSpace(urlSwagger))
-            {
-                if (!ValidarUrl(urlSwagger))
-                {
-                    throw new DomainException("A URL Swagger informada não é válida. Exemplo: https://meuapp.com/swagger");
-                }
-
-                if (urlSwagger.Trim().Length > 300)
-                {
-                    throw new DomainException("A URL Swagger não pode exceder 300 caracteres.");
-                }
-            }
         }
 
-        private List<TbUsuario> ValidarEObterUsuarios(List<Guid>? usuariosIds)
+        private EmpresaRegistro ResolverEmpresaObrigatoria(string? empresa, int? empresaId)
         {
-            if (usuariosIds == null || !usuariosIds.Any())
+            var resolvida = ResolverEmpresaOpcional(empresa, empresaId);
+            if (resolvida != null)
+                return resolvida;
+
+            throw new DomainException("Todo projeto deve estar atribuído a uma empresa válida. Informe 'empresaId' ou 'empresa'.");
+        }
+
+        private EmpresaRegistro? ResolverEmpresaOpcional(string? empresa, int? empresaId)
+        {
+            if (empresaId.HasValue && empresaId.Value > 0)
             {
-                throw new DomainException("O projeto deve estar vinculado a pelo menos um usuário.");
+                return _empresaRepository.ObterPorId(empresaId.Value)
+                    ?? throw new DomainException($"Empresa com ID {empresaId.Value} não foi encontrada.");
+            }
+
+            if (!string.IsNullOrWhiteSpace(empresa))
+            {
+                return _empresaRepository.ObterPorReferencia(empresa)
+                    ?? throw new DomainException($"Empresa '{empresa.Trim()}' não foi encontrada.");
+            }
+
+            return null;
+        }
+
+        private List<TbUsuario> ValidarEObterUsuarios(List<Guid>? usuariosIds, int? projetoIdAtual = null)
+        {
+            if (usuariosIds == null || usuariosIds.Count == 0)
+            {
+                return new List<TbUsuario>();
             }
 
             var idsDistintos = usuariosIds.Distinct().ToList();
@@ -142,14 +408,18 @@ namespace QoreAnalytics.Applications.Services
                 throw new DomainException($"Os seguintes usuários não foram encontrados ou estão inativos: {string.Join(", ", idsNaoEncontrados)}");
             }
 
+            var vinculosExistentes = _projetoRepository.ObterVinculosDeUsuarios(idsDistintos);
+            var conflito = vinculosExistentes.FirstOrDefault(v =>
+                v.Usuario?.Perfil?.Nome == TpPerfilUsuario.DEV
+                && (!projetoIdAtual.HasValue || v.ProjetoId != projetoIdAtual.Value));
+            if (conflito != null)
+            {
+                var nomeUsuario = conflito.Usuario?.Nome ?? conflito.UsuarioId.ToString();
+                var nomeProjeto = conflito.Projeto?.Nome ?? $"#{conflito.ProjetoId}";
+                throw new DomainException($"O usuário DEV '{nomeUsuario}' já está vinculado ao projeto '{nomeProjeto}'. Usuários DEV só podem pertencer a um único projeto (QA e ADMIN podem estar em vários projetos).");
+            }
+
             return usuariosEncontrados;
         }
-
-        private static bool ValidarUrl(string url)
-        {
-            return Uri.TryCreate(url.Trim(), UriKind.Absolute, out var uriResult)
-                   && (uriResult.Scheme == Uri.UriSchemeHttp || uriResult.Scheme == Uri.UriSchemeHttps);
-        }
-
     }
 }
