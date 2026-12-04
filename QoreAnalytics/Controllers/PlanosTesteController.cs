@@ -42,6 +42,11 @@ namespace QoreAnalytics.Controllers
                     ? await _acessoService.ResolverEscopoAsync(User, usuarioId ?? HttpContextCallerHelper.ExtrairUsuarioFallback(Request), ct)
                     : null;
 
+                if (projetoId is > 0 && escopo != null && !escopo.AcessoIrrestrito)
+                {
+                    _acessoService!.GarantirAcessoProjeto(escopo, projetoId);
+                }
+
                 var planos = await _orquestrador.ListarPlanosAsync(projetoId, escopo, ct);
                 return Ok(planos);
             }
@@ -90,7 +95,6 @@ namespace QoreAnalytics.Controllers
         // POST: api/PlanosTeste/salvar
         // Atende ao botão secundário "Salvar Roteiro" (permitido somente a ADMIN/QA; QA deve informar 'assignedDevs')
         [HttpPost("salvar")]
-        [Authorize(Roles = "ADMIN,QA")]
         [ExigirPerfis(TpPerfilUsuario.ADMIN, TpPerfilUsuario.QA)]
         public async Task<ActionResult<PlanoListAllDto>> SalvarRoteiro(
             [FromBody] SalvarRoteiroRequest request,

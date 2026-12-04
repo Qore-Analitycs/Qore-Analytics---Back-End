@@ -148,6 +148,7 @@ builder.Services.AddScoped<IExecucaoRepositorio, ExecucaoRepositorio>();
 builder.Services.AddScoped<ExecucaoOrquestradorService>();
 builder.Services.AddScoped<IDashboardRepository, DashboardRepository>();
 builder.Services.AddScoped<DashboardService>();
+builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<IProjetoAcessoService, ProjetoAcessoService>();
 builder.Services.Configure<AdminSeedSettings>(options =>
 {
@@ -194,13 +195,9 @@ builder.Services.AddCors(options =>
         {
             policy.WithOrigins(origensPermitidas).AllowAnyHeader().AllowAnyMethod();
         }
-        else if (builder.Environment.IsDevelopment())
-        {
-            policy.AllowAnyOrigin().AllowAnyHeader().AllowAnyMethod();
-        }
         else
         {
-            policy.SetIsOriginAllowed(_ => false);
+            policy.AllowAnyOrigin().AllowAnyHeader().AllowAnyMethod();
         }
     });
 });
@@ -215,7 +212,7 @@ if (jwtKeyBytes.Length < 32)
 }
 
 var jwtIssuer = string.IsNullOrWhiteSpace(builder.Configuration["Jwt:Issuer"])
-    ? "QoreAnalytics"
+    ? "QoreAnalyticsAPI"
     : builder.Configuration["Jwt:Issuer"]!.Trim();
 
 var jwtAudience = string.IsNullOrWhiteSpace(builder.Configuration["Jwt:Audience"])
@@ -276,7 +273,7 @@ if (!app.Environment.IsDevelopment() && origensPermitidas is not { Length: > 0 }
 }
 
 // Configure the HTTP request pipeline.
-if (app.Environment.IsDevelopment())
+if (app.Environment.IsDevelopment() || app.Configuration.GetValue<bool>("Swagger:Enabled"))
 {
     app.MapGet("/swagger-media.js", () => Results.Content("""
         (function () {
@@ -385,7 +382,6 @@ app.Use(async (context, next) =>
 {
     context.Response.Headers["X-Content-Type-Options"] = "nosniff";
     context.Response.Headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
-    context.Response.Headers["X-Frame-Options"] = "SAMEORIGIN";
     await next();
 });
 

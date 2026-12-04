@@ -24,6 +24,7 @@ namespace QoreAnalytics.Interfaces
         public const string Empresas = "empresas";
         public const string Usuarios = "usuarios";
         public const string Enums = "enums";
+        public const string Moderacao = "moderacao";
 
         public static readonly IReadOnlyList<string> Todos = new[]
         {
@@ -36,7 +37,8 @@ namespace QoreAnalytics.Interfaces
             Projetos,
             Empresas,
             Usuarios,
-            Enums
+            Enums,
+            Moderacao
         };
     }
 

@@ -144,13 +144,14 @@ namespace QoreAnalytics.Applications.Services
             EmpresaRegistro empresa = ResolverEmpresaObrigatoria(dto.Empresa, dto.EmpresaId);
 
             var urlAlvoLimpa = !string.IsNullOrWhiteSpace(dto.UrlAlvo) &&
-                               !dto.UrlAlvo.Trim().Equals("string", StringComparison.OrdinalIgnoreCase)
+                               !dto.UrlAlvo.Trim().Equals("string", StringComparison.OrdinalIgnoreCase) &&
+                               !dto.UrlAlvo.Trim().Equals("null", StringComparison.OrdinalIgnoreCase)
                 ? dto.UrlAlvo.Trim()
                 : string.Empty;
 
             if (!string.IsNullOrWhiteSpace(urlAlvoLimpa))
             {
-                _segurancaSite?.ValidarSiteAntesDeAcessarSync(urlAlvoLimpa, dto.Nome);
+                ValidarUrlAlvoProjeto(urlAlvoLimpa);
             }
 
             TbProjeto novoProjeto = new TbProjeto
@@ -196,11 +197,16 @@ namespace QoreAnalytics.Applications.Services
             bool novoAtivo = dto.Ativo ?? metaAtual.Ativo;
 
             projetoBanco.Nome = dto.Nome.Trim();
-            if (!string.IsNullOrWhiteSpace(dto.UrlAlvo) &&
-                !dto.UrlAlvo.Trim().Equals("string", StringComparison.OrdinalIgnoreCase))
+            if (dto.UrlAlvo != null && string.IsNullOrWhiteSpace(dto.UrlAlvo))
+            {
+                projetoBanco.UrlAlvo = string.Empty;
+            }
+            else if (!string.IsNullOrWhiteSpace(dto.UrlAlvo) &&
+                     !dto.UrlAlvo.Trim().Equals("string", StringComparison.OrdinalIgnoreCase) &&
+                     !dto.UrlAlvo.Trim().Equals("null", StringComparison.OrdinalIgnoreCase))
             {
                 var novaUrl = dto.UrlAlvo.Trim();
-                _segurancaSite?.ValidarSiteAntesDeAcessarSync(novaUrl, dto.Nome);
+                ValidarUrlAlvoProjeto(novaUrl);
                 projetoBanco.UrlAlvo = novaUrl;
             }
             else
@@ -366,6 +372,22 @@ namespace QoreAnalytics.Applications.Services
             }
         }
 
+        private void ValidarUrlAlvoProjeto(string url)
+        {
+            if (url.Length > 300)
+            {
+                throw new DomainException("A URL alvo do projeto deve ter no máximo 300 caracteres.");
+            }
+
+            if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) ||
+                (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+            {
+                throw new DomainException("Informe uma URL alvo válida (http:// ou https://).");
+            }
+
+            _segurancaSite?.ValidarUrlCadastroProjeto(url);
+        }
+
         private EmpresaRegistro ResolverEmpresaObrigatoria(string? empresa, int? empresaId)
         {
             var resolvida = ResolverEmpresaOpcional(empresa, empresaId);
@@ -377,19 +399,32 @@ namespace QoreAnalytics.Applications.Services
 
         private EmpresaRegistro? ResolverEmpresaOpcional(string? empresa, int? empresaId)
         {
+            EmpresaRegistro? porId = null;
             if (empresaId.HasValue && empresaId.Value > 0)
             {
-                return _empresaRepository.ObterPorId(empresaId.Value)
+                porId = _empresaRepository.ObterPorId(empresaId.Value)
                     ?? throw new DomainException($"Empresa com ID {empresaId.Value} não foi encontrada.");
             }
 
-            if (!string.IsNullOrWhiteSpace(empresa))
+            var empresaTexto = string.IsNullOrWhiteSpace(empresa) ||
+                               empresa.Trim().Equals("string", StringComparison.OrdinalIgnoreCase) ||
+                               empresa.Trim().Equals("null", StringComparison.OrdinalIgnoreCase)
+                ? null
+                : empresa.Trim();
+
+            EmpresaRegistro? porTexto = null;
+            if (empresaTexto != null)
             {
-                return _empresaRepository.ObterPorReferencia(empresa)
-                    ?? throw new DomainException($"Empresa '{empresa.Trim()}' não foi encontrada.");
+                porTexto = _empresaRepository.ObterPorReferencia(empresaTexto)
+                    ?? throw new DomainException($"Empresa '{empresaTexto}' não foi encontrada.");
             }
 
-            return null;
+            if (porId != null && porTexto != null && porId.Id != porTexto.Id)
+            {
+                throw new DomainException($"Os campos 'empresaId' ({porId.Id}) e 'empresa' ('{porTexto.Nome}') apontam para empresas diferentes.");
+            }
+
+            return porId ?? porTexto;
         }
 
         private List<TbUsuario> ValidarEObterUsuarios(List<Guid>? usuariosIds, int? projetoIdAtual = null)
@@ -406,17 +441,6 @@ namespace QoreAnalytics.Applications.Services
             {
                 var idsNaoEncontrados = idsDistintos.Except(usuariosEncontrados.Select(u => u.Id));
                 throw new DomainException($"Os seguintes usuários não foram encontrados ou estão inativos: {string.Join(", ", idsNaoEncontrados)}");
-            }
-
-            var vinculosExistentes = _projetoRepository.ObterVinculosDeUsuarios(idsDistintos);
-            var conflito = vinculosExistentes.FirstOrDefault(v =>
-                v.Usuario?.Perfil?.Nome == TpPerfilUsuario.DEV
-                && (!projetoIdAtual.HasValue || v.ProjetoId != projetoIdAtual.Value));
-            if (conflito != null)
-            {
-                var nomeUsuario = conflito.Usuario?.Nome ?? conflito.UsuarioId.ToString();
-                var nomeProjeto = conflito.Projeto?.Nome ?? $"#{conflito.ProjetoId}";
-                throw new DomainException($"O usuário DEV '{nomeUsuario}' já está vinculado ao projeto '{nomeProjeto}'. Usuários DEV só podem pertencer a um único projeto (QA e ADMIN podem estar em vários projetos).");
             }
 
             return usuariosEncontrados;

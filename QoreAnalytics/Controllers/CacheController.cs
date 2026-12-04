@@ -13,7 +13,7 @@ namespace QoreAnalytics.Controllers
 {
     [Route("api/[controller]")]
     [ApiController]
-    [Authorize(Roles = "ADMIN")]
+    [Authorize]
     [ExigirPerfis(TpPerfilUsuario.ADMIN)]
     public class CacheController : ControllerBase
     {

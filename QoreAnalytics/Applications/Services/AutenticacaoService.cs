@@ -24,16 +24,17 @@ namespace QoreAnalytics.Applications.Services
             _cache = cache;
         }
 
-        private static bool VerificarSenha(string senhaDigitada, byte[] senhaHashBanco)
-        {
-            var hashDigitado = CriptografiaUsuario.CriptografarSenha(senhaDigitada);
-
-            return hashDigitado.SequenceEqual(senhaHashBanco);
-        }
-
         public TokenDto Login(LoginDto loginDto)
         {
-            TbUsuario? usuario = _userRepository.ObterUsuarioPorEmail(loginDto.Email);
+            if (loginDto == null ||
+                string.IsNullOrWhiteSpace(loginDto.Email) ||
+                string.IsNullOrWhiteSpace(loginDto.Senha))
+            {
+                throw new DomainException("Usuário ou senha incorreta.");
+            }
+
+            var emailNorm = loginDto.Email.Trim().ToLowerInvariant();
+            TbUsuario? usuario = _userRepository.ObterUsuarioPorEmail(emailNorm);
 
             if (usuario == null)
             {
@@ -72,7 +73,7 @@ namespace QoreAnalytics.Applications.Services
         private MeDto? MontarMe(Guid usuarioId)
         {
             var usuario = _userRepository.ObterUsuarioPorId(usuarioId);
-            if (usuario is null) return null;
+            if (usuario is null || !usuario.EstaAtivo) return null;
 
             return new MeDto
             {

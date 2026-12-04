@@ -25,7 +25,7 @@ namespace QoreAnalytics.Applications.Autentication
             // ISSUER -> quem gerou o token (nome da API / sistema que gerou)
             // a API valida se o token veio do emissor correto
             var issuer = string.IsNullOrWhiteSpace(_config["Jwt:Issuer"])
-                ? "QoreAnalytics"
+                ? "QoreAnalyticsAPI"
                 : _config["Jwt:Issuer"]!.Trim();
 
             // AUDIENCE -> para quem o token foi criado

@@ -74,6 +74,7 @@ namespace QoreAnalytics.Applications.Services
                 caller,
                 request.UsuarioId,
                 request.AssignedDevs,
+                request.ProjetoId,
                 planoTesteId: null,
                 ct);
 
@@ -150,6 +151,7 @@ namespace QoreAnalytics.Applications.Services
                 caller,
                 request.UsuarioId,
                 request.AssignedDevs,
+                request.ProjetoId,
                 planoTesteId: null,
                 ct);
 
@@ -682,6 +684,7 @@ namespace QoreAnalytics.Applications.Services
             ContextoCallerExecucao caller,
             Guid? payloadUsuarioId,
             IEnumerable<Guid>? assignedDevs,
+            int? projetoId,
             int? planoTesteId,
             CancellationToken ct)
         {
@@ -692,6 +695,23 @@ namespace QoreAnalytics.Applications.Services
 
             _acessoService?.GarantirPermissaoCriacaoExecucaoTeste(escopo);
 
+            int? projetoIdEfetivo = projetoId is > 0 ? projetoId : null;
+            List<DevAtribuidoDto>? devsPlanoCache = null;
+            if (planoTesteId is > 0)
+            {
+                var plano = await _repositorio.ObterPlanoPorIdAsync(planoTesteId.Value, ct);
+                if (plano != null)
+                {
+                    projetoIdEfetivo ??= plano.ProjetoId;
+                    devsPlanoCache = plano.AssignedDevs;
+                }
+            }
+
+            if (projetoIdEfetivo is > 0)
+            {
+                _acessoService?.GarantirAcessoProjeto(escopo, projetoIdEfetivo);
+            }
+
             var devIds = (assignedDevs ?? Array.Empty<Guid>())
                 .Where(id => id != Guid.Empty)
                 .Distinct()
@@ -699,12 +719,16 @@ namespace QoreAnalytics.Applications.Services
 
             if (devIds.Count == 0 && planoTesteId is > 0)
             {
-                var devsPlano = await _repositorio.ObterDevsDoPlanoAsync(planoTesteId.Value, ct);
+                var devsPlano = devsPlanoCache ?? await _repositorio.ObterDevsDoPlanoAsync(planoTesteId.Value, ct);
                 devIds = devsPlano.Select(d => d.Id).ToList();
             }
 
             var devsValidados = _acessoService != null
-                ? await _acessoService.ValidarDevsAtribuidosAsync(devIds, obrigatorio: escopo.EhQa, ct)
+                ? await _acessoService.ValidarDevsAtribuidosAsync(
+                    devIds,
+                    obrigatorio: false,
+                    projetoId: projetoIdEfetivo,
+                    ct: ct)
                 : new List<DevAtribuidoDto>();
 
             return (escopo, devsValidados);
@@ -722,6 +746,7 @@ namespace QoreAnalytics.Applications.Services
                 caller,
                 request.UsuarioId,
                 request.AssignedDevs,
+                request.ProjetoId,
                 request.PlanoTesteId,
                 ct);
 
@@ -1650,7 +1675,7 @@ namespace QoreAnalytics.Applications.Services
             if (_segurancaSite == null) return;
 
             var extras = passos?
-                .SelectMany(p => new[] { p.Alvo, p.DadosTeste, p.Descricao, p.Titulo })
+                .Select(p => p.Alvo)
                 .Where(s => !string.IsNullOrWhiteSpace(s))
                 .Select(s => s!)
                 .ToList();

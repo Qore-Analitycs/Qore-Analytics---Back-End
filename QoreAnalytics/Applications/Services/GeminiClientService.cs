@@ -199,9 +199,8 @@ namespace QoreAnalytics.Applications.Services
                 var blockReason = blockReasonProp.GetString();
                 if (!string.IsNullOrWhiteSpace(blockReason))
                 {
-                    throw new SiteIndevidoException(
-                        MapearCategoriaGemini(blockReason),
-                        $"Alerta de site indevido: a IA identificou conteúdo sensível, malicioso ou impróprio ({blockReason}) e bloqueou o acesso.");
+                    throw new DomainException(
+                        $"A IA bloqueou a geração desta resposta por política de segurança ({blockReason}). Reformule o prompt ou revise o conteúdo enviado.");
                 }
             }
 
@@ -214,9 +213,8 @@ namespace QoreAnalytics.Applications.Services
                     var finishReason = finishReasonProp.GetString();
                     if (EhBloqueioSegurancaGemini(finishReason))
                     {
-                        throw new SiteIndevidoException(
-                            MapearCategoriaGemini(finishReason!),
-                            $"Alerta de site indevido: a IA bloqueou a análise por risco de conteúdo malicioso, sensível ou pornográfico ({finishReason}).");
+                        throw new DomainException(
+                            $"A IA bloqueou a geração desta resposta por política de segurança ({finishReason}). Reformule o prompt ou revise o conteúdo enviado.");
                     }
                 }
 

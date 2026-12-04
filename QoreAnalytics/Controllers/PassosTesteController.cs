@@ -15,7 +15,7 @@ namespace QoreAnalytics.Controllers
     /// </summary>
     [Route("api/[controller]")]
     [ApiController]
-    [Authorize(Roles = "ADMIN,QA")]
+    [Authorize]
     [ExigirPerfis(TpPerfilUsuario.ADMIN, TpPerfilUsuario.QA)]
     public class PassosTesteController : ControllerBase
     {
@@ -32,7 +32,6 @@ namespace QoreAnalytics.Controllers
 
         // POST: api/PassosTeste/gerar
         [HttpPost("gerar")]
-        [ExigirPerfis(TpPerfilUsuario.ADMIN, TpPerfilUsuario.QA)]
         public async Task<ActionResult<GerarPlanoTesteDto>> Gerar(
             [FromBody] GerarRoteiroRequest request,
             CancellationToken ct)
@@ -42,10 +41,9 @@ namespace QoreAnalytics.Controllers
                 if (request == null ||
                     (string.IsNullOrWhiteSpace(request.Prompt) &&
                      string.IsNullOrWhiteSpace(request.UrlPullRequest) &&
-                     string.IsNullOrWhiteSpace(request.CommitSha) &&
                      request.ProjetoId is not > 0))
                 {
-                    return BadRequest(new { mensagem = "Informe o prompt do fluxo, a URL do Pull Request / Commit ou um projetoId com repositório vinculado." });
+                    return BadRequest(new { mensagem = "Informe o prompt do fluxo, a URL do Pull Request ou um projetoId com repositório vinculado." });
                 }
 
                 EscopoAcessoUsuario? escopo = null;
@@ -57,10 +55,16 @@ namespace QoreAnalytics.Controllers
                     escopo = await _acessoService.ResolverEscopoAsync(User, fallbackId, ct);
                     _acessoService.GarantirPermissaoCriacaoExecucaoTeste(escopo);
 
+                    if (request.ProjetoId is > 0)
+                    {
+                        _acessoService.GarantirAcessoProjeto(escopo, request.ProjetoId);
+                    }
+
                     var devs = await _acessoService.ValidarDevsAtribuidosAsync(
                         request.AssignedDevs,
-                        obrigatorio: escopo.EhQa,
-                        ct);
+                        obrigatorio: false,
+                        projetoId: request.ProjetoId,
+                        ct: ct);
                     devsValidadosIds = devs.Select(d => d.Id).ToList();
                 }
 

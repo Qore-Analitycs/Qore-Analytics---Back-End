@@ -130,7 +130,6 @@ namespace QoreAnalytics.Controllers
         // POST: api/Playwright/executar-passos/iniciar
         // Persiste os passos e inicia a execução em background (ADMIN/QA; QA deve informar 'assignedDevs'; DEV bloqueado com 403)
         [HttpPost("executar-passos/iniciar")]
-        [Authorize(Roles = "ADMIN,QA")]
         [ExigirPerfis(TpPerfilUsuario.ADMIN, TpPerfilUsuario.QA)]
         public async Task<ActionResult<ExecucaoIniciadaDto>> IniciarExecucaoPassos(
             [FromBody] ExecutarPassosMcpRequest request,
@@ -240,7 +239,6 @@ namespace QoreAnalytics.Controllers
         // Homologação/assinatura digital do documento restrita a usuários com perfil QA ou ADMIN (validado via JWT NameIdentifier no banco)
         [HttpPost("execucoes/{id}/avaliar-dod")]
         [HttpPost("execucoes/{id}/assinar")]
-        [Authorize(Roles = "ADMIN,QA")]
         [ExigirPerfis(TpPerfilUsuario.ADMIN, TpPerfilUsuario.QA)]
         public async Task<ActionResult<AvaliacaoDodDto>> AvaliarDod(
             int id,
@@ -276,7 +274,6 @@ namespace QoreAnalytics.Controllers
         // PUT: api/Playwright/assinatura
         // Salva ou atualiza a assinatura padrão do usuário logado (checkbox "Salvar Assinatura")
         [HttpPut("assinatura")]
-        [Authorize(Roles = "ADMIN,QA")]
         [ExigirPerfis(TpPerfilUsuario.ADMIN, TpPerfilUsuario.QA)]
         public async Task<ActionResult<AssinaturaPerfilDto>> SalvarMinhaAssinatura(
             [FromBody] SalvarAssinaturaPadraoRequest request,

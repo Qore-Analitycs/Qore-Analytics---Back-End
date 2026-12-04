@@ -48,14 +48,20 @@ namespace QoreAnalytics.Controllers
             var me = _autenticacaoService.ObterMe(id);
             if (me is null) return NotFound();
 
-            if (!string.IsNullOrWhiteSpace(me.pathFoto))
+            var resposta = new MeDto
             {
-                me.pathFoto = UrlPublicaHelper.ResolverOpcional(
-                    me.pathFoto,
-                    UrlPublicaHelper.ObterBaseUrlPublica(Request));
-            }
+                Nome = me.Nome,
+                Email = me.Email,
+                Cargo = me.Cargo,
+                id = me.id,
+                pathFoto = string.IsNullOrWhiteSpace(me.pathFoto)
+                    ? me.pathFoto
+                    : UrlPublicaHelper.ResolverOpcional(
+                        me.pathFoto,
+                        UrlPublicaHelper.ObterBaseUrlPublica(Request))
+            };
 
-            return Ok(me);
+            return Ok(resposta);
         }
     }
 }

@@ -22,21 +22,36 @@ namespace QoreAnalytics.Applications.Services
             _cache = cache;
         }
 
-        public List<ListarEmpresaDTO> Listar(string? nome = null)
+        public List<ListarEmpresaDTO> Listar(string? nome = null, EscopoAcessoUsuario? escopo = null)
         {
             var todas = _cache != null
                 ? _cache.GetOrCreate(CacheNamespaces.Empresas, "all", CarregarEmpresasComProjetos)
                 : CarregarEmpresasComProjetos();
 
-            if (string.IsNullOrWhiteSpace(nome))
+            IEnumerable<ListarEmpresaDTO> query = todas;
+
+            if (!string.IsNullOrWhiteSpace(nome))
             {
-                return todas;
+                var termo = nome.Trim();
+                query = query.Where(e => e.Nome.Contains(termo, StringComparison.OrdinalIgnoreCase));
             }
 
-            var termo = nome.Trim();
-            return todas
-                .Where(e => e.Nome.Contains(termo, StringComparison.OrdinalIgnoreCase))
-                .ToList();
+            if (escopo != null && !escopo.AcessoIrrestrito)
+            {
+                query = query
+                    .Select(e => new ListarEmpresaDTO
+                    {
+                        Id = e.Id,
+                        Nome = e.Nome,
+                        Value = e.Value,
+                        Codigo = e.Codigo,
+                        CriadoEm = e.CriadoEm,
+                        Projetos = e.Projetos.Where(p => escopo.PodeAcessarProjeto(p.Id)).ToList()
+                    })
+                    .Where(e => e.Projetos.Count > 0);
+            }
+
+            return query.ToList();
         }
 
         private List<ListarEmpresaDTO> CarregarEmpresasComProjetos()
@@ -78,12 +93,34 @@ namespace QoreAnalytics.Applications.Services
                 .ToList();
         }
 
-        public ListarEmpresaDTO ObterPorId(int id)
+        public ListarEmpresaDTO ObterPorId(int id, EscopoAcessoUsuario? escopo = null)
         {
             var empresa = Listar().FirstOrDefault(e => e.Id == id)
                 ?? throw new KeyNotFoundException($"Empresa com ID {id} não foi encontrada.");
 
-            return empresa;
+            if (escopo == null || escopo.AcessoIrrestrito)
+            {
+                return empresa;
+            }
+
+            var projetosPermitidos = empresa.Projetos
+                .Where(p => escopo.PodeAcessarProjeto(p.Id))
+                .ToList();
+
+            if (projetosPermitidos.Count == 0)
+            {
+                throw new UnauthorizedAccessException("Acesso negado: você não possui projetos vinculados nesta empresa.");
+            }
+
+            return new ListarEmpresaDTO
+            {
+                Id = empresa.Id,
+                Nome = empresa.Nome,
+                Value = empresa.Value,
+                Codigo = empresa.Codigo,
+                CriadoEm = empresa.CriadoEm,
+                Projetos = projetosPermitidos
+            };
         }
 
         public ListarEmpresaDTO Criar(CriarEmpresaDTO dto)

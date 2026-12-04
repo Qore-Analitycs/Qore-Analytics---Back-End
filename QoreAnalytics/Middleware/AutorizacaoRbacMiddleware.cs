@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Hosting;
 using QoreAnalytics.Applications.Autentication;
 using QoreAnalytics.Interfaces;
 
@@ -18,10 +19,12 @@ namespace QoreAnalytics.Middleware
     public sealed class AutorizacaoRbacMiddleware
     {
         private readonly RequestDelegate _next;
+        private readonly IHostEnvironment _env;
 
-        public AutorizacaoRbacMiddleware(RequestDelegate next)
+        public AutorizacaoRbacMiddleware(RequestDelegate next, IHostEnvironment env)
         {
             _next = next;
+            _env = env;
         }
 
         public async Task InvokeAsync(HttpContext context, IProjetoAcessoService acessoService)
@@ -30,19 +33,13 @@ namespace QoreAnalytics.Middleware
             var path = context.Request.Path.Value ?? string.Empty;
 
             var endpoint = context.GetEndpoint();
-            var attrPerfis = endpoint?.Metadata.GetMetadata<ExigirPerfisAttribute>();
+            var attrPerfis = endpoint?.Metadata.GetOrderedMetadata<ExigirPerfisAttribute>().LastOrDefault();
 
             if (!path.StartsWith("/api/", StringComparison.OrdinalIgnoreCase) ||
                 HttpMethods.IsHead(metodo) ||
                 HttpMethods.IsOptions(metodo) ||
-                EhRotaExcecaoEscrita(path) ||
-                (HttpMethods.IsGet(metodo) && attrPerfis == null))
-            {
-                await _next(context);
-                return;
-            }
-
-            if (endpoint?.Metadata.GetMetadata<Microsoft.AspNetCore.Authorization.IAllowAnonymous>() != null)
+                path.StartsWith("/api/Autenticacao/login", StringComparison.OrdinalIgnoreCase) ||
+                endpoint?.Metadata.GetMetadata<Microsoft.AspNetCore.Authorization.IAllowAnonymous>() != null)
             {
                 await _next(context);
                 return;
@@ -71,6 +68,7 @@ namespace QoreAnalytics.Middleware
             try
             {
                 escopo = await acessoService.ResolverEscopoAsync(context.User, fallbackId, context.RequestAborted);
+                context.Items["Qore.EscopoAcessoUsuario"] = escopo;
             }
             catch (UnauthorizedAccessException ex)
             {
@@ -78,7 +76,7 @@ namespace QoreAnalytics.Middleware
                 return;
             }
 
-            if (!HttpMethods.IsGet(metodo) && escopo.EhDev)
+            if (!HttpMethods.IsGet(metodo) && escopo.EhDev && !EhRotaExcecaoEscrita(path))
             {
                 await ResponderProibidoAsync(
                     context,
@@ -102,8 +100,13 @@ namespace QoreAnalytics.Middleware
             path.StartsWith("/api/Autenticacao/login", StringComparison.OrdinalIgnoreCase) ||
             path.StartsWith("/api/usuarios/atualizar-foto", StringComparison.OrdinalIgnoreCase);
 
-        private static async Task<Guid?> ExtrairUsuarioFallbackAsync(HttpContext context)
+        private async Task<Guid?> ExtrairUsuarioFallbackAsync(HttpContext context)
         {
+            if (!_env.IsDevelopment())
+            {
+                return null;
+            }
+
             if (Guid.TryParse(context.User.FindFirstValue(ClaimTypes.NameIdentifier), out var jwtId) &&
                 jwtId != Guid.Empty)
             {

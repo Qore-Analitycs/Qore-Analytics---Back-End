@@ -36,30 +36,23 @@ namespace QoreAnalytics.Repositories
                 };
             }
 
-            try
-            {
-                var registrosBanco = _context.TbEmpresas
-                    .AsNoTracking()
-                    .OrderBy(e => e.Id)
-                    .ToList();
+            var registrosBanco = _context.TbEmpresas
+                .AsNoTracking()
+                .OrderBy(e => e.Id)
+                .ToList();
 
-                foreach (var e in registrosBanco)
-                {
-                    if (e.Id > 0 && !string.IsNullOrWhiteSpace(e.Nome))
-                    {
-                        porId[e.Id] = new EmpresaRegistro
-                        {
-                            Id = e.Id,
-                            Nome = e.Nome.Trim(),
-                            Codigo = string.IsNullOrWhiteSpace(e.Codigo) ? GerarCodigo(e.Nome) : e.Codigo.Trim(),
-                            CriadoEm = e.CriadoEm
-                        };
-                    }
-                }
-            }
-            catch
+            foreach (var e in registrosBanco)
             {
-                // Se o banco estiver temporariamente inacessível, mantém as 3 empresas base
+                if (e.Id > 0 && !string.IsNullOrWhiteSpace(e.Nome))
+                {
+                    porId[e.Id] = new EmpresaRegistro
+                    {
+                        Id = e.Id,
+                        Nome = e.Nome.Trim(),
+                        Codigo = string.IsNullOrWhiteSpace(e.Codigo) ? GerarCodigo(e.Nome) : e.Codigo.Trim(),
+                        CriadoEm = e.CriadoEm
+                    };
+                }
             }
 
             return porId.Values.OrderBy(e => e.Id).ToList();

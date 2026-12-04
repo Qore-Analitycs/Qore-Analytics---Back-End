@@ -325,9 +325,15 @@ namespace QoreAnalytics.Repositories
                     .FirstOrDefaultAsync(p => p.Id == command.PlanoTesteId.Value, ct)
                     ?? throw new KeyNotFoundException($"Plano de teste com ID {command.PlanoTesteId.Value} não foi encontrado.");
 
+                if (command.ProjetoId is > 0 && planoExistente.ProjetoId != command.ProjetoId.Value)
+                {
+                    throw new DomainException(
+                        $"O plano de teste #{planoExistente.Id} pertence ao projeto #{planoExistente.ProjetoId}, e não ao projeto #{command.ProjetoId.Value}.");
+                }
+
                 planoTesteId = planoExistente.Id;
                 projetoIdEfetivo = planoExistente.ProjetoId;
-                projetoNome ??= planoExistente.Projeto?.Nome;
+                projetoNome = planoExistente.Projeto?.Nome ?? projetoNome;
                 if (planoExistente.CriadoPorUsuario != null)
                 {
                     criadoPor = MapearAutor(planoExistente.CriadoPorUsuario);
@@ -909,53 +915,8 @@ namespace QoreAnalytics.Repositories
 
             DROP INDEX IF EXISTS public.uq_projetos_usuarios_usuario_unico;
 
-            DELETE FROM public.tb_projetos_usuarios a
-            USING public.tb_projetos_usuarios b,
-                  public.tb_usuarios u,
-                  public.tb_perfis p
-            WHERE a.usuario_id = b.usuario_id
-              AND u.id = a.usuario_id
-              AND p.id = u.perfil_id
-              AND p.nome::text = 'DEV'
-              AND (a.atribuido_em < b.atribuido_em
-                   OR (a.atribuido_em = b.atribuido_em AND a.projeto_id < b.projeto_id));
-
-            CREATE OR REPLACE FUNCTION public.fn_validar_vinculo_projeto_usuario()
-            RETURNS trigger
-            LANGUAGE plpgsql
-            AS $$
-            DECLARE
-                v_perfil text;
-            BEGIN
-                SELECT p.nome::text
-                  INTO v_perfil
-                  FROM public.tb_usuarios u
-                  INNER JOIN public.tb_perfis p ON p.id = u.perfil_id
-                 WHERE u.id = NEW.usuario_id;
-
-                IF v_perfil = 'DEV' THEN
-                    PERFORM pg_advisory_xact_lock(hashtext('tb_pu_' || NEW.usuario_id::text));
-
-                    IF EXISTS (
-                        SELECT 1
-                          FROM public.tb_projetos_usuarios pu
-                         WHERE pu.usuario_id = NEW.usuario_id
-                           AND pu.projeto_id <> NEW.projeto_id
-                    ) THEN
-                        RAISE EXCEPTION 'Usuário DEV (%) só pode estar vinculado a um único projeto.', NEW.usuario_id
-                            USING ERRCODE = '23514';
-                    END IF;
-                END IF;
-
-                RETURN NEW;
-            END;
-            $$;
-
             DROP TRIGGER IF EXISTS trg_validar_vinculo_projeto_usuario ON public.tb_projetos_usuarios;
-            CREATE TRIGGER trg_validar_vinculo_projeto_usuario
-                BEFORE INSERT OR UPDATE ON public.tb_projetos_usuarios
-                FOR EACH ROW
-                EXECUTE FUNCTION public.fn_validar_vinculo_projeto_usuario();
+            DROP FUNCTION IF EXISTS public.fn_validar_vinculo_projeto_usuario();
 
             ALTER TABLE public.tb_planos_teste
                 ADD COLUMN IF NOT EXISTS criado_por_usuario_id uuid NULL;
@@ -1116,7 +1077,7 @@ namespace QoreAnalytics.Repositories
                      WHERE schemaname = 'public'
                        AND indexname = 'uq_projetos_usuarios_usuario_unico'
                  )
-                 AND EXISTS (
+                 AND NOT EXISTS (
                      SELECT 1
                      FROM pg_trigger t
                      INNER JOIN pg_class c ON c.oid = t.tgrelid
@@ -1885,9 +1846,21 @@ namespace QoreAnalytics.Repositories
                 .FirstOrDefaultAsync(u => u.Id == command.UsuarioId, ct)
                 ?? throw new KeyNotFoundException($"Usuário com ID {command.UsuarioId} não encontrado.");
 
+            if (!avaliador.EstaAtivo)
+            {
+                throw new UnauthorizedAccessException("Usuário inativo não pode homologar ou assinar o relatório de DoD.");
+            }
+
             if (avaliador.Perfil.Nome is not (TpPerfilUsuario.QA or TpPerfilUsuario.ADMIN))
             {
                 throw new UnauthorizedAccessException("Apenas usuários com perfil QA ou ADMIN podem homologar ou assinar o relatório de DoD.");
+            }
+
+            if (avaliador.Perfil.Nome == TpPerfilUsuario.QA &&
+                execucao.PlanoTeste?.ProjetoId is > 0 &&
+                !avaliador.TbProjetosUsuarios.Any(pu => pu.ProjetoId == execucao.PlanoTeste.ProjetoId))
+            {
+                throw new UnauthorizedAccessException("Acesso negado: usuário QA só pode homologar execuções de projetos aos quais está vinculado.");
             }
 
             string? assinaturaEfetiva = null;
@@ -1915,7 +1888,7 @@ namespace QoreAnalytics.Repositories
             var cargoStr = avaliador.Perfil.Nome.ToString();
             var empresaProjeto = execucao.PlanoTeste?.Projeto?.EmpresaNavigation?.Nome;
             var empresaIdProjeto = execucao.PlanoTeste?.Projeto?.EmpresaId;
-            var autorBase = MapearAutor(avaliador);
+            var autorBase = MapearAutor(avaliador, execucao.PlanoTeste?.ProjetoId);
             var empresaStr = !string.IsNullOrWhiteSpace(empresaProjeto)
                 ? empresaProjeto.Trim()
                 : autorBase.Empresa;
@@ -1931,7 +1904,7 @@ namespace QoreAnalytics.Repositories
             }
             else if (justificativa.Length < 20)
             {
-                throw new DomainException("A justificativa técnica deve ter pelo menos 20 caracteres.");
+                justificativa = $"{justificativa} — Homologado por {avaliador.Nome} ({cargoStr} - {empresaStr}).";
             }
 
             var agora = DateTime.UtcNow;
@@ -2282,12 +2255,17 @@ namespace QoreAnalytics.Repositories
             public string? AssinaturaBase64 { get; set; }
         }
 
-        private static AutorExecucaoDto MapearAutor(TbUsuario u)
+        private static AutorExecucaoDto MapearAutor(TbUsuario u, int? projetoPreferencialId = null)
         {
-            var empresaProjeto = u.TbProjetosUsuarios
-                .OrderByDescending(pu => pu.AtribuidoEm)
-                .Select(pu => pu.Projeto?.EmpresaNavigation)
-                .FirstOrDefault();
+            var empresaProjeto = (projetoPreferencialId.HasValue
+                    ? u.TbProjetosUsuarios
+                        .FirstOrDefault(pu => pu.ProjetoId == projetoPreferencialId.Value)?
+                        .Projeto?.EmpresaNavigation
+                    : null)
+                ?? u.TbProjetosUsuarios
+                    .OrderByDescending(pu => pu.AtribuidoEm)
+                    .Select(pu => pu.Projeto?.EmpresaNavigation)
+                    .FirstOrDefault();
 
             return new AutorExecucaoDto
             {
@@ -2382,6 +2360,7 @@ namespace QoreAnalytics.Repositories
             if (ehPng) mime = "image/png";
             else if (ehJpeg) mime = "image/jpeg";
             else if (ehWebp) mime = "image/webp";
+            else throw new DomainException("A imagem da assinatura enviada não possui formato binário válido (PNG, JPEG ou WEBP).");
 
             return $"data:{mime};base64,{Convert.ToBase64String(bytes)}";
         }

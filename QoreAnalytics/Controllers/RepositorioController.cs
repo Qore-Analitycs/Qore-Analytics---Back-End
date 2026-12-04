@@ -5,24 +5,29 @@ using QoreAnalytics.Applications.Autentication;
 using QoreAnalytics.Applications.Services;
 using QoreAnalytics.DTOs.RepositorioDto;
 using QoreAnalytics.Enums;
-using QoreAnalytics.Models;
+using QoreAnalytics.Exceptions;
+using QoreAnalytics.Interfaces;
 
 namespace QoreAnalytics.Controllers
 {
     [Route("api/[controller]")]
     [ApiController]
-    [Authorize(Roles = "ADMIN,QA")]
+    [Authorize]
+    [ExigirPerfis(TpPerfilUsuario.ADMIN, TpPerfilUsuario.QA)]
     public class RepositorioController : ControllerBase
     {
         private readonly RepositorioService _repositorioService;
+        private readonly IProjetoAcessoService _acessoService;
 
-        public RepositorioController(RepositorioService repositorioService)
+        public RepositorioController(
+            RepositorioService repositorioService,
+            IProjetoAcessoService acessoService)
         {
             _repositorioService = repositorioService;
+            _acessoService = acessoService;
         }
 
         [HttpPost]
-        [Authorize(Roles = "ADMIN")]
         [ExigirPerfis(TpPerfilUsuario.ADMIN)]
         public ActionResult criarRepositorio([FromBody] CriarRepositorioDto dto)
         {
@@ -35,9 +40,13 @@ namespace QoreAnalytics.Controllers
                     repositorio = dto
                 });
             }
+            catch (DomainException e)
+            {
+                return BadRequest(new { mensagem = e.Message });
+            }
             catch (Exception e)
             {
-                return BadRequest(e.Message);
+                return BadRequest(new { mensagem = e.Message });
             }
         }
 
@@ -46,17 +55,21 @@ namespace QoreAnalytics.Controllers
         {
             try
             {
-                List<TbRepositoriosGit> repositorios = _repositorioService.listarRepositorios();
+                var escopo = _acessoService.ResolverEscopo(User);
+                List<ListarRepositorioDto> repositorios = _repositorioService.listarRepositorios(escopo);
                 return Ok(repositorios);
-            }catch (Exception e)
+            }
+            catch (UnauthorizedAccessException e)
             {
-                return BadRequest(e.Message);
-            }   
-
+                return StatusCode(StatusCodes.Status403Forbidden, new { mensagem = e.Message });
+            }
+            catch (Exception e)
+            {
+                return BadRequest(new { mensagem = e.Message });
+            }
         }
 
         [HttpDelete("{id}")]
-        [Authorize(Roles = "ADMIN")]
         [ExigirPerfis(TpPerfilUsuario.ADMIN)]
         public ActionResult deletarRepositorio(int id)
         {
@@ -65,9 +78,13 @@ namespace QoreAnalytics.Controllers
                 _repositorioService.deletarRepositorio(id);
                 return Ok();
             }
+            catch (KeyNotFoundException e)
+            {
+                return NotFound(new { mensagem = e.Message });
+            }
             catch (Exception e)
             {
-                return BadRequest(e.Message);
+                return BadRequest(new { mensagem = e.Message });
             }
         }
     }

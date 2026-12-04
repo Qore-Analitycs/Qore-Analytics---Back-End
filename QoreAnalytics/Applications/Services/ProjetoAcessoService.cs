@@ -4,6 +4,7 @@ using System.Linq;
 using System.Security.Claims;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using QoreAnalytics.Context;
 using QoreAnalytics.DTOs.PlaywrightDto;
@@ -17,11 +18,17 @@ namespace QoreAnalytics.Applications.Services
 {
     public class ProjetoAcessoService : IProjetoAcessoService
     {
-        private readonly QaAnalitycsContext _context;
+        public const string HttpContextEscopoKey = "Qore.EscopoAcessoUsuario";
 
-        public ProjetoAcessoService(QaAnalitycsContext context)
+        private readonly QaAnalitycsContext _context;
+        private readonly IHttpContextAccessor? _httpContextAccessor;
+
+        public ProjetoAcessoService(
+            QaAnalitycsContext context,
+            IHttpContextAccessor? httpContextAccessor = null)
         {
             _context = context;
+            _httpContextAccessor = httpContextAccessor;
         }
 
         public Guid? ResolverUsuarioEfetivoId(ClaimsPrincipal? user, Guid? usuarioIdFallback = null)
@@ -48,6 +55,13 @@ namespace QoreAnalytics.Applications.Services
                 return CriarEscopoAnonimo();
             }
 
+            if (_httpContextAccessor?.HttpContext?.Items.TryGetValue(HttpContextEscopoKey, out var cached) == true &&
+                cached is EscopoAcessoUsuario escopoReq &&
+                escopoReq.UsuarioId == efetivoId.Value)
+            {
+                return escopoReq;
+            }
+
             await ExecucaoRepositorio.GarantirSchemaAtualizadoAsync(_context, ct);
 
             var usuario = await _context.TbUsuarios
@@ -56,7 +70,12 @@ namespace QoreAnalytics.Applications.Services
                 .Include(u => u.TbProjetosUsuarios)
                 .FirstOrDefaultAsync(u => u.Id == efetivoId.Value && u.EstaAtivo, ct);
 
-            return MapearEscopo(usuario);
+            var escopo = MapearEscopo(usuario);
+            if (_httpContextAccessor?.HttpContext != null)
+            {
+                _httpContextAccessor.HttpContext.Items[HttpContextEscopoKey] = escopo;
+            }
+            return escopo;
         }
 
         public EscopoAcessoUsuario ResolverEscopo(
@@ -69,6 +88,13 @@ namespace QoreAnalytics.Applications.Services
                 return CriarEscopoAnonimo();
             }
 
+            if (_httpContextAccessor?.HttpContext?.Items.TryGetValue(HttpContextEscopoKey, out var cached) == true &&
+                cached is EscopoAcessoUsuario escopoReq &&
+                escopoReq.UsuarioId == efetivoId.Value)
+            {
+                return escopoReq;
+            }
+
             ExecucaoRepositorio.GarantirSchemaAtualizado(_context);
 
             var usuario = _context.TbUsuarios
@@ -77,7 +103,12 @@ namespace QoreAnalytics.Applications.Services
                 .Include(u => u.TbProjetosUsuarios)
                 .FirstOrDefault(u => u.Id == efetivoId.Value && u.EstaAtivo);
 
-            return MapearEscopo(usuario);
+            var escopo = MapearEscopo(usuario);
+            if (_httpContextAccessor?.HttpContext != null)
+            {
+                _httpContextAccessor.HttpContext.Items[HttpContextEscopoKey] = escopo;
+            }
+            return escopo;
         }
 
         public async Task<FiltroProjetosResolvido> ResolverFiltroAsync(
@@ -146,6 +177,7 @@ namespace QoreAnalytics.Applications.Services
         public async Task<List<DevAtribuidoDto>> ValidarDevsAtribuidosAsync(
             IEnumerable<Guid>? devIds,
             bool obrigatorio,
+            int? projetoId = null,
             CancellationToken ct = default)
         {
             var ids = (devIds ?? Array.Empty<Guid>())
@@ -155,6 +187,24 @@ namespace QoreAnalytics.Applications.Services
 
             if (ids.Count == 0)
             {
+                if (projetoId is > 0)
+                {
+                    await ExecucaoRepositorio.GarantirSchemaAtualizadoAsync(_context, ct);
+
+                    var devsProjeto = await _context.TbUsuarios
+                        .AsNoTracking()
+                        .Include(u => u.Perfil)
+                        .Where(u => u.EstaAtivo &&
+                                    u.Perfil.Nome == TpPerfilUsuario.DEV &&
+                                    u.TbProjetosUsuarios.Any(pu => pu.ProjetoId == projetoId.Value))
+                        .ToListAsync(ct);
+
+                    if (devsProjeto.Count > 0)
+                    {
+                        return MapearDevsDto(devsProjeto);
+                    }
+                }
+
                 if (obrigatorio)
                 {
                     throw new DomainException("Ao criar ou executar um teste como QA, é obrigatório atrelar ao menos um usuário com cargo DEV em 'assignedDevs'.");
@@ -168,6 +218,7 @@ namespace QoreAnalytics.Applications.Services
             var usuarios = await _context.TbUsuarios
                 .AsNoTracking()
                 .Include(u => u.Perfil)
+                .Include(u => u.TbProjetosUsuarios)
                 .Where(u => ids.Contains(u.Id) && u.EstaAtivo)
                 .ToListAsync(ct);
 
@@ -184,7 +235,24 @@ namespace QoreAnalytics.Applications.Services
                     $"Apenas usuários com cargo DEV podem ser atribuídos em 'assignedDevs'. Inválido(s): {string.Join(", ", naoDevs.Select(u => $"{u.Nome} ({u.Perfil?.Nome})"))}.");
             }
 
-            return usuarios
+            if (projetoId is > 0)
+            {
+                var foraDoProjeto = usuarios
+                    .Where(u => !u.TbProjetosUsuarios.Any(pu => pu.ProjetoId == projetoId.Value))
+                    .ToList();
+
+                if (foraDoProjeto.Count > 0)
+                {
+                    throw new DomainException(
+                        $"O(s) usuário(s) DEV não está(ão) vinculado(s) ao projeto #{projetoId.Value}: {string.Join(", ", foraDoProjeto.Select(u => u.Nome))}.");
+                }
+            }
+
+            return MapearDevsDto(usuarios);
+        }
+
+        private static List<DevAtribuidoDto> MapearDevsDto(IEnumerable<TbUsuario> usuarios) =>
+            usuarios
                 .OrderBy(u => u.Nome)
                 .Select(u => new DevAtribuidoDto
                 {
@@ -194,7 +262,6 @@ namespace QoreAnalytics.Applications.Services
                     Cargo = TpPerfilUsuario.DEV.ToString()
                 })
                 .ToList();
-        }
 
         private static EscopoAcessoUsuario CriarEscopoAnonimo() => new()
         {
@@ -228,11 +295,6 @@ namespace QoreAnalytics.Applications.Services
                 .Distinct()
                 .ToList();
 
-            if (perfil == TpPerfilUsuario.DEV && projetos.Count > 1)
-            {
-                projetos = new List<int> { projetos[0] };
-            }
-
             return new EscopoAcessoUsuario
             {
                 UsuarioId = usuario.Id,
@@ -241,9 +303,14 @@ namespace QoreAnalytics.Applications.Services
             };
         }
 
-        private static FiltroProjetosResolvido ConstruirFiltro(EscopoAcessoUsuario escopo, int? projetoIdSolicitado)
+        private FiltroProjetosResolvido ConstruirFiltro(EscopoAcessoUsuario escopo, int? projetoIdSolicitado)
         {
             var projetoFiltro = projetoIdSolicitado is > 0 ? projetoIdSolicitado : null;
+
+            if (projetoFiltro.HasValue && !escopo.AcessoIrrestrito)
+            {
+                GarantirAcessoProjeto(escopo, projetoFiltro.Value);
+            }
 
             IReadOnlyList<int>? projetosPermitidos = projetoFiltro.HasValue
                 ? new[] { projetoFiltro.Value }

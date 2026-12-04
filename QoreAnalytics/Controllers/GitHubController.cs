@@ -12,7 +12,7 @@ namespace QoreAnalytics.Controllers
     /// </summary>
     [Route("api/[controller]")]
     [ApiController]
-    [Authorize(Roles = "ADMIN,QA")]
+    [Authorize]
     [ExigirPerfis(TpPerfilUsuario.ADMIN, TpPerfilUsuario.QA)]
     public class GitHubController : ControllerBase
     {

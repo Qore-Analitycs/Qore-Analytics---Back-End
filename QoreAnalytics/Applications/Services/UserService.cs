@@ -111,21 +111,38 @@ namespace QoreAnalytics.Applications.Services
 
         public void CriarUsuario(CriarUsuarioDto criarUsuarioDto)
         {
-            var usuarioExistente = _userRepository.ObterUsuarioPorEmail(criarUsuarioDto.Email);
+            if (criarUsuarioDto == null)
+            {
+                throw new DomainException("Informe os dados do usuário.");
+            }
+
+            var nomeLimpo = NormalizarNome(criarUsuarioDto.Nome);
+            var emailNorm = NormalizarEmail(criarUsuarioDto.Email);
+
+            if (string.IsNullOrWhiteSpace(criarUsuarioDto.Senha))
+            {
+                throw new DomainException("Informe uma senha válida.");
+            }
+
+            if (criarUsuarioDto.PerfilId <= 0 || _userRepository.ObterPerfilPorId(criarUsuarioDto.PerfilId) == null)
+            {
+                throw new DomainException("Cargo/perfil inválido.");
+            }
+
+            var usuarioExistente = _userRepository.ObterUsuarioPorEmail(emailNorm);
             if (usuarioExistente != null)
             {
                 throw new DomainException("Usuário já existe.");
             }
 
             var projetosAtribuir = ResolverProjetosAtribuicao(
-                criarUsuarioDto.PerfilId,
                 criarUsuarioDto.ProjetoId,
                 criarUsuarioDto.ProjetosIds);
 
             var novoUsuario = new TbUsuario
             {
-                Nome = criarUsuarioDto.Nome,
-                Email = criarUsuarioDto.Email,
+                Nome = nomeLimpo,
+                Email = emailNorm,
                 EstaAtivo = true,
                 HashSenha = CriptografiaUsuario.CriptografarSenha(criarUsuarioDto.Senha),
                 PerfilId = criarUsuarioDto.PerfilId
@@ -167,38 +184,51 @@ namespace QoreAnalytics.Applications.Services
 
         public void AlterarUsuario(AlterarUsuarioDto dto, Guid id)
         {
+            if (dto == null)
+            {
+                throw new DomainException("Informe os dados para atualização do usuário.");
+            }
+
             var usuario = _userRepository.ObterUsuarioPorId(id)
                 ?? throw new DomainException("Usuário não encontrado.");
 
             if (!string.IsNullOrWhiteSpace(dto.Nome))
-                usuario.Nome = dto.Nome;
-
-            if (!string.IsNullOrWhiteSpace(dto.Email))
-                usuario.Email = dto.Email;
-
-            var perfilDestinoId = dto.PerfilId is > 0 ? dto.PerfilId.Value : usuario.PerfilId;
-            if (dto.PerfilId is > 0)
-                usuario.PerfilId = dto.PerfilId.Value;
-
-            var projetosAtribuir = ResolverProjetosAtribuicao(perfilDestinoId, dto.ProjetoId, dto.ProjetosIds);
-            if (projetosAtribuir == null && usuario.TbProjetosUsuarios.Count > 1)
             {
-                var perfilDestino = _userRepository.ObterPerfilPorId(perfilDestinoId);
-                if (perfilDestino?.Nome == TpPerfilUsuario.DEV)
-                {
-                    throw new DomainException("Este usuário possui múltiplos projetos vinculados. Informe apenas 1 projeto antes de alterar o cargo para DEV.");
-                }
+                usuario.Nome = NormalizarNome(dto.Nome);
             }
 
-            if (!string.IsNullOrEmpty(dto.NovaSenha))
+            if (!string.IsNullOrWhiteSpace(dto.Email))
             {
-                if (string.IsNullOrEmpty(dto.SenhaAtual))
-                    throw new DomainException("Informe a senha atual para alterá-la.");
+                var emailNorm = NormalizarEmail(dto.Email);
+                var usuarioComMesmoEmail = _userRepository.ObterUsuarioPorEmail(emailNorm);
+                if (usuarioComMesmoEmail != null && usuarioComMesmoEmail.Id != id)
+                {
+                    throw new DomainException("Já existe outro usuário cadastrado com este e-mail.");
+                }
+                usuario.Email = emailNorm;
+            }
 
-                if (dto.NovaSenha != dto.ConfirmarNovaSenha)
+            if (dto.PerfilId.HasValue)
+            {
+                if (dto.PerfilId.Value <= 0 || _userRepository.ObterPerfilPorId(dto.PerfilId.Value) == null)
+                {
+                    throw new DomainException("Cargo/perfil inválido.");
+                }
+                usuario.PerfilId = dto.PerfilId.Value;
+            }
+
+            var projetosAtribuir = ResolverProjetosAtribuicao(dto.ProjetoId, dto.ProjetosIds);
+
+            if (dto.NovaSenha != null)
+            {
+                if (string.IsNullOrWhiteSpace(dto.NovaSenha))
+                    throw new DomainException("Informe uma nova senha válida.");
+
+                if (dto.ConfirmarNovaSenha != null && dto.NovaSenha != dto.ConfirmarNovaSenha)
                     throw new DomainException("A nova senha e a confirmação não coincidem.");
 
-                if (!CriptografiaUsuario.VerificarSenha(dto.SenhaAtual, usuario.HashSenha))
+                if (!string.IsNullOrWhiteSpace(dto.SenhaAtual) &&
+                    !CriptografiaUsuario.VerificarSenha(dto.SenhaAtual, usuario.HashSenha))
                     throw new DomainException("Senha atual incorreta.");
 
                 usuario.HashSenha = CriptografiaUsuario.CriptografarSenha(dto.NovaSenha);
@@ -219,7 +249,12 @@ namespace QoreAnalytics.Applications.Services
             var usuario = _userRepository.ObterUsuarioPorId(usuarioId)
                 ?? throw new KeyNotFoundException("Usuário não encontrado.");
 
-            var projetosAtribuir = ResolverProjetosAtribuicao(usuario.PerfilId, projetoId, projetosIds)
+            if (!projetoId.HasValue && projetosIds == null)
+            {
+                throw new DomainException("Informe 'projetosIds' ou 'projetoId' para atualizar os projetos do usuário.");
+            }
+
+            var projetosAtribuir = ResolverProjetosAtribuicao(projetoId, projetosIds)
                 ?? new List<int>();
 
             _userRepository.DefinirProjetosUsuario(usuario.Id, projetosAtribuir);
@@ -227,7 +262,7 @@ namespace QoreAnalytics.Applications.Services
             return ObterUsuarioPorId(usuario.Id);
         }
 
-        private List<int>? ResolverProjetosAtribuicao(short perfilId, int? projetoId, List<int>? projetosIds)
+        private List<int>? ResolverProjetosAtribuicao(int? projetoId, List<int>? projetosIds)
         {
             if (projetosIds == null && !projetoId.HasValue)
             {
@@ -261,15 +296,6 @@ namespace QoreAnalytics.Applications.Services
 
             ids = ids.Distinct().ToList();
 
-            if (ids.Count > 1)
-            {
-                var perfil = _userRepository.ObterPerfilPorId(perfilId);
-                if (perfil?.Nome == TpPerfilUsuario.DEV)
-                {
-                    throw new DomainException("Usuários DEV só podem estar vinculados a um único projeto. QA e ADMIN podem estar em vários projetos.");
-                }
-            }
-
             if (ids.Count > 0)
             {
                 var existentes = _userRepository.ObterProjetosExistentes(ids);
@@ -281,6 +307,34 @@ namespace QoreAnalytics.Applications.Services
             }
 
             return ids;
+        }
+
+        private static string NormalizarNome(string? nome)
+        {
+            var nomeLimpo = (nome ?? string.Empty).Trim();
+            if (nomeLimpo.Length < 2 || nomeLimpo.Length > 120)
+            {
+                throw new DomainException("O nome do usuário deve ter entre 2 e 120 caracteres.");
+            }
+
+            return nomeLimpo;
+        }
+
+        private static string NormalizarEmail(string? email)
+        {
+            var emailNorm = (email ?? string.Empty).Trim().ToLowerInvariant();
+            var idx = emailNorm.IndexOf('@');
+            if (emailNorm.Length < 5 ||
+                emailNorm.Length > 150 ||
+                emailNorm.Any(char.IsWhiteSpace) ||
+                idx <= 0 ||
+                idx != emailNorm.LastIndexOf('@') ||
+                idx >= emailNorm.Length - 1)
+            {
+                throw new DomainException("Informe um e-mail válido (entre 5 e 150 caracteres).");
+            }
+
+            return emailNorm;
         }
 
         public async Task<string> AtualizarAsync(Guid usuarioId, IFormFile arquivo)
@@ -311,6 +365,8 @@ namespace QoreAnalytics.Applications.Services
             _cache?.InvalidateNamespace(
                 CacheNamespaces.Usuarios,
                 CacheNamespaces.Projetos,
+                CacheNamespaces.Empresas,
+                CacheNamespaces.Planos,
                 CacheNamespaces.Dashboard,
                 CacheNamespaces.Execucoes,
                 CacheNamespaces.Historico,

@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using QoreAnalytics.Applications.Autentication;
 using QoreAnalytics.Applications.Services;
@@ -6,6 +7,7 @@ using QoreAnalytics.DTOs.EmpresaDto;
 using QoreAnalytics.DTOs.ProjetoDTO;
 using QoreAnalytics.Enums;
 using QoreAnalytics.Exceptions;
+using QoreAnalytics.Interfaces;
 
 namespace QoreAnalytics.Controllers
 {
@@ -15,10 +17,14 @@ namespace QoreAnalytics.Controllers
     public class EmpresaController : ControllerBase
     {
         private readonly EmpresaService _service;
+        private readonly IProjetoAcessoService _acessoService;
 
-        public EmpresaController(EmpresaService service)
+        public EmpresaController(
+            EmpresaService service,
+            IProjetoAcessoService acessoService)
         {
             _service = service;
+            _acessoService = acessoService;
         }
 
         [HttpGet]
@@ -26,16 +32,34 @@ namespace QoreAnalytics.Controllers
             [FromQuery] string? nome = null,
             [FromQuery] string? busca = null)
         {
-            var termo = !string.IsNullOrWhiteSpace(nome) ? nome : busca;
-            return Ok(_service.Listar(termo));
+            try
+            {
+                var escopo = _acessoService.ResolverEscopo(User);
+                var termo = !string.IsNullOrWhiteSpace(nome) ? nome : busca;
+                return Ok(_service.Listar(termo, escopo));
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new { mensagem = ex.Message });
+            }
         }
 
         [HttpGet("{id}")]
         public ActionResult<ListarEmpresaDTO> ObterPorId(int id)
         {
+            if (id <= 0)
+            {
+                return BadRequest(new { mensagem = "Informe um ID de empresa válido." });
+            }
+
             try
             {
-                return Ok(_service.ObterPorId(id));
+                var escopo = _acessoService.ResolverEscopo(User);
+                return Ok(_service.ObterPorId(id, escopo));
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new { mensagem = ex.Message });
             }
             catch (KeyNotFoundException ex)
             {
@@ -46,10 +70,20 @@ namespace QoreAnalytics.Controllers
         [HttpGet("{id}/projetos")]
         public ActionResult<List<LerProjetosDTO>> ListarProjetosDaEmpresa(int id)
         {
+            if (id <= 0)
+            {
+                return BadRequest(new { mensagem = "Informe um ID de empresa válido." });
+            }
+
             try
             {
-                var empresa = _service.ObterPorId(id);
+                var escopo = _acessoService.ResolverEscopo(User);
+                var empresa = _service.ObterPorId(id, escopo);
                 return Ok(empresa.Projetos);
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new { mensagem = ex.Message });
             }
             catch (KeyNotFoundException ex)
             {
@@ -58,13 +92,9 @@ namespace QoreAnalytics.Controllers
         }
 
         [HttpPost]
-        [Authorize(Roles = "ADMIN")]
         [ExigirPerfis(TpPerfilUsuario.ADMIN)]
         public ActionResult<ListarEmpresaDTO> Criar([FromBody] CriarEmpresaDTO dto)
         {
-            if (!ModelState.IsValid)
-                return BadRequest(ModelState);
-
             try
             {
                 var criada = _service.Criar(dto);

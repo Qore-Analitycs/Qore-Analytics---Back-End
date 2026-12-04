@@ -22,7 +22,7 @@ namespace QoreAnalytics.Applications.Services
             "settings", "orgs", "organizations", "features", "marketplace", "explore",
             "topics", "trending", "collections", "events", "sponsors", "login", "signup",
             "pricing", "about", "security", "pulls", "issues", "notifications", "new",
-            "codespaces", "search", " enterprises", "site", "customer-stories", "readme"
+            "codespaces", "search", "enterprises", "site", "customer-stories", "readme"
         };
 
         private static readonly Regex RegexUrlGitHub = new(

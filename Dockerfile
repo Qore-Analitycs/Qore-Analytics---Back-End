@@ -28,6 +28,7 @@ ENV ASPNETCORE_URLS=http://+:8080 \
     ASPNETCORE_ENVIRONMENT=Production \
     DOTNET_RUNNING_IN_CONTAINER=true \
     PLAYWRIGHT_BROWSERS_PATH=/ms-playwright \
+    PlaywrightMcp__Headless=true \
     HOME=/home/appuser
 
 # Instala Node.js 22 LTS + curl (healthcheck) + Playwright MCP + Chromium + libs SO + FFmpeg

@@ -396,7 +396,6 @@ namespace QoreAnalytics.Applications.Services
                     if (repo != null && !string.IsNullOrWhiteSpace(repo.UrlRepositorio) &&
                         (!string.IsNullOrWhiteSpace(branch) ||
                          !string.IsNullOrWhiteSpace(commitSha) ||
-                         string.IsNullOrWhiteSpace(urlAlvo) ||
                          string.IsNullOrWhiteSpace(prompt)))
                     {
                         return (

@@ -18,8 +18,8 @@ namespace QoreAnalytics.Interfaces
         public bool EhAdmin => Perfil == TpPerfilUsuario.ADMIN;
 
         /// <summary>
-        /// True para ADMIN ou chamadas anônimas sem usuário identificado (compatibilidade);
-        /// False para DEV (somente leitura dos testes atribuídos) e QA (testes gerados/executados por ele).
+        /// True apenas para ADMIN (acesso global irrestrito);
+        /// False para chamadas anônimas, DEV (somente leitura dos testes atribuídos) e QA (testes gerados/executados por ele nos projetos vinculados).
         /// </summary>
         public bool AcessoIrrestrito => Perfil == TpPerfilUsuario.ADMIN;
 
@@ -105,6 +105,7 @@ namespace QoreAnalytics.Interfaces
         Task<List<DevAtribuidoDto>> ValidarDevsAtribuidosAsync(
             IEnumerable<Guid>? devIds,
             bool obrigatorio,
+            int? projetoId = null,
             CancellationToken ct = default);
     }
 }

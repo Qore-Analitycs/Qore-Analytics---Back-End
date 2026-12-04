@@ -44,6 +44,8 @@ namespace QoreAnalytics.Repositories
 
         public void AtivarUsuario(Guid id)
         {
+            ExecucaoRepositorio.GarantirSchemaAtualizado(_context);
+
             TbUsuario? usuario = _context.TbUsuarios.Find(id);
 
             if (usuario != null)
@@ -104,6 +106,23 @@ namespace QoreAnalytics.Repositories
                 .Distinct()
                 .ToList();
 
+            if (_context.Database.CurrentTransaction != null)
+            {
+                ExecutarDefinirProjetos(usuarioId, idsValidos);
+                return;
+            }
+
+            var strategy = _context.Database.CreateExecutionStrategy();
+            strategy.Execute(() =>
+            {
+                using var tx = _context.Database.BeginTransaction();
+                ExecutarDefinirProjetos(usuarioId, idsValidos);
+                tx.Commit();
+            });
+        }
+
+        private void ExecutarDefinirProjetos(Guid usuarioId, List<int> idsValidos)
+        {
             _context.TbProjetosUsuarios
                 .Where(pu => pu.UsuarioId == usuarioId)
                 .ExecuteDelete();
@@ -127,6 +146,8 @@ namespace QoreAnalytics.Repositories
 
         public void DesativarUsuario(Guid id)
         {
+            ExecucaoRepositorio.GarantirSchemaAtualizado(_context);
+
             TbUsuario? usuario = _context.TbUsuarios.Find(id);
 
             if (usuario != null)
@@ -138,15 +159,25 @@ namespace QoreAnalytics.Repositories
 
         public TbUsuario? ObterUsuarioPorEmail(string email)
         {
+            ExecucaoRepositorio.GarantirSchemaAtualizado(_context);
+
+            var emailNorm = (email ?? string.Empty).Trim().ToLowerInvariant();
+            if (string.IsNullOrWhiteSpace(emailNorm))
+            {
+                return null;
+            }
+
             return _context.TbUsuarios
                 .Include(u => u.Perfil)
                 .Include(u => u.TbProjetosUsuarios)
                     .ThenInclude(pu => pu.Projeto)
-                .FirstOrDefault(u => u.Email == email);
+                .FirstOrDefault(u => u.Email.ToLower() == emailNorm);
         }
 
         public TbUsuario? ObterUsuarioPorId(Guid id)
         {
+            ExecucaoRepositorio.GarantirSchemaAtualizado(_context);
+
             return _context.TbUsuarios
                 .Include(u => u.Perfil)
                 .Include(u => u.TbProjetosUsuarios)
@@ -173,7 +204,10 @@ namespace QoreAnalytics.Repositories
                 query = query.Where(u => u.PerfilId == cargo.Value);
 
             if (!string.IsNullOrWhiteSpace(nome))
-                query = query.Where(u => EF.Functions.ILike(u.Nome, $"%{nome}%"));
+            {
+                var nomeLimpo = nome.Trim();
+                query = query.Where(u => EF.Functions.ILike(u.Nome, $"%{nomeLimpo}%"));
+            }
 
             if (projetoId.HasValue && projetoId.Value > 0)
                 query = query.Where(u => u.TbProjetosUsuarios.Any(pu => pu.ProjetoId == projetoId.Value));

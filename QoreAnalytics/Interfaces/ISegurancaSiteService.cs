@@ -25,5 +25,7 @@ namespace QoreAnalytics.Interfaces
             string? urlAlvo,
             string? contextoOuPrompt = null,
             IEnumerable<string>? urlsAdicionais = null);
+
+        void ValidarUrlCadastroProjeto(string? urlAlvo);
     }
 }

@@ -72,13 +72,9 @@ namespace QoreAnalytics.Controllers
         }
 
         [HttpPost]
-        [Authorize(Roles = "ADMIN")]
         [ExigirPerfis(TpPerfilUsuario.ADMIN)]
         public ActionResult<LerProjetosDTO> Criar([FromBody] CriarProjetoDTO dto)
         {
-            if (!ModelState.IsValid)
-                return BadRequest(ModelState);
-
             return Executar(() =>
             {
                 var novoProjeto = _service.Adicionar(dto);
@@ -87,18 +83,13 @@ namespace QoreAnalytics.Controllers
         }
 
         [HttpPut("{id}")]
-        [Authorize(Roles = "ADMIN")]
         [ExigirPerfis(TpPerfilUsuario.ADMIN)]
         public ActionResult<LerProjetosDTO> Atualizar(int id, [FromBody] AtualizarProjetoDTO dto)
         {
-            if (!ModelState.IsValid)
-                return BadRequest(ModelState);
-
             return Executar(() => Ok(_service.Atualizar(id, dto)));
         }
 
         [HttpPatch("{id}/ativar")]
-        [Authorize(Roles = "ADMIN")]
         [ExigirPerfis(TpPerfilUsuario.ADMIN)]
         public ActionResult<LerProjetosDTO> Ativar(int id)
         {
@@ -106,7 +97,6 @@ namespace QoreAnalytics.Controllers
         }
 
         [HttpPatch("{id}/desativar")]
-        [Authorize(Roles = "ADMIN")]
         [ExigirPerfis(TpPerfilUsuario.ADMIN)]
         public ActionResult<LerProjetosDTO> Desativar(int id)
         {
@@ -114,7 +104,6 @@ namespace QoreAnalytics.Controllers
         }
 
         [HttpPut("{id}/usuarios")]
-        [Authorize(Roles = "ADMIN")]
         [ExigirPerfis(TpPerfilUsuario.ADMIN)]
         public ActionResult<LerProjetosDTO> DefinirUsuarios(int id, [FromBody] VincularUsuariosProjetoDTO dto)
         {
@@ -122,7 +111,6 @@ namespace QoreAnalytics.Controllers
         }
 
         [HttpPost("{id}/usuarios/{usuarioId}")]
-        [Authorize(Roles = "ADMIN")]
         [ExigirPerfis(TpPerfilUsuario.ADMIN)]
         public ActionResult<LerProjetosDTO> AdicionarUsuario(int id, Guid usuarioId)
         {
@@ -130,7 +118,6 @@ namespace QoreAnalytics.Controllers
         }
 
         [HttpDelete("{id}/usuarios/{usuarioId}")]
-        [Authorize(Roles = "ADMIN")]
         [ExigirPerfis(TpPerfilUsuario.ADMIN)]
         public ActionResult<LerProjetosDTO> RemoverUsuario(int id, Guid usuarioId)
         {
@@ -138,7 +125,6 @@ namespace QoreAnalytics.Controllers
         }
 
         [HttpDelete("{id}")]
-        [Authorize(Roles = "ADMIN")]
         [ExigirPerfis(TpPerfilUsuario.ADMIN)]
         public IActionResult Remover(int id)
         {

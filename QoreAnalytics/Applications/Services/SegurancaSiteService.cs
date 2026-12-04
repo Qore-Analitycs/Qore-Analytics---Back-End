@@ -221,6 +221,16 @@ Responda SOMENTE com um objeto JSON válido neste formato exato:
                 .GetResult();
         }
 
+        public void ValidarUrlCadastroProjeto(string? urlAlvo)
+        {
+            if (string.IsNullOrWhiteSpace(urlAlvo))
+            {
+                return;
+            }
+
+            ValidarUrlDeterministica(urlAlvo, permitirPrivados: PermitirHostsLocaisDesenvolvimento());
+        }
+
         private async Task AvaliarComIaECacheAsync(string fase, string conteudoAvaliacao, CancellationToken ct)
         {
             var chave = CacheKeyBuilder.Build(
@@ -233,7 +243,7 @@ Responda SOMENTE com um objeto JSON válido neste formato exato:
             if (_cache != null)
             {
                 resultado = await _cache.GetOrCreateAsync(
-                    CacheNamespaces.Planos,
+                    CacheNamespaces.Moderacao,
                     chave,
                     async token => await ConsultarIaAsync(conteudoAvaliacao, token),
                     ttl: TtlCacheModeracao,
@@ -329,7 +339,8 @@ Responda SOMENTE com um objeto JSON válido neste formato exato:
 
         private async Task ValidarUrlEDnsAsync(string url, CancellationToken ct)
         {
-            ValidarUrlDeterministica(url);
+            var permitirHostsLocais = PermitirHostsLocaisDesenvolvimento();
+            ValidarUrlDeterministica(url, permitirPrivados: permitirHostsLocais);
 
             if (!Uri.TryCreate(url.Trim(), UriKind.Absolute, out var uri) ||
                 (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
@@ -338,9 +349,8 @@ Responda SOMENTE com um objeto JSON válido neste formato exato:
             }
 
             var host = uri.Host.Trim().ToLowerInvariant();
-            var permitirHostsLocais = PermitirHostsLocaisDesenvolvimento();
 
-            // Em container de produção (ex.: Easypanel), bloqueia nomes internos de serviços e loopback literal salvo liberação explícita.
+            // Em produção, bloqueia nomes internos de serviços e loopback literal salvo liberação explícita.
             if (!permitirHostsLocais &&
                 (EhHostLocalOuSintetico(host) || (!IPAddress.TryParse(host, out _) && !host.Contains('.'))))
             {
@@ -349,7 +359,10 @@ Responda SOMENTE com um objeto JSON válido neste formato exato:
 
             if (IPAddress.TryParse(host, out var ipLiteral))
             {
-                if (EhIpRedePrivadaOuRestrita(ipLiteral, permitirLoopback: permitirHostsLocais && IPAddress.IsLoopback(ipLiteral)))
+                if (EhIpRedePrivadaOuRestrita(
+                    ipLiteral,
+                    permitirLoopback: permitirHostsLocais && IPAddress.IsLoopback(ipLiteral),
+                    permitirPrivados: permitirHostsLocais))
                 {
                     throw CriarAlerta("MALICIOSO", $"Endereço IP privado/restrito bloqueado ({host}).");
                 }
@@ -369,7 +382,7 @@ Responda SOMENTE com um objeto JSON válido neste formato exato:
                 foreach (var ip in enderecos)
                 {
                     // Nunca permite que domínio público/externo resolva para 127.x / ::1 / RFC1918 / 169.254.x (anti-DNS rebinding SSRF)
-                    if (EhIpRedePrivadaOuRestrita(ip, permitirLoopback: false))
+                    if (EhIpRedePrivadaOuRestrita(ip, permitirLoopback: false, permitirPrivados: false))
                     {
                         throw CriarAlerta("MALICIOSO", $"O domínio '{host}' resolve para IP privado/interno restrito ({ip}).");
                     }
@@ -397,18 +410,10 @@ Responda SOMENTE com um objeto JSON válido neste formato exato:
                 return explicitFlag;
             }
 
-            if (_env != null && _env.IsDevelopment())
-            {
-                return true;
-            }
-
-            var emContainer = OperatingSystem.IsLinux() &&
-                (string.Equals(Environment.GetEnvironmentVariable("DOTNET_RUNNING_IN_CONTAINER"), "true", StringComparison.OrdinalIgnoreCase) ||
-                 File.Exists("/.dockerenv"));
-            return !emContainer;
+            return _env != null && _env.IsDevelopment();
         }
 
-        private static bool EhIpRedePrivadaOuRestrita(IPAddress ip, bool permitirLoopback)
+        private static bool EhIpRedePrivadaOuRestrita(IPAddress ip, bool permitirLoopback, bool permitirPrivados = false)
         {
             if (ip.IsIPv4MappedToIPv6)
             {
@@ -422,13 +427,18 @@ Responda SOMENTE com um objeto JSON válido neste formato exato:
 
             if (ip.AddressFamily == AddressFamily.InterNetworkV6)
             {
-                if (ip.IsIPv6LinkLocal || ip.IsIPv6SiteLocal || ip.IsIPv6Multicast || ip.Equals(IPAddress.IPv6Any))
+                if (ip.IsIPv6LinkLocal || ip.IsIPv6Multicast || ip.Equals(IPAddress.IPv6Any))
                 {
                     return true;
                 }
 
+                if (ip.IsIPv6SiteLocal)
+                {
+                    return !permitirPrivados;
+                }
+
                 var b6 = ip.GetAddressBytes();
-                return b6.Length == 16 && (b6[0] & 0xFE) == 0xFC; // fc00::/7 (ULA privada)
+                return b6.Length == 16 && (b6[0] & 0xFE) == 0xFC && !permitirPrivados; // fc00::/7 (ULA privada)
             }
 
             if (ip.AddressFamily == AddressFamily.InterNetwork)
@@ -437,19 +447,20 @@ Responda SOMENTE com um objeto JSON válido neste formato exato:
                 if (b.Length != 4) return false;
 
                 if (b[0] == 0) return true;                                  // 0.0.0.0/8
-                if (b[0] == 10) return true;                                 // 10.0.0.0/8 RFC1918
-                if (b[0] == 127) return !permitirLoopback;                   // 127.0.0.0/8 loopback
                 if (b[0] == 169 && b[1] == 254) return true;                 // 169.254.0.0/16 metadata/link-local
-                if (b[0] == 172 && b[1] >= 16 && b[1] <= 31) return true;    // 172.16.0.0/12 RFC1918
-                if (b[0] == 192 && b[1] == 168) return true;                 // 192.168.0.0/16 RFC1918
-                if (b[0] == 100 && b[1] >= 64 && b[1] <= 127) return true;   // 100.64.0.0/10 CGNAT
+                if (b[0] == 127) return !permitirLoopback;                   // 127.0.0.0/8 loopback
                 if (b[0] >= 224) return true;                                // multicast / reservado
+
+                if (b[0] == 10) return !permitirPrivados;                                 // 10.0.0.0/8 RFC1918
+                if (b[0] == 172 && b[1] >= 16 && b[1] <= 31) return !permitirPrivados;    // 172.16.0.0/12 RFC1918
+                if (b[0] == 192 && b[1] == 168) return !permitirPrivados;                 // 192.168.0.0/16 RFC1918
+                if (b[0] == 100 && b[1] >= 64 && b[1] <= 127) return !permitirPrivados;   // 100.64.0.0/10 CGNAT
             }
 
             return false;
         }
 
-        private static void ValidarUrlDeterministica(string url)
+        private static void ValidarUrlDeterministica(string url, bool permitirPrivados = false)
         {
             if (!Uri.TryCreate(url.Trim(), UriKind.Absolute, out var uri) ||
                 (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
@@ -458,9 +469,8 @@ Responda SOMENTE com um objeto JSON válido neste formato exato:
             }
 
             var host = uri.Host.Trim().ToLowerInvariant();
-            var hostECaminho = $"{host}{uri.PathAndQuery}".ToLowerInvariant();
 
-            if (EhIpMetadataBloqueado(host))
+            if (EhIpMetadataBloqueado(host, permitirPrivados))
             {
                 throw CriarAlerta("MALICIOSO", $"Destino de rede restrito/indevido bloqueado ({host}).");
             }
@@ -474,18 +484,18 @@ Responda SOMENTE com um objeto JSON válido neste formato exato:
                 }
             }
 
-            if (RegexHostPornografico.IsMatch(hostECaminho))
+            if (RegexHostPornografico.IsMatch(host))
             {
                 throw CriarAlerta("PORNOGRAFICO", $"O domínio/URL '{host}' foi identificado como conteúdo pornográfico ou adulto.");
             }
 
-            if (RegexHostMalicioso.IsMatch(hostECaminho))
+            if (RegexHostMalicioso.IsMatch(host))
             {
                 throw CriarAlerta("MALICIOSO", $"O domínio/URL '{host}' foi identificado como potencialmente malicioso ou sensível.");
             }
         }
 
-        private static bool EhIpMetadataBloqueado(string host)
+        private static bool EhIpMetadataBloqueado(string host, bool permitirPrivados = false)
         {
             if (host.Equals("metadata.google.internal", StringComparison.OrdinalIgnoreCase))
             {
@@ -497,7 +507,7 @@ Responda SOMENTE com um objeto JSON válido neste formato exato:
                 return false;
             }
 
-            return EhIpRedePrivadaOuRestrita(ip, permitirLoopback: true);
+            return EhIpRedePrivadaOuRestrita(ip, permitirLoopback: permitirPrivados, permitirPrivados: permitirPrivados);
         }
 
         private static bool EhHostLocalOuSintetico(string host)
