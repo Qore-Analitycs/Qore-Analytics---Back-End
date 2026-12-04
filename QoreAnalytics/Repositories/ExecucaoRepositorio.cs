@@ -4,6 +4,7 @@ using QoreAnalytics.DTOs.PlanosTesteDto.GerarPlanoTesteDto;
 using QoreAnalytics.DTOs.PlaywrightDto;
 using QoreAnalytics.Enums;
 using QoreAnalytics.Exceptions;
+using QoreAnalytics.Helpers;
 using QoreAnalytics.Interfaces;
 using QoreAnalytics.Models;
 using System.Globalization;
@@ -746,6 +747,21 @@ namespace QoreAnalytics.Repositories
         private static volatile bool _schemaVerificado;
 
         private const string SqlMigracaoIdempotente = """
+            DO $$
+            BEGIN
+                IF EXISTS (
+                    SELECT 1
+                    FROM information_schema.columns
+                    WHERE table_schema = 'public'
+                      AND table_name = 'tb_usuarios'
+                      AND column_name = 'hash_senha'
+                      AND data_type <> 'bytea'
+                ) THEN
+                    ALTER TABLE public.tb_usuarios
+                        ALTER COLUMN hash_senha TYPE bytea USING convert_to(hash_senha, 'UTF8');
+                END IF;
+            END $$;
+
             ALTER TABLE public.tb_usuarios
                 ADD COLUMN IF NOT EXISTS foto_caminho text NULL,
                 ADD COLUMN IF NOT EXISTS assinatura_padrao text NULL;
@@ -1074,6 +1090,14 @@ namespace QoreAnalytics.Repositories
                      WHERE table_schema = 'public'
                        AND table_name = 'tb_execucoes_teste'
                        AND column_name = 'executado_por_usuario_id'
+                 )
+                 AND EXISTS (
+                     SELECT 1
+                     FROM information_schema.columns
+                     WHERE table_schema = 'public'
+                       AND table_name = 'tb_usuarios'
+                       AND column_name = 'hash_senha'
+                       AND data_type = 'bytea'
                  )
                  AND NOT EXISTS (
                      SELECT 1
@@ -2390,24 +2414,7 @@ namespace QoreAnalytics.Repositories
         }
 
         private static (string Data, string Hora, string DataHora) FormatarDataHoraBrasilia(DateTime dataUtc)
-        {
-            TimeZoneInfo tz;
-            try
-            {
-                tz = TimeZoneInfo.FindSystemTimeZoneById(
-                    OperatingSystem.IsWindows() ? "E. South America Standard Time" : "America/Sao_Paulo");
-            }
-            catch
-            {
-                tz = TimeZoneInfo.CreateCustomTimeZone("BRT", TimeSpan.FromHours(-3), "Brasília", "Brasília");
-            }
-
-            var utc = dataUtc.Kind == DateTimeKind.Utc ? dataUtc : DateTime.SpecifyKind(dataUtc, DateTimeKind.Utc);
-            var local = TimeZoneInfo.ConvertTimeFromUtc(utc, tz);
-            var dataStr = local.ToString("dd/MM/yyyy");
-            var horaStr = local.ToString("HH:mm");
-            return (dataStr, horaStr, $"{dataStr} às {horaStr}");
-        }
+            => BrasiliaTimeHelper.FormatarDataHoraCurta(dataUtc);
 
         private static LogsExecucaoSnapshotJson? DeserializarSnapshot(string? logsBrutos)
         {

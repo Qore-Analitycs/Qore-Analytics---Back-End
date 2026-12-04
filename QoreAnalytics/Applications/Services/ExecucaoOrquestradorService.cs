@@ -3,6 +3,7 @@ using QoreAnalytics.DTOs.PlanosTesteDto.GerarPlanoTesteDto;
 using QoreAnalytics.DTOs.PlaywrightDto;
 using QoreAnalytics.Enums;
 using QoreAnalytics.Exceptions;
+using QoreAnalytics.Helpers;
 using QoreAnalytics.Interfaces;
 using System.Globalization;
 using System.Net;
@@ -1590,24 +1591,7 @@ namespace QoreAnalytics.Applications.Services
         }
 
         private static (string Data, string Hora, string DataHora) FormatarDataHoraCurtaBrasilia(DateTime dataUtc)
-        {
-            TimeZoneInfo tz;
-            try
-            {
-                tz = TimeZoneInfo.FindSystemTimeZoneById(
-                    OperatingSystem.IsWindows() ? "E. South America Standard Time" : "America/Sao_Paulo");
-            }
-            catch
-            {
-                tz = TimeZoneInfo.CreateCustomTimeZone("BRT", TimeSpan.FromHours(-3), "Brasília", "Brasília");
-            }
-
-            var utc = dataUtc.Kind == DateTimeKind.Utc ? dataUtc : DateTime.SpecifyKind(dataUtc, DateTimeKind.Utc);
-            var local = TimeZoneInfo.ConvertTimeFromUtc(utc, tz);
-            var dataStr = local.ToString("dd/MM/yyyy");
-            var horaStr = local.ToString("HH:mm");
-            return (dataStr, horaStr, $"{dataStr} às {horaStr}");
-        }
+            => BrasiliaTimeHelper.FormatarDataHoraCurta(dataUtc);
 
         private static string FormatarDuracaoRelatorio(long duracaoMs)
         {
@@ -1624,24 +1608,7 @@ namespace QoreAnalytics.Applications.Services
         }
 
         private static string FormatarDataBrasiliaRelatorio(DateTime dataUtc)
-        {
-            TimeZoneInfo tz;
-            try
-            {
-                tz = TimeZoneInfo.FindSystemTimeZoneById(
-                    OperatingSystem.IsWindows() ? "E. South America Standard Time" : "America/Sao_Paulo");
-            }
-            catch
-            {
-                tz = TimeZoneInfo.CreateCustomTimeZone("BRT", TimeSpan.FromHours(-3), "Brasília", "Brasília");
-            }
-
-            var utc = dataUtc.Kind == DateTimeKind.Utc ? dataUtc : DateTime.SpecifyKind(dataUtc, DateTimeKind.Utc);
-            var local = TimeZoneInfo.ConvertTimeFromUtc(utc, tz);
-            var cultura = new CultureInfo("pt-BR");
-            var mes = cultura.TextInfo.ToTitleCase(local.ToString("MMMM", cultura));
-            return $"{local:dd} de {mes} {local:yyyy}, {local:HH:mm} BRT";
-        }
+            => BrasiliaTimeHelper.FormatarDataRelatorio(dataUtc);
 
         private static string ResumirRotuloTimeline(string? acao, string? titulo, int numero)
         {

@@ -198,9 +198,7 @@ namespace QoreAnalytics.Applications.Services
                 if (dto.NovaSenha != dto.ConfirmarNovaSenha)
                     throw new DomainException("A nova senha e a confirmação não coincidem.");
 
-                if (!CryptographicOperations.FixedTimeEquals(
-                        usuario.HashSenha,
-                        CriptografiaUsuario.CriptografarSenha(dto.SenhaAtual)))
+                if (!CriptografiaUsuario.VerificarSenha(dto.SenhaAtual, usuario.HashSenha))
                     throw new DomainException("Senha atual incorreta.");
 
                 usuario.HashSenha = CriptografiaUsuario.CriptografarSenha(dto.NovaSenha);

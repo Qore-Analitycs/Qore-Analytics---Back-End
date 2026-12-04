@@ -1,4 +1,5 @@
 using QoreAnalytics.DTOs.PlanosTesteDto.GerarPlanoTesteDto;
+using QoreAnalytics.Helpers;
 
 namespace QoreAnalytics.DTOs.PlaywrightDto
 {

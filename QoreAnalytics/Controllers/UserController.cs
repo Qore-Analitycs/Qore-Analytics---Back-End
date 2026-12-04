@@ -9,6 +9,7 @@ using QoreAnalytics.Applications.Services;
 using QoreAnalytics.DTOs.PaginadoDto;
 using QoreAnalytics.DTOs.UserDto;
 using QoreAnalytics.Enums;
+using QoreAnalytics.Helpers;
 using QoreAnalytics.Models;
 
 namespace QoreAnalytics.Controllers
@@ -35,6 +36,14 @@ namespace QoreAnalytics.Controllers
             [FromQuery] int? tamanhoPagina)
         {
             PaginadoDto<ListarUsuarioDto> usuarios = _userService.ObterUsuarios(pagina, tamanhoPagina, nome, cargo, status, projetoId);
+            var baseUrl = UrlPublicaHelper.ObterBaseUrlPublica(Request);
+            if (usuarios.Itens != null)
+            {
+                foreach (var item in usuarios.Itens)
+                {
+                    item.Imagem = UrlPublicaHelper.ResolverOpcional(item.Imagem, baseUrl);
+                }
+            }
             return Ok(usuarios);
         }
 
@@ -66,6 +75,7 @@ namespace QoreAnalytics.Controllers
             try
             {
                 ListarUsuarioDto usuario = _userService.ObterUsuarioPorId(id);
+                usuario.Imagem = UrlPublicaHelper.ResolverOpcional(usuario.Imagem, UrlPublicaHelper.ObterBaseUrlPublica(Request));
                 return Ok(usuario);
             }
             catch (Exception e)
@@ -152,7 +162,8 @@ namespace QoreAnalytics.Controllers
             if (!PodeAlterar(id)) return Forbid();
 
             var fotoUrl = await _userService.AtualizarAsync(id, arquivo);
-            return Ok(new { fotoUrl });
+            var fotoPublica = UrlPublicaHelper.ResolverOpcional(fotoUrl, UrlPublicaHelper.ObterBaseUrlPublica(Request));
+            return Ok(new { fotoUrl = fotoPublica });
         }
 
         private bool PodeAlterar(Guid id)

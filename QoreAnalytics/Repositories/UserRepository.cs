@@ -215,7 +215,7 @@ namespace QoreAnalytics.Repositories
                                 Nome = v.Projeto.Nome
                             })
                             .ToList(),
-                        Imagem = u.FotoCaminho != null ? $"https://localhost:7268{u.FotoCaminho}" : null
+                        Imagem = u.FotoCaminho
                     };
                 }).ToList()
             };

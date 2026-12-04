@@ -1,31 +1,12 @@
 using QoreAnalytics.DTOs.PlanosTesteDto.GerarPlanoTesteDto;
 using QoreAnalytics.Enums;
+using QoreAnalytics.Helpers;
 using System.Linq;
 using System.Net;
 using System.Text.Json.Serialization;
 
 namespace QoreAnalytics.DTOs.PlaywrightDto
 {
-    internal static class UrlPublicaHelper
-    {
-        internal static string Resolver(string? url, string? baseUrl)
-        {
-            if (string.IsNullOrWhiteSpace(url)) return string.Empty;
-            var limpa = url.Trim();
-            var baseNorm = string.IsNullOrWhiteSpace(baseUrl) ? string.Empty : baseUrl.Trim().TrimEnd('/');
-            if (limpa.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
-                limpa.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ||
-                limpa.StartsWith("data:", StringComparison.OrdinalIgnoreCase) ||
-                string.IsNullOrWhiteSpace(baseNorm))
-            {
-                return limpa;
-            }
-            return limpa.StartsWith('/') ? $"{baseNorm}{limpa}" : $"{baseNorm}/{limpa}";
-        }
-
-        internal static string? ResolverOpcional(string? url, string? baseUrl)
-            => string.IsNullOrWhiteSpace(url) ? url : Resolver(url, baseUrl);
-    }
     /// <summary>
     /// Requisição única para gerar os passos via IA, persistir no banco e executar no Playwright.
     /// </summary>

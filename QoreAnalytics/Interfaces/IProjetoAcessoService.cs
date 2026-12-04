@@ -21,7 +21,7 @@ namespace QoreAnalytics.Interfaces
         /// True para ADMIN ou chamadas anônimas sem usuário identificado (compatibilidade);
         /// False para DEV (somente leitura dos testes atribuídos) e QA (testes gerados/executados por ele).
         /// </summary>
-        public bool AcessoIrrestrito => !UsuarioId.HasValue || Perfil == TpPerfilUsuario.ADMIN;
+        public bool AcessoIrrestrito => Perfil == TpPerfilUsuario.ADMIN;
 
         public IReadOnlyList<int> ProjetosPermitidos { get; init; } = Array.Empty<int>();
 

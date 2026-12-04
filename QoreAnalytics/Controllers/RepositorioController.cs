@@ -29,7 +29,11 @@ namespace QoreAnalytics.Controllers
             try
             {
                 _repositorioService.criarRepositorio(dto);
-                return Ok($"Repositório criado com sucesso </br> {dto}");
+                return Ok(new
+                {
+                    mensagem = "Repositório criado com sucesso.",
+                    repositorio = dto
+                });
             }
             catch (Exception e)
             {

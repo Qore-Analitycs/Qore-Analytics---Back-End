@@ -15,6 +15,7 @@ using QoreAnalytics.DTOs.PaginadoDto;
 using QoreAnalytics.DTOs.PlaywrightDto;
 using QoreAnalytics.Enums;
 using QoreAnalytics.Exceptions;
+using QoreAnalytics.Helpers;
 using QoreAnalytics.Interfaces;
 
 namespace QoreAnalytics.Controllers
@@ -392,7 +393,7 @@ namespace QoreAnalytics.Controllers
         }
 
         private string ObterBaseUrlRequisicao()
-            => $"{Request.Scheme}://{Request.Host}{Request.PathBase}".TrimEnd('/');
+            => UrlPublicaHelper.ObterBaseUrlPublica(Request);
 
         private static Guid? ResolverFiltroAutor(Guid? executadoPorId, EscopoAcessoUsuario escopo, Guid? usuarioId)
         {

@@ -19,19 +19,26 @@ namespace QoreAnalytics.Applications.Autentication
         public string GerarToken(TbUsuario usuario)
         {
             // KEY -> chave secreta usada para assinar o token, garante que o token não foi alterado
-            var key = _config["Jwt:Key"]!;
+            var key = _config["Jwt:Key"]
+                ?? throw new InvalidOperationException("Configuração obrigatória 'Jwt:Key' não definida.");
 
             // ISSUER -> quem gerou o token (nome da API / sistema que gerou)
             // a API valida se o token veio do emissor correto
-            var issuer = _config["Jwt:Issuer"]!;
+            var issuer = string.IsNullOrWhiteSpace(_config["Jwt:Issuer"])
+                ? "QoreAnalytics"
+                : _config["Jwt:Issuer"]!.Trim();
 
             // AUDIENCE -> para quem o token foi criado
             // define qual sistema pode usar o token
-            var audience = _config["Jwt:Audience"]!;
+            var audience = string.IsNullOrWhiteSpace(_config["Jwt:Audience"])
+                ? "QoreAnalyticsFront"
+                : _config["Jwt:Audience"]!.Trim();
 
             // TEMPO DE EXPIRAÇÃO -> define quantos minutos o token será válido
             // depois disso, o usuário precisa logar novamente.
-            var expiraEmMinutos = int.Parse(_config["Jwt:ExpiraEmMinutos"]!);
+            var expiraEmMinutos = int.TryParse(_config["Jwt:ExpiraEmMinutos"], out var minutosConfig) && minutosConfig > 0
+                ? minutosConfig
+                : 480;
 
             // Converte para bytes
             var keyBytes = Encoding.UTF8.GetBytes(key);
@@ -62,7 +69,7 @@ namespace QoreAnalytics.Applications.Autentication
                 issuer: issuer,
                 audience: audience,
                 claims: claims,
-                expires: DateTime.Now.AddMinutes(expiraEmMinutos),
+                expires: DateTime.UtcNow.AddMinutes(expiraEmMinutos),
                 signingCredentials: credentials // assinatura de segurança
             );
 

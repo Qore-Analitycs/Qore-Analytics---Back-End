@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using QoreAnalytics.DTOs.DashboardDto;
 using QoreAnalytics.DTOs.PlaywrightDto;
 using QoreAnalytics.Enums;
+using QoreAnalytics.Helpers;
 using QoreAnalytics.Interfaces;
 
 namespace QoreAnalytics.Applications.Services
@@ -723,20 +724,10 @@ namespace QoreAnalytics.Applications.Services
         }
 
         private static DateTime NormalizarUtc(DateTime dt) =>
-            dt.Kind == DateTimeKind.Utc ? dt : DateTime.SpecifyKind(dt, DateTimeKind.Utc);
+            BrasiliaTimeHelper.NormalizarUtc(dt);
 
-        private static TimeZoneInfo ObterFusoBrasilia()
-        {
-            try
-            {
-                return TimeZoneInfo.FindSystemTimeZoneById(
-                    OperatingSystem.IsWindows() ? "E. South America Standard Time" : "America/Sao_Paulo");
-            }
-            catch
-            {
-                return TimeZoneInfo.CreateCustomTimeZone("BRT", TimeSpan.FromHours(-3), "Brasília", "Brasília");
-            }
-        }
+        private static TimeZoneInfo ObterFusoBrasilia() =>
+            BrasiliaTimeHelper.ObterFusoBrasilia();
 
         private static LogsBrutosParcialJson? DeserializarLogsBrutos(string? json)
         {

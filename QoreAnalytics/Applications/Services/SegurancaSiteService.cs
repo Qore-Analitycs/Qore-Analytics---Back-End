@@ -2,12 +2,15 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net;
+using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using QoreAnalytics.Exceptions;
 using QoreAnalytics.Interfaces;
@@ -78,15 +81,21 @@ Responda SOMENTE com um objeto JSON válido neste formato exato:
         private readonly GeminiClientService? _gemini;
         private readonly IAppCacheService? _cache;
         private readonly ILogger<SegurancaSiteService>? _logger;
+        private readonly IHostEnvironment? _env;
+        private readonly IConfiguration? _configuration;
 
         public SegurancaSiteService(
             GeminiClientService? gemini = null,
             IAppCacheService? cache = null,
-            ILogger<SegurancaSiteService>? logger = null)
+            ILogger<SegurancaSiteService>? logger = null,
+            IHostEnvironment? env = null,
+            IConfiguration? configuration = null)
         {
             _gemini = gemini;
             _cache = cache;
             _logger = logger;
+            _env = env;
+            _configuration = configuration;
         }
 
         public async Task ValidarSiteAntesDeAcessarAsync(
@@ -99,7 +108,7 @@ Responda SOMENTE com um objeto JSON válido neste formato exato:
 
             foreach (var url in urlsParaValidar)
             {
-                ValidarUrlDeterministica(url);
+                await ValidarUrlEDnsAsync(url, ct);
             }
 
             if (!string.IsNullOrWhiteSpace(contextoOuPrompt) && RegexPromptIndevido.IsMatch(contextoOuPrompt))
@@ -157,7 +166,7 @@ Responda SOMENTE com um objeto JSON válido neste formato exato:
         {
             if (!string.IsNullOrWhiteSpace(urlAtual))
             {
-                ValidarUrlDeterministica(urlAtual);
+                await ValidarUrlEDnsAsync(urlAtual, ct);
             }
 
             var textoCombinado = $"{tituloPagina}\n{snapshotDom}";
@@ -318,6 +327,128 @@ Responda SOMENTE com um objeto JSON válido neste formato exato:
             return lista;
         }
 
+        private async Task ValidarUrlEDnsAsync(string url, CancellationToken ct)
+        {
+            ValidarUrlDeterministica(url);
+
+            if (!Uri.TryCreate(url.Trim(), UriKind.Absolute, out var uri) ||
+                (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+            {
+                return;
+            }
+
+            var host = uri.Host.Trim().ToLowerInvariant();
+            var permitirHostsLocais = PermitirHostsLocaisDesenvolvimento();
+
+            // Em container de produção (ex.: Easypanel), bloqueia nomes internos de serviços e loopback literal salvo liberação explícita.
+            if (!permitirHostsLocais &&
+                (EhHostLocalOuSintetico(host) || (!IPAddress.TryParse(host, out _) && !host.Contains('.'))))
+            {
+                throw CriarAlerta("MALICIOSO", $"Destino de rede interno/local bloqueado em produção ({host}).");
+            }
+
+            if (IPAddress.TryParse(host, out var ipLiteral))
+            {
+                if (EhIpRedePrivadaOuRestrita(ipLiteral, permitirLoopback: permitirHostsLocais && IPAddress.IsLoopback(ipLiteral)))
+                {
+                    throw CriarAlerta("MALICIOSO", $"Endereço IP privado/restrito bloqueado ({host}).");
+                }
+                return;
+            }
+
+            if (EhHostLocalOuSintetico(host))
+            {
+                return;
+            }
+
+            try
+            {
+                using var ctsDns = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                ctsDns.CancelAfter(TimeSpan.FromSeconds(2));
+                var enderecos = await Dns.GetHostAddressesAsync(host, ctsDns.Token);
+                foreach (var ip in enderecos)
+                {
+                    // Nunca permite que domínio público/externo resolva para 127.x / ::1 / RFC1918 / 169.254.x (anti-DNS rebinding SSRF)
+                    if (EhIpRedePrivadaOuRestrita(ip, permitirLoopback: false))
+                    {
+                        throw CriarAlerta("MALICIOSO", $"O domínio '{host}' resolve para IP privado/interno restrito ({ip}).");
+                    }
+                }
+            }
+            catch (SiteIndevidoException)
+            {
+                throw;
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch
+            {
+                // Falha transitória/NXDOMAIN de DNS segue para validação de prompt/IA e navegador.
+            }
+        }
+
+        private bool PermitirHostsLocaisDesenvolvimento()
+        {
+            var flag = _configuration?["SegurancaSite:PermitirHostsLocais"];
+            if (bool.TryParse(flag, out var explicitFlag))
+            {
+                return explicitFlag;
+            }
+
+            if (_env != null && _env.IsDevelopment())
+            {
+                return true;
+            }
+
+            var emContainer = OperatingSystem.IsLinux() &&
+                (string.Equals(Environment.GetEnvironmentVariable("DOTNET_RUNNING_IN_CONTAINER"), "true", StringComparison.OrdinalIgnoreCase) ||
+                 File.Exists("/.dockerenv"));
+            return !emContainer;
+        }
+
+        private static bool EhIpRedePrivadaOuRestrita(IPAddress ip, bool permitirLoopback)
+        {
+            if (ip.IsIPv4MappedToIPv6)
+            {
+                ip = ip.MapToIPv4();
+            }
+
+            if (IPAddress.IsLoopback(ip))
+            {
+                return !permitirLoopback;
+            }
+
+            if (ip.AddressFamily == AddressFamily.InterNetworkV6)
+            {
+                if (ip.IsIPv6LinkLocal || ip.IsIPv6SiteLocal || ip.IsIPv6Multicast || ip.Equals(IPAddress.IPv6Any))
+                {
+                    return true;
+                }
+
+                var b6 = ip.GetAddressBytes();
+                return b6.Length == 16 && (b6[0] & 0xFE) == 0xFC; // fc00::/7 (ULA privada)
+            }
+
+            if (ip.AddressFamily == AddressFamily.InterNetwork)
+            {
+                var b = ip.GetAddressBytes();
+                if (b.Length != 4) return false;
+
+                if (b[0] == 0) return true;                                  // 0.0.0.0/8
+                if (b[0] == 10) return true;                                 // 10.0.0.0/8 RFC1918
+                if (b[0] == 127) return !permitirLoopback;                   // 127.0.0.0/8 loopback
+                if (b[0] == 169 && b[1] == 254) return true;                 // 169.254.0.0/16 metadata/link-local
+                if (b[0] == 172 && b[1] >= 16 && b[1] <= 31) return true;    // 172.16.0.0/12 RFC1918
+                if (b[0] == 192 && b[1] == 168) return true;                 // 192.168.0.0/16 RFC1918
+                if (b[0] == 100 && b[1] >= 64 && b[1] <= 127) return true;   // 100.64.0.0/10 CGNAT
+                if (b[0] >= 224) return true;                                // multicast / reservado
+            }
+
+            return false;
+        }
+
         private static void ValidarUrlDeterministica(string url)
         {
             if (!Uri.TryCreate(url.Trim(), UriKind.Absolute, out var uri) ||
@@ -366,8 +497,7 @@ Responda SOMENTE com um objeto JSON válido neste formato exato:
                 return false;
             }
 
-            var bytes = ip.GetAddressBytes();
-            return bytes.Length == 4 && bytes[0] == 169 && bytes[1] == 254;
+            return EhIpRedePrivadaOuRestrita(ip, permitirLoopback: true);
         }
 
         private static bool EhHostLocalOuSintetico(string host)

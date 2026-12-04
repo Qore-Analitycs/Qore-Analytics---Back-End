@@ -149,7 +149,13 @@ builder.Services.AddScoped<ExecucaoOrquestradorService>();
 builder.Services.AddScoped<IDashboardRepository, DashboardRepository>();
 builder.Services.AddScoped<DashboardService>();
 builder.Services.AddScoped<IProjetoAcessoService, ProjetoAcessoService>();
+builder.Services.Configure<AdminSeedSettings>(options =>
+{
+    builder.Configuration.GetSection("AdminSeed").Bind(options);
+    options.AplicarAliasesAmbiente(builder.Configuration);
+});
 builder.Services.AddHostedService<RecuperacaoExecucoesStartupService>();
+builder.Services.AddHostedService<AdminSeedStartupService>();
 
 // Usuários & Autenticação
 builder.Services.AddScoped<IUserRepository, UserRepository>();
@@ -188,15 +194,33 @@ builder.Services.AddCors(options =>
         {
             policy.WithOrigins(origensPermitidas).AllowAnyHeader().AllowAnyMethod();
         }
-        else
+        else if (builder.Environment.IsDevelopment())
         {
             policy.AllowAnyOrigin().AllowAnyHeader().AllowAnyMethod();
+        }
+        else
+        {
+            policy.SetIsOriginAllowed(_ => false);
         }
     });
 });
 
 var jwtKey = builder.Configuration["Jwt:Key"]
     ?? throw new InvalidOperationException("Configuração obrigatória 'Jwt:Key' não definida.");
+
+var jwtKeyBytes = Encoding.UTF8.GetBytes(jwtKey);
+if (jwtKeyBytes.Length < 32)
+{
+    throw new InvalidOperationException("Configuração 'Jwt:Key' deve possuir ao menos 32 bytes (256 bits) para assinatura HS256.");
+}
+
+var jwtIssuer = string.IsNullOrWhiteSpace(builder.Configuration["Jwt:Issuer"])
+    ? "QoreAnalytics"
+    : builder.Configuration["Jwt:Issuer"]!.Trim();
+
+var jwtAudience = string.IsNullOrWhiteSpace(builder.Configuration["Jwt:Audience"])
+    ? "QoreAnalyticsFront"
+    : builder.Configuration["Jwt:Audience"]!.Trim();
 
 builder.Services
     .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
@@ -208,9 +232,9 @@ builder.Services
             ValidateAudience = true,
             ValidateLifetime = true,
             ValidateIssuerSigningKey = true,
-            ValidIssuer = builder.Configuration["Jwt:Issuer"],
-            ValidAudience = builder.Configuration["Jwt:Audience"],
-            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey)),
+            ValidIssuer = jwtIssuer,
+            ValidAudience = jwtAudience,
+            IssuerSigningKey = new SymmetricSecurityKey(jwtKeyBytes),
             NameClaimType = System.Security.Claims.ClaimTypes.NameIdentifier,
             RoleClaimType = System.Security.Claims.ClaimTypes.Role,
             ClockSkew = TimeSpan.Zero
@@ -221,7 +245,7 @@ builder.Services
             {
                 if (!context.Request.Headers.ContainsKey("Authorization") &&
                     HttpMethods.IsGet(context.Request.Method) &&
-                    context.Request.Path.StartsWithSegments("/api") &&
+                    context.Request.Path.StartsWithSegments("/api/Playwright") &&
                     context.Request.Query.TryGetValue("access_token", out var tokenQuery))
                 {
                     var token = tokenQuery.FirstOrDefault();
@@ -245,6 +269,11 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
 });
 
 var app = builder.Build();
+
+if (!app.Environment.IsDevelopment() && origensPermitidas is not { Length: > 0 })
+{
+    app.Logger.LogWarning("CORS_ALLOWED_ORIGINS / Cors:AllowedOrigins não definido em {Environment}; requisições cross-origin de navegadores serão bloqueadas.", app.Environment.EnvironmentName);
+}
 
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())

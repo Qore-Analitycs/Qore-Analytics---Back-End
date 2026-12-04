@@ -29,24 +29,24 @@ namespace QoreAnalytics.Middleware
             var metodo = context.Request.Method;
             var path = context.Request.Path.Value ?? string.Empty;
 
+            var endpoint = context.GetEndpoint();
+            var attrPerfis = endpoint?.Metadata.GetMetadata<ExigirPerfisAttribute>();
+
             if (!path.StartsWith("/api/", StringComparison.OrdinalIgnoreCase) ||
-                HttpMethods.IsGet(metodo) ||
                 HttpMethods.IsHead(metodo) ||
                 HttpMethods.IsOptions(metodo) ||
-                EhRotaExcecaoEscrita(path))
+                EhRotaExcecaoEscrita(path) ||
+                (HttpMethods.IsGet(metodo) && attrPerfis == null))
             {
                 await _next(context);
                 return;
             }
 
-            var endpoint = context.GetEndpoint();
             if (endpoint?.Metadata.GetMetadata<Microsoft.AspNetCore.Authorization.IAllowAnonymous>() != null)
             {
                 await _next(context);
                 return;
             }
-
-            var attrPerfis = endpoint?.Metadata.GetMetadata<ExigirPerfisAttribute>();
 
             var fallbackId = await ExtrairUsuarioFallbackAsync(context);
             var usuarioEfetivo = acessoService.ResolverUsuarioEfetivoId(context.User, fallbackId);
@@ -78,7 +78,7 @@ namespace QoreAnalytics.Middleware
                 return;
             }
 
-            if (escopo.EhDev)
+            if (!HttpMethods.IsGet(metodo) && escopo.EhDev)
             {
                 await ResponderProibidoAsync(
                     context,
@@ -87,8 +87,7 @@ namespace QoreAnalytics.Middleware
             }
 
             if (attrPerfis is { PerfisPermitidos.Length: > 0 } &&
-                escopo.Perfil.HasValue &&
-                !attrPerfis.PerfisPermitidos.Contains(escopo.Perfil.Value))
+                (!escopo.Perfil.HasValue || !attrPerfis.PerfisPermitidos.Contains(escopo.Perfil.Value)))
             {
                 await ResponderProibidoAsync(
                     context,

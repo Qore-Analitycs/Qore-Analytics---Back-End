@@ -124,14 +124,27 @@ namespace QoreAnalytics.Applications.Services
             var pastaEvidencias = ObterPastaEvidencias(execucaoId);
             Directory.CreateDirectory(pastaEvidencias);
 
-            var argumentos = new List<string>
+            var emContainerLinux = OperatingSystem.IsLinux() &&
+                (string.Equals(Environment.GetEnvironmentVariable("DOTNET_RUNNING_IN_CONTAINER"), "true", StringComparison.OrdinalIgnoreCase) ||
+                 File.Exists("/.dockerenv"));
+
+            var usarBinarioGlobal = emContainerLinux &&
+                (File.Exists("/usr/bin/playwright-mcp") || File.Exists("/usr/local/bin/playwright-mcp"));
+
+            var argumentos = new List<string>();
+            if (!usarBinarioGlobal)
             {
-                "-y",
-                _settings.Package,
-                "--output-dir",
-                pastaEvidencias,
-                "--ignore-https-errors"
-            };
+                var pacote = emContainerLinux && _settings.Package.EndsWith("@latest", StringComparison.OrdinalIgnoreCase)
+                    ? _settings.Package[..^"@latest".Length]
+                    : _settings.Package;
+
+                argumentos.Add(emContainerLinux ? "--no-install" : "-y");
+                argumentos.Add(pacote);
+            }
+
+            argumentos.Add("--output-dir");
+            argumentos.Add(pastaEvidencias);
+            argumentos.Add("--ignore-https-errors");
 
             if (!string.IsNullOrWhiteSpace(_settings.ViewportSize))
             {
@@ -160,19 +173,20 @@ namespace QoreAnalytics.Applications.Services
                 argumentos.Add("--allow-unrestricted-file-access");
             }
 
-            var usarNoSandbox = _settings.NoSandbox ??
-                (OperatingSystem.IsLinux() &&
-                 (string.Equals(Environment.GetEnvironmentVariable("DOTNET_RUNNING_IN_CONTAINER"), "true", StringComparison.OrdinalIgnoreCase) ||
-                  File.Exists("/.dockerenv")));
+            var usarNoSandbox = _settings.NoSandbox ?? emContainerLinux;
             if (usarNoSandbox)
             {
                 argumentos.Add("--no-sandbox");
             }
 
+            var comando = OperatingSystem.IsWindows()
+                ? "npx.cmd"
+                : (usarBinarioGlobal ? "playwright-mcp" : "npx");
+
             var transportOptions = new StdioClientTransportOptions
             {
                 Name = "playwright-mcp",
-                Command = OperatingSystem.IsWindows() ? "npx.cmd" : "npx",
+                Command = comando,
                 Arguments = argumentos,
                 WorkingDirectory = _env.ContentRootPath,
                 ShutdownTimeout = TimeSpan.FromSeconds(10)

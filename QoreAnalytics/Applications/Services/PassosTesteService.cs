@@ -3,6 +3,7 @@ using QoreAnalytics.DTOs.PassosTesteDto;
 using QoreAnalytics.DTOs.PlanosTesteDto.GerarPlanoTesteDto;
 using QoreAnalytics.Enums;
 using QoreAnalytics.Exceptions;
+using QoreAnalytics.Helpers;
 using QoreAnalytics.Interfaces;
 using QoreAnalytics.Models;
 using System.Text.Json;
@@ -299,9 +300,7 @@ namespace QoreAnalytics.Applications.Services
                 {
                     var agoraUtc = DateTime.UtcNow;
                     plano.ProjetoId = request.ProjetoId is > 0 ? request.ProjetoId : null;
-                    plano.Data = TimeZoneInfo
-                        .ConvertTimeFromUtc(agoraUtc, ObterFusoBrasilia())
-                        .ToString("dd/MM/yyyy");
+                    plano.Data = BrasiliaTimeHelper.ConverterParaBrasilia(agoraUtc).ToString("dd/MM/yyyy");
 
                     if (!string.IsNullOrWhiteSpace(urlAlvoLimpa))
                     {
@@ -370,18 +369,7 @@ namespace QoreAnalytics.Applications.Services
             }
         }
 
-        private static TimeZoneInfo ObterFusoBrasilia()
-        {
-            try
-            {
-                return TimeZoneInfo.FindSystemTimeZoneById(
-                    OperatingSystem.IsWindows() ? "E. South America Standard Time" : "America/Sao_Paulo");
-            }
-            catch
-            {
-                return TimeZoneInfo.CreateCustomTimeZone("BRT", TimeSpan.FromHours(-3), "Brasília", "Brasília");
-            }
-        }
+        private static TimeZoneInfo ObterFusoBrasilia() => BrasiliaTimeHelper.ObterFusoBrasilia();
 
         private (string? Url, string? Branch, string? CommitSha) ResolverEntradaGitHub(GerarRoteiroRequest request)
         {
