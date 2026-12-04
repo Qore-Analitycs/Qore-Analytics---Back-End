@@ -1697,7 +1697,7 @@ namespace QoreAnalytics.Repositories
                         Diagnostico = extra?.Diagnostico ?? string.Empty,
                         Erro = pe.DetalhesErro,
                         ScreenshotAntesUrl = extra?.ScreenshotAntesUrl,
-                        ScreenshotDepoisUrl = pe.CaminhoCapturaTela ?? extra?.ScreenshotDepoisUrl,
+                        ScreenshotDepoisUrl = pe.CaminhoCapturaTela ?? extra?.ScreenshotDepoisUrl ?? extra?.ScreenshotAntesUrl,
                         Acoes = extra?.Acoes ?? new List<RegistroAcaoMcpDto>()
                     };
                 })

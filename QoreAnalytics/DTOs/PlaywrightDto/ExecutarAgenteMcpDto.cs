@@ -81,6 +81,15 @@ namespace QoreAnalytics.DTOs.PlaywrightDto
         public AvaliacaoDodDto? AvaliacaoDod { get; set; }
         public List<string> Logs { get; set; } = new();
         public List<ResultadoPassoMcpDto> Passos { get; set; } = new();
+
+        internal RelatorioExecucaoMcpDto ComBaseUrl(string baseUrl)
+        {
+            var clone = (RelatorioExecucaoMcpDto)MemberwiseClone();
+            clone.VideoUrl = UrlPublicaHelper.ResolverOpcional(VideoUrl, baseUrl);
+            clone.LiveUrl = UrlPublicaHelper.Resolver(LiveUrl, baseUrl);
+            clone.Passos = Passos.Select(p => p.ComBaseUrl(baseUrl)).ToList();
+            return clone;
+        }
     }
 
     public class ResultadoPassoMcpDto
@@ -103,6 +112,14 @@ namespace QoreAnalytics.DTOs.PlaywrightDto
         public string? ScreenshotAntesUrl { get; set; }
         public string? ScreenshotDepoisUrl { get; set; }
         public List<RegistroAcaoMcpDto> Acoes { get; set; } = new();
+
+        internal ResultadoPassoMcpDto ComBaseUrl(string baseUrl)
+        {
+            var clone = (ResultadoPassoMcpDto)MemberwiseClone();
+            clone.ScreenshotAntesUrl = UrlPublicaHelper.ResolverOpcional(ScreenshotAntesUrl, baseUrl);
+            clone.ScreenshotDepoisUrl = UrlPublicaHelper.ResolverOpcional(ScreenshotDepoisUrl ?? ScreenshotAntesUrl, baseUrl);
+            return clone;
+        }
     }
 
     public class RegistroAcaoMcpDto

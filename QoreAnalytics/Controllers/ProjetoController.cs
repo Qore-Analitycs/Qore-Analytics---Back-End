@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using QoreAnalytics.Applications.Autentication;
@@ -14,6 +15,7 @@ namespace QoreAnalytics.Controllers
 {
     [Route("api/[controller]")]
     [ApiController]
+    [Authorize]
     public class ProjetoController : ControllerBase
     {
         private readonly ProjetoService _service;
@@ -70,6 +72,8 @@ namespace QoreAnalytics.Controllers
         }
 
         [HttpPost]
+        [Authorize(Roles = "ADMIN")]
+        [ExigirPerfis(TpPerfilUsuario.ADMIN)]
         public ActionResult<LerProjetosDTO> Criar([FromBody] CriarProjetoDTO dto)
         {
             if (!ModelState.IsValid)
@@ -83,6 +87,8 @@ namespace QoreAnalytics.Controllers
         }
 
         [HttpPut("{id}")]
+        [Authorize(Roles = "ADMIN")]
+        [ExigirPerfis(TpPerfilUsuario.ADMIN)]
         public ActionResult<LerProjetosDTO> Atualizar(int id, [FromBody] AtualizarProjetoDTO dto)
         {
             if (!ModelState.IsValid)
@@ -92,36 +98,48 @@ namespace QoreAnalytics.Controllers
         }
 
         [HttpPatch("{id}/ativar")]
+        [Authorize(Roles = "ADMIN")]
+        [ExigirPerfis(TpPerfilUsuario.ADMIN)]
         public ActionResult<LerProjetosDTO> Ativar(int id)
         {
             return Executar(() => Ok(_service.AlterarStatus(id, true)));
         }
 
         [HttpPatch("{id}/desativar")]
+        [Authorize(Roles = "ADMIN")]
+        [ExigirPerfis(TpPerfilUsuario.ADMIN)]
         public ActionResult<LerProjetosDTO> Desativar(int id)
         {
             return Executar(() => Ok(_service.AlterarStatus(id, false)));
         }
 
         [HttpPut("{id}/usuarios")]
+        [Authorize(Roles = "ADMIN")]
+        [ExigirPerfis(TpPerfilUsuario.ADMIN)]
         public ActionResult<LerProjetosDTO> DefinirUsuarios(int id, [FromBody] VincularUsuariosProjetoDTO dto)
         {
             return Executar(() => Ok(_service.DefinirUsuarios(id, dto.UsuariosIds)));
         }
 
         [HttpPost("{id}/usuarios/{usuarioId}")]
+        [Authorize(Roles = "ADMIN")]
+        [ExigirPerfis(TpPerfilUsuario.ADMIN)]
         public ActionResult<LerProjetosDTO> AdicionarUsuario(int id, Guid usuarioId)
         {
             return Executar(() => Ok(_service.AdicionarUsuario(id, usuarioId)));
         }
 
         [HttpDelete("{id}/usuarios/{usuarioId}")]
+        [Authorize(Roles = "ADMIN")]
+        [ExigirPerfis(TpPerfilUsuario.ADMIN)]
         public ActionResult<LerProjetosDTO> RemoverUsuario(int id, Guid usuarioId)
         {
             return Executar(() => Ok(_service.RemoverUsuario(id, usuarioId)));
         }
 
         [HttpDelete("{id}")]
+        [Authorize(Roles = "ADMIN")]
+        [ExigirPerfis(TpPerfilUsuario.ADMIN)]
         public IActionResult Remover(int id)
         {
             return Executar(() =>

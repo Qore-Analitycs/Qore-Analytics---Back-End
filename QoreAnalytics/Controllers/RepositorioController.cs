@@ -1,13 +1,17 @@
-﻿using Microsoft.AspNetCore.Http;
+﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using QoreAnalytics.Applications.Autentication;
 using QoreAnalytics.Applications.Services;
 using QoreAnalytics.DTOs.RepositorioDto;
+using QoreAnalytics.Enums;
 using QoreAnalytics.Models;
 
 namespace QoreAnalytics.Controllers
 {
     [Route("api/[controller]")]
     [ApiController]
+    [Authorize(Roles = "ADMIN,QA")]
     public class RepositorioController : ControllerBase
     {
         private readonly RepositorioService _repositorioService;
@@ -18,6 +22,8 @@ namespace QoreAnalytics.Controllers
         }
 
         [HttpPost]
+        [Authorize(Roles = "ADMIN")]
+        [ExigirPerfis(TpPerfilUsuario.ADMIN)]
         public ActionResult criarRepositorio([FromBody] CriarRepositorioDto dto)
         {
             try
@@ -46,6 +52,8 @@ namespace QoreAnalytics.Controllers
         }
 
         [HttpDelete("{id}")]
+        [Authorize(Roles = "ADMIN")]
+        [ExigirPerfis(TpPerfilUsuario.ADMIN)]
         public ActionResult deletarRepositorio(int id)
         {
             try

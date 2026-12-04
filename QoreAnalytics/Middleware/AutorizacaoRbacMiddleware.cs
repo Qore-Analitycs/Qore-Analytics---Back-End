@@ -40,6 +40,12 @@ namespace QoreAnalytics.Middleware
             }
 
             var endpoint = context.GetEndpoint();
+            if (endpoint?.Metadata.GetMetadata<Microsoft.AspNetCore.Authorization.IAllowAnonymous>() != null)
+            {
+                await _next(context);
+                return;
+            }
+
             var attrPerfis = endpoint?.Metadata.GetMetadata<ExigirPerfisAttribute>();
 
             var fallbackId = await ExtrairUsuarioFallbackAsync(context);
@@ -47,6 +53,16 @@ namespace QoreAnalytics.Middleware
 
             if (!usuarioEfetivo.HasValue)
             {
+                if (attrPerfis != null)
+                {
+                    context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                    context.Response.ContentType = "application/json; charset=utf-8";
+                    await context.Response.WriteAsJsonAsync(
+                        new { mensagem = "Autenticação necessária para acessar este recurso." },
+                        context.RequestAborted);
+                    return;
+                }
+
                 await _next(context);
                 return;
             }

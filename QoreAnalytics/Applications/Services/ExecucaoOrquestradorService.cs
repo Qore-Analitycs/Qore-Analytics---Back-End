@@ -1148,23 +1148,11 @@ namespace QoreAnalytics.Applications.Services
             if (d == null) return null;
 
             static string H(string? s) => WebUtility.HtmlEncode(s ?? string.Empty);
-            static string ResolverAbs(string? url, string baseNorm)
-            {
-                if (string.IsNullOrWhiteSpace(url)) return string.Empty;
-                if (url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
-                    url.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ||
-                    url.StartsWith("data:", StringComparison.OrdinalIgnoreCase) ||
-                    string.IsNullOrWhiteSpace(baseNorm))
-                {
-                    return url;
-                }
-                return url.StartsWith('/') ? $"{baseNorm}{url}" : $"{baseNorm}/{url}";
-            }
-
             var baseNorm = string.IsNullOrWhiteSpace(baseUrl) ? string.Empty : baseUrl.Trim().TrimEnd('/');
-            var videoSrc = ResolverAbs(d.VideoUrl, baseNorm);
-            var videoDownloadHref = ResolverAbs(d.VideoDownloadUrl, baseNorm);
-            var compartilharUrl = ResolverAbs(d.ExportarHtmlUrl, baseNorm);
+            var videoSrc = UrlPublicaHelper.Resolver(d.VideoUrl, baseNorm);
+            var videoDownloadHref = UrlPublicaHelper.Resolver(d.VideoDownloadUrl, baseNorm);
+            var compartilharUrl = UrlPublicaHelper.Resolver(d.ExportarHtmlUrl, baseNorm);
+            var pastaEvidencias = _executor.ObterPastaEvidencias(execucaoId);
             var videoLocalExiste = false;
 
             if (incorporarVideoOffline)
@@ -1236,6 +1224,12 @@ namespace QoreAnalytics.Applications.Services
             sb.AppendLine(".err-box{margin-top:10px;padding:10px 12px;border-radius:6px;background:#fee2e2;border:1px solid #fca5a5;color:#991b1b;font-size:12px;font-family:monospace}");
             sb.AppendLine(".step-foot{display:flex;justify-content:space-between;align-items:center;margin-top:8px}");
             sb.AppendLine(".link-retry{font-size:12px;color:#dc2626;font-weight:600;cursor:pointer;background:none;border:none;text-decoration:underline}");
+            sb.AppendLine(".step-evidences{margin-top:10px;border-top:1px dashed rgba(0,0,0,.08);padding-top:8px}");
+            sb.AppendLine(".step-evidences summary{font-size:12px;font-weight:600;color:#3f3f46;cursor:pointer;user-select:none}");
+            sb.AppendLine(".step-evidences-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-top:10px}");
+            sb.AppendLine(".step-shot{background:#fff;border:1px solid #e4e4e7;border-radius:8px;overflow:hidden}");
+            sb.AppendLine(".step-shot img{width:100%;max-height:220px;object-fit:contain;display:block;background:#f8fafc}");
+            sb.AppendLine(".step-shot figcaption{font-size:11px;color:#71717a;padding:6px 10px;border-top:1px solid #f4f4f5;text-align:center}");
             sb.AppendLine("@media print{body{background:#fff;padding:0}.actions,.tabs{display:none!important}.card{box-shadow:none;border:1px solid #e4e4e7;break-inside:avoid}}");
             sb.AppendLine("</style></head><body><div class=\"container\">");
 
@@ -1323,6 +1317,17 @@ namespace QoreAnalytics.Applications.Services
                 if (!string.IsNullOrWhiteSpace(p.MensagemErro))
                 {
                     sb.AppendLine($"<div class=\"err-box\">{H(p.MensagemErro)}</div>");
+                }
+                var evidenciasHtml = await RenderizarEvidenciasPassoHtmlAsync(
+                    p,
+                    pastaEvidencias,
+                    baseNorm,
+                    incorporarVideoOffline,
+                    H,
+                    ct);
+                if (!string.IsNullOrEmpty(evidenciasHtml))
+                {
+                    sb.AppendLine(evidenciasHtml);
                 }
                 if (p.CriterioMinimo || !p.Passou)
                 {
@@ -1453,6 +1458,91 @@ namespace QoreAnalytics.Applications.Services
 
                 var bytes = await File.ReadAllBytesAsync(videoPath, ct);
                 return "data:video/webm;base64," + Convert.ToBase64String(bytes);
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        private static async Task<string> RenderizarEvidenciasPassoHtmlAsync(
+            ItemResultadoPassoRelatorioDto passo,
+            string pastaEvidencias,
+            string baseNorm,
+            bool incorporarOffline,
+            Func<string?, string> encodeHtml,
+            CancellationToken ct)
+        {
+            var itens = new List<(string Label, string Src, string Href)>();
+            var vistos = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            async Task AdicionarAsync(string label, string? url)
+            {
+                if (string.IsNullOrWhiteSpace(url) || !vistos.Add(url.Trim())) return;
+                var href = UrlPublicaHelper.Resolver(url, baseNorm);
+                var src = href;
+                if (incorporarOffline)
+                {
+                    var dataUri = await TentarCarregarImagemDataUriAsync(pastaEvidencias, url, ct);
+                    if (!string.IsNullOrWhiteSpace(dataUri))
+                    {
+                        src = dataUri;
+                    }
+                }
+                if (!string.IsNullOrWhiteSpace(src))
+                {
+                    itens.Add((label, src, string.IsNullOrWhiteSpace(href) ? src : href));
+                }
+            }
+
+            await AdicionarAsync("Antes", passo.ScreenshotAntesUrl);
+            await AdicionarAsync("Depois", passo.ScreenshotDepoisUrl);
+
+            if (itens.Count == 0) return string.Empty;
+
+            var sb = new StringBuilder();
+            sb.AppendLine("<details class=\"step-evidences\">");
+            sb.AppendLine($"<summary>Ver evidências ({itens.Count})</summary>");
+            sb.AppendLine("<div class=\"step-evidences-grid\">");
+            foreach (var (label, src, href) in itens)
+            {
+                sb.AppendLine("<figure class=\"step-shot\">");
+                sb.AppendLine($"<a href=\"{encodeHtml(href)}\" target=\"_blank\" rel=\"noopener noreferrer\">");
+                sb.AppendLine($"<img src=\"{encodeHtml(src)}\" alt=\"{encodeHtml($"Screenshot {label.ToLowerInvariant()} - {passo.Titulo}")}\" loading=\"lazy\"/>");
+                sb.AppendLine("</a>");
+                sb.AppendLine($"<figcaption>{encodeHtml(label)}</figcaption>");
+                sb.AppendLine("</figure>");
+            }
+            sb.AppendLine("</div></details>");
+            return sb.ToString();
+        }
+
+        private static async Task<string?> TentarCarregarImagemDataUriAsync(
+            string pastaEvidencias,
+            string urlOrFile,
+            CancellationToken ct)
+        {
+            const long limiteBytesImagem = 5_000_000;
+            try
+            {
+                var nomeArquivo = Path.GetFileName(urlOrFile);
+                if (string.IsNullOrWhiteSpace(nomeArquivo)) return null;
+                var caminho = Path.Combine(pastaEvidencias, nomeArquivo);
+                if (!File.Exists(caminho)) return null;
+
+                var info = new FileInfo(caminho);
+                if (info.Length is <= 0 or > limiteBytesImagem) return null;
+
+                var ext = Path.GetExtension(nomeArquivo).ToLowerInvariant();
+                var mime = ext switch
+                {
+                    ".jpg" or ".jpeg" => "image/jpeg",
+                    ".webp" => "image/webp",
+                    _ => "image/png"
+                };
+
+                var bytes = await File.ReadAllBytesAsync(caminho, ct);
+                return $"data:{mime};base64,{Convert.ToBase64String(bytes)}";
             }
             catch
             {

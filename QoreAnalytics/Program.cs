@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.FileProviders;
@@ -18,6 +19,7 @@ using QoreAnalytics.Repositories;
 using System.Text;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.WebHost.ConfigureKestrel(options => options.AddServerHeader = false);
 
 // Add services to the container.
 builder.Services.AddControllers();
@@ -159,14 +161,41 @@ builder.Services.AddScoped<RepositorioService>();
 builder.Services.AddScoped<GeradorTokenJwt>();
 builder.Services.AddScoped<AutenticacaoService>();
 
-// CORS
+// CORS (usa Cors:AllowedOrigins / CORS_ALLOWED_ORIGINS se configurado; caso contrário libera origens para compatibilidade)
+var origensPermitidas = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()?
+    .Where(o => !string.IsNullOrWhiteSpace(o))
+    .Select(o => o.Trim().TrimEnd('/'))
+    .ToArray();
+
+if (origensPermitidas is not { Length: > 0 })
+{
+    var envOrigins = builder.Configuration["CORS_ALLOWED_ORIGINS"];
+    if (!string.IsNullOrWhiteSpace(envOrigins))
+    {
+        origensPermitidas = envOrigins
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(o => o.TrimEnd('/'))
+            .ToArray();
+    }
+}
+
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("CorsPolicy", policy =>
     {
-        policy.AllowAnyOrigin().AllowAnyHeader().AllowAnyMethod();
+        if (origensPermitidas is { Length: > 0 })
+        {
+            policy.WithOrigins(origensPermitidas).AllowAnyHeader().AllowAnyMethod();
+        }
+        else
+        {
+            policy.AllowAnyOrigin().AllowAnyHeader().AllowAnyMethod();
+        }
     });
 });
+
+var jwtKey = builder.Configuration["Jwt:Key"]
+    ?? throw new InvalidOperationException("Configuração obrigatória 'Jwt:Key' não definida.");
 
 builder.Services
     .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
@@ -180,13 +209,39 @@ builder.Services
             ValidateIssuerSigningKey = true,
             ValidIssuer = builder.Configuration["Jwt:Issuer"],
             ValidAudience = builder.Configuration["Jwt:Audience"],
-            IssuerSigningKey = new SymmetricSecurityKey(
-                Encoding.UTF8.GetBytes(builder.Configuration["Jwt:Key"]!)),
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey)),
+            NameClaimType = System.Security.Claims.ClaimTypes.NameIdentifier,
+            RoleClaimType = System.Security.Claims.ClaimTypes.Role,
             ClockSkew = TimeSpan.Zero
+        };
+        options.Events = new JwtBearerEvents
+        {
+            OnMessageReceived = context =>
+            {
+                if (!context.Request.Headers.ContainsKey("Authorization") &&
+                    HttpMethods.IsGet(context.Request.Method) &&
+                    context.Request.Path.StartsWithSegments("/api") &&
+                    context.Request.Query.TryGetValue("access_token", out var tokenQuery))
+                {
+                    var token = tokenQuery.FirstOrDefault();
+                    if (!string.IsNullOrWhiteSpace(token))
+                    {
+                        context.Token = token;
+                    }
+                }
+                return Task.CompletedTask;
+            }
         };
     });
 
 builder.Services.AddAuthorization();
+
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    options.KnownIPNetworks.Clear();
+    options.KnownProxies.Clear();
+});
 
 var app = builder.Build();
 
@@ -287,15 +342,33 @@ if (app.Environment.IsDevelopment())
 var pastaEvidencias = Path.Combine(builder.Environment.ContentRootPath, "wwwroot", "evidencias");
 Directory.CreateDirectory(pastaEvidencias);
 
+var pastaUploads = Path.Combine(builder.Environment.ContentRootPath, "uploads");
+Directory.CreateDirectory(pastaUploads);
+
 var contentTypeProvider = new FileExtensionContentTypeProvider();
 contentTypeProvider.Mappings[".webm"] = "video/webm";
 contentTypeProvider.Mappings[".png"] = "image/png";
 
+app.UseForwardedHeaders();
+
+app.Use(async (context, next) =>
+{
+    context.Response.Headers["X-Content-Type-Options"] = "nosniff";
+    context.Response.Headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
+    context.Response.Headers["X-Frame-Options"] = "SAMEORIGIN";
+    await next();
+});
+
+app.UseCors("CorsPolicy");
+
 app.UseStaticFiles(new StaticFileOptions
 {
+    FileProvider = new PhysicalFileProvider(pastaEvidencias),
+    RequestPath = "/evidencias",
     ContentTypeProvider = contentTypeProvider,
     OnPrepareResponse = ctx =>
     {
+        ctx.Context.Response.Headers["Cross-Origin-Resource-Policy"] = "cross-origin";
         if (ctx.File.Name.StartsWith("live", StringComparison.OrdinalIgnoreCase))
         {
             ctx.Context.Response.Headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0";
@@ -303,20 +376,23 @@ app.UseStaticFiles(new StaticFileOptions
     }
 });
 
-var pastaUploads = Path.Combine(builder.Environment.ContentRootPath, "uploads");
-Directory.CreateDirectory(pastaUploads);
-
 app.UseStaticFiles(new StaticFileOptions
 {
     FileProvider = new PhysicalFileProvider(pastaUploads),
-    RequestPath = "/uploads"
+    RequestPath = "/uploads",
+    OnPrepareResponse = ctx =>
+    {
+        ctx.Context.Response.Headers["Cross-Origin-Resource-Policy"] = "cross-origin";
+    }
 });
-
-app.UseCors("CorsPolicy");
 
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseMiddleware<AutorizacaoRbacMiddleware>();
+
+app.MapGet("/health", () => Results.Ok(new { status = "healthy" }))
+    .AllowAnonymous()
+    .ExcludeFromDescription();
 
 app.MapControllers();
 

@@ -11,6 +11,7 @@ namespace QoreAnalytics.Controllers
 {
     [Route("api/[controller]")]
     [ApiController]
+    [Authorize]
     public class AutenticacaoController : ControllerBase
     {
         private readonly AutenticacaoService _autenticacaoService;
@@ -21,6 +22,7 @@ namespace QoreAnalytics.Controllers
         }
 
         [HttpPost("login")]
+        [AllowAnonymous]
         public ActionResult<TokenDto> Login(LoginDto loginDto)
         {
             try

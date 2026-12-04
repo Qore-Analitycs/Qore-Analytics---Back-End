@@ -1,8 +1,10 @@
 ﻿using System;
 using System.Security.Claims;
 using System.Threading.Tasks;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using QoreAnalytics.Applications.Autentication;
 using QoreAnalytics.Applications.Services;
 using QoreAnalytics.DTOs.PaginadoDto;
 using QoreAnalytics.DTOs.UserDto;
@@ -12,6 +14,7 @@ using QoreAnalytics.Models;
 namespace QoreAnalytics.Controllers
 {
     [Route("api/")]
+    [Authorize]
     public class UserController : Controller
     {
         private readonly UserService _userService;
@@ -22,6 +25,7 @@ namespace QoreAnalytics.Controllers
         }
 
         [HttpGet("usuarios")]
+        [Authorize(Roles = "ADMIN,QA")]
         public ActionResult<PaginadoDto<ListarUsuarioDto>> ObterUsuarios(
             [FromQuery] string? nome,
             [FromQuery] int? pagina,
@@ -35,6 +39,8 @@ namespace QoreAnalytics.Controllers
         }
 
         [HttpPost("usuarios")]
+        [Authorize(Roles = "ADMIN")]
+        [ExigirPerfis(TpPerfilUsuario.ADMIN)]
         public ActionResult CriarUsuario([FromBody] CriarUsuarioDto criarUsuarioDto)
         {
             try
@@ -51,6 +57,12 @@ namespace QoreAnalytics.Controllers
         [HttpGet("usuarios/{id}")]
         public ActionResult<ListarUsuarioDto> ObterUsuarioPorId(Guid id)
         {
+            if (!User.IsInRole("ADMIN") && !User.IsInRole("QA") &&
+                !string.Equals(User.FindFirstValue(ClaimTypes.NameIdentifier), id.ToString(), StringComparison.OrdinalIgnoreCase))
+            {
+                return Forbid();
+            }
+
             try
             {
                 ListarUsuarioDto usuario = _userService.ObterUsuarioPorId(id);
@@ -63,6 +75,8 @@ namespace QoreAnalytics.Controllers
         }
 
         [HttpPatch("usuarios/desativar/{id}")]
+        [Authorize(Roles = "ADMIN")]
+        [ExigirPerfis(TpPerfilUsuario.ADMIN)]
         public ActionResult DesativarUsuario(Guid id)
         {
             try
@@ -77,6 +91,8 @@ namespace QoreAnalytics.Controllers
         }
 
         [HttpPatch("usuarios/ativar/{id}")]
+        [Authorize(Roles = "ADMIN")]
+        [ExigirPerfis(TpPerfilUsuario.ADMIN)]
         public ActionResult AtivarUsuario(Guid id)
         {
             try
@@ -91,6 +107,8 @@ namespace QoreAnalytics.Controllers
         }
 
         [HttpPatch("usuarios/alterar/{id}")]
+        [Authorize(Roles = "ADMIN")]
+        [ExigirPerfis(TpPerfilUsuario.ADMIN)]
         public ActionResult AlterarUsuario(Guid id, [FromForm] AlterarUsuarioDto alterarUsuarioDto)
         {
             try
@@ -106,6 +124,8 @@ namespace QoreAnalytics.Controllers
 
         [HttpPatch("usuarios/{id}/projeto")]
         [HttpPatch("usuarios/{id}/projetos")]
+        [Authorize(Roles = "ADMIN")]
+        [ExigirPerfis(TpPerfilUsuario.ADMIN)]
         public ActionResult<ListarUsuarioDto> AlterarProjetoUsuario(Guid id, [FromBody] AlterarProjetoUsuarioDto dto)
         {
             try
@@ -129,7 +149,7 @@ namespace QoreAnalytics.Controllers
         [RequestSizeLimit(3 * 1024 * 1024)]
         public async Task<IActionResult> Atualizar(Guid id, IFormFile arquivo)
         {
-            //if (!PodeAlterar(id)) return Forbid();
+            if (!PodeAlterar(id)) return Forbid();
 
             var fotoUrl = await _userService.AtualizarAsync(id, arquivo);
             return Ok(new { fotoUrl });
@@ -138,7 +158,7 @@ namespace QoreAnalytics.Controllers
         private bool PodeAlterar(Guid id)
         {
             var meuId = User.FindFirstValue(ClaimTypes.NameIdentifier);
-            return meuId == id.ToString() || User.IsInRole("ADMIN");
+            return string.Equals(meuId, id.ToString(), StringComparison.OrdinalIgnoreCase) || User.IsInRole("ADMIN");
         }
     }
 }

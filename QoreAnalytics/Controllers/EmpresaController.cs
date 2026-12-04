@@ -1,13 +1,17 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using QoreAnalytics.Applications.Autentication;
 using QoreAnalytics.Applications.Services;
 using QoreAnalytics.DTOs.EmpresaDto;
 using QoreAnalytics.DTOs.ProjetoDTO;
+using QoreAnalytics.Enums;
 using QoreAnalytics.Exceptions;
 
 namespace QoreAnalytics.Controllers
 {
     [Route("api/[controller]")]
     [ApiController]
+    [Authorize]
     public class EmpresaController : ControllerBase
     {
         private readonly EmpresaService _service;
@@ -54,6 +58,8 @@ namespace QoreAnalytics.Controllers
         }
 
         [HttpPost]
+        [Authorize(Roles = "ADMIN")]
+        [ExigirPerfis(TpPerfilUsuario.ADMIN)]
         public ActionResult<ListarEmpresaDTO> Criar([FromBody] CriarEmpresaDTO dto)
         {
             if (!ModelState.IsValid)

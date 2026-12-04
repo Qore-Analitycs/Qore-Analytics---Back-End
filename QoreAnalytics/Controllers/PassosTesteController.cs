@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using QoreAnalytics.Applications.Autentication;
@@ -14,6 +15,8 @@ namespace QoreAnalytics.Controllers
     /// </summary>
     [Route("api/[controller]")]
     [ApiController]
+    [Authorize(Roles = "ADMIN,QA")]
+    [ExigirPerfis(TpPerfilUsuario.ADMIN, TpPerfilUsuario.QA)]
     public class PassosTesteController : ControllerBase
     {
         private readonly IGeradorPlanoTeste _gerador;

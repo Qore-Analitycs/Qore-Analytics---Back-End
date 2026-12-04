@@ -12,5 +12,6 @@
         public string Capabilities { get; set; } = "devtools";
         public bool Isolated { get; set; } = true;
         public bool AllowUnrestrictedFileAccess { get; set; } = true;
+        public bool? NoSandbox { get; set; }
     }
 }

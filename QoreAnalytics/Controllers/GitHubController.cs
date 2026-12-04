@@ -1,4 +1,7 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using QoreAnalytics.Applications.Autentication;
+using QoreAnalytics.Enums;
 using QoreAnalytics.Exceptions;
 using QoreAnalytics.Interfaces;
 
@@ -9,6 +12,8 @@ namespace QoreAnalytics.Controllers
     /// </summary>
     [Route("api/[controller]")]
     [ApiController]
+    [Authorize(Roles = "ADMIN,QA")]
+    [ExigirPerfis(TpPerfilUsuario.ADMIN, TpPerfilUsuario.QA)]
     public class GitHubController : ControllerBase
     {
         private readonly IGitHubDiffPort _gitHub;

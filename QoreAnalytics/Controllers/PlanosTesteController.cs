@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Http;
+﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using QoreAnalytics.Applications.Autentication;
 using QoreAnalytics.Applications.Services;
@@ -14,6 +15,7 @@ namespace QoreAnalytics.Controllers
     /// </summary>
     [Route("api/[controller]")]
     [ApiController]
+    [Authorize]
     public class PlanosTesteController : ControllerBase
     {
         private readonly ExecucaoOrquestradorService _orquestrador;
@@ -88,6 +90,7 @@ namespace QoreAnalytics.Controllers
         // POST: api/PlanosTeste/salvar
         // Atende ao botão secundário "Salvar Roteiro" (permitido somente a ADMIN/QA; QA deve informar 'assignedDevs')
         [HttpPost("salvar")]
+        [Authorize(Roles = "ADMIN,QA")]
         [ExigirPerfis(TpPerfilUsuario.ADMIN, TpPerfilUsuario.QA)]
         public async Task<ActionResult<PlanoListAllDto>> SalvarRoteiro(
             [FromBody] SalvarRoteiroRequest request,

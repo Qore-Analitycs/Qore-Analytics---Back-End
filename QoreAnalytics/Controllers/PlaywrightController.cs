@@ -21,6 +21,7 @@ namespace QoreAnalytics.Controllers
 {
     [Route("api/[controller]")]
     [ApiController]
+    [Authorize]
     public class PlaywrightController : ControllerBase
     {
         private readonly PlaywrightService _playwrightService;
@@ -128,6 +129,7 @@ namespace QoreAnalytics.Controllers
         // POST: api/Playwright/executar-passos/iniciar
         // Persiste os passos e inicia a execução em background (ADMIN/QA; QA deve informar 'assignedDevs'; DEV bloqueado com 403)
         [HttpPost("executar-passos/iniciar")]
+        [Authorize(Roles = "ADMIN,QA")]
         [ExigirPerfis(TpPerfilUsuario.ADMIN, TpPerfilUsuario.QA)]
         public async Task<ActionResult<ExecucaoIniciadaDto>> IniciarExecucaoPassos(
             [FromBody] ExecutarPassosMcpRequest request,
@@ -140,7 +142,7 @@ namespace QoreAnalytics.Controllers
                     request!,
                     caller,
                     ct);
-                return Accepted(iniciado);
+                return Accepted(iniciado.ComBaseUrl(ObterBaseUrlRequisicao()));
             });
         }
 
@@ -169,7 +171,12 @@ namespace QoreAnalytics.Controllers
                     pagina,
                     tamanhoPagina,
                     ct);
-                return Ok(execucoes);
+                var baseUrl = ObterBaseUrlRequisicao();
+                return Ok(new PaginadoDto<ExecucaoResumoDto>
+                {
+                    TotalItens = execucoes.TotalItens,
+                    Itens = execucoes.Itens.Select(item => item.ComBaseUrl(baseUrl)).ToList()
+                });
             });
         }
 
@@ -196,7 +203,8 @@ namespace QoreAnalytics.Controllers
                     filtroAutor,
                     escopo,
                     ct);
-                return Ok(historico);
+                var baseUrl = ObterBaseUrlRequisicao();
+                return Ok(historico.Select(item => item.ComBaseUrl(baseUrl)).ToList());
             });
         }
 
@@ -222,7 +230,7 @@ namespace QoreAnalytics.Controllers
                     relatorio.CriadoPor?.Id,
                     relatorio.ExecutadoPor?.Id,
                     relatorio.AssignedDevs.Select(d => d.Id));
-                return Ok(relatorio);
+                return Ok(relatorio.ComBaseUrl(ObterBaseUrlRequisicao()));
             });
         }
 
@@ -231,7 +239,7 @@ namespace QoreAnalytics.Controllers
         // Homologação/assinatura digital do documento restrita a usuários com perfil QA ou ADMIN (validado via JWT NameIdentifier no banco)
         [HttpPost("execucoes/{id}/avaliar-dod")]
         [HttpPost("execucoes/{id}/assinar")]
-        [Authorize]
+        [Authorize(Roles = "ADMIN,QA")]
         [ExigirPerfis(TpPerfilUsuario.ADMIN, TpPerfilUsuario.QA)]
         public async Task<ActionResult<AvaliacaoDodDto>> AvaliarDod(
             int id,
@@ -267,7 +275,7 @@ namespace QoreAnalytics.Controllers
         // PUT: api/Playwright/assinatura
         // Salva ou atualiza a assinatura padrão do usuário logado (checkbox "Salvar Assinatura")
         [HttpPut("assinatura")]
-        [Authorize]
+        [Authorize(Roles = "ADMIN,QA")]
         [ExigirPerfis(TpPerfilUsuario.ADMIN, TpPerfilUsuario.QA)]
         public async Task<ActionResult<AssinaturaPerfilDto>> SalvarMinhaAssinatura(
             [FromBody] SalvarAssinaturaPadraoRequest request,
@@ -285,6 +293,7 @@ namespace QoreAnalytics.Controllers
 
         // GET: api/Playwright/execucoes/{id}/live
         [HttpGet("execucoes/{id}/live")]
+        [AllowAnonymous]
         public IActionResult ObterFrameAoVivo(int id)
         {
             var pasta = _playwrightService.ObterPastaEvidencias(id);
@@ -299,6 +308,7 @@ namespace QoreAnalytics.Controllers
 
         // GET: api/Playwright/execucoes/{id}/video
         [HttpGet("execucoes/{id}/video")]
+        [AllowAnonymous]
         public async Task<IActionResult> ObterVideo(
             int id,
             [FromQuery] bool download = false,
@@ -336,7 +346,7 @@ namespace QoreAnalytics.Controllers
                     relatorio.CriadoPor?.Id,
                     relatorio.ExecutadoPor?.Id,
                     relatorio.AssignedDevs.Select(d => d.Id));
-                return Ok(relatorio);
+                return Ok(relatorio.ComBaseUrl(ObterBaseUrlRequisicao()));
             });
         }
 
@@ -365,7 +375,7 @@ namespace QoreAnalytics.Controllers
                     resumo.ExecutadoPor?.Id,
                     resumo.AssignedDevs.Select(d => d.Id));
 
-                var baseUrl = $"{Request.Scheme}://{Request.Host}";
+                var baseUrl = ObterBaseUrlRequisicao();
                 var html = await _orquestrador.GerarHtmlRelatorioExportacaoAsync(
                     id,
                     baseUrl,
@@ -380,6 +390,9 @@ namespace QoreAnalytics.Controllers
                     : Content(html, "text/html; charset=utf-8");
             });
         }
+
+        private string ObterBaseUrlRequisicao()
+            => $"{Request.Scheme}://{Request.Host}{Request.PathBase}".TrimEnd('/');
 
         private static Guid? ResolverFiltroAutor(Guid? executadoPorId, EscopoAcessoUsuario escopo, Guid? usuarioId)
         {

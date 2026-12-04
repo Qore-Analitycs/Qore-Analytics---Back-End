@@ -1,10 +1,31 @@
 using QoreAnalytics.DTOs.PlanosTesteDto.GerarPlanoTesteDto;
 using QoreAnalytics.Enums;
+using System.Linq;
 using System.Net;
 using System.Text.Json.Serialization;
 
 namespace QoreAnalytics.DTOs.PlaywrightDto
 {
+    internal static class UrlPublicaHelper
+    {
+        internal static string Resolver(string? url, string? baseUrl)
+        {
+            if (string.IsNullOrWhiteSpace(url)) return string.Empty;
+            var limpa = url.Trim();
+            var baseNorm = string.IsNullOrWhiteSpace(baseUrl) ? string.Empty : baseUrl.Trim().TrimEnd('/');
+            if (limpa.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+                limpa.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ||
+                limpa.StartsWith("data:", StringComparison.OrdinalIgnoreCase) ||
+                string.IsNullOrWhiteSpace(baseNorm))
+            {
+                return limpa;
+            }
+            return limpa.StartsWith('/') ? $"{baseNorm}{limpa}" : $"{baseNorm}/{limpa}";
+        }
+
+        internal static string? ResolverOpcional(string? url, string? baseUrl)
+            => string.IsNullOrWhiteSpace(url) ? url : Resolver(url, baseUrl);
+    }
     /// <summary>
     /// Requisição única para gerar os passos via IA, persistir no banco e executar no Playwright.
     /// </summary>
@@ -132,6 +153,17 @@ namespace QoreAnalytics.DTOs.PlaywrightDto
         public string VideoUrl { get; set; } = string.Empty;
         public string RelatorioUrl { get; set; } = string.Empty;
         public string ExportarRelatorioUrl { get; set; } = string.Empty;
+
+        internal ExecucaoIniciadaDto ComBaseUrl(string baseUrl)
+        {
+            var clone = (ExecucaoIniciadaDto)MemberwiseClone();
+            clone.StatusUrl = UrlPublicaHelper.Resolver(StatusUrl, baseUrl);
+            clone.LiveUrl = UrlPublicaHelper.Resolver(LiveUrl, baseUrl);
+            clone.VideoUrl = UrlPublicaHelper.Resolver(VideoUrl, baseUrl);
+            clone.RelatorioUrl = UrlPublicaHelper.Resolver(RelatorioUrl, baseUrl);
+            clone.ExportarRelatorioUrl = UrlPublicaHelper.Resolver(ExportarRelatorioUrl, baseUrl);
+            return clone;
+        }
     }
 
     public class ExecucaoResumoDto
@@ -169,6 +201,16 @@ namespace QoreAnalytics.DTOs.PlaywrightDto
         public string? VideoUrl { get; set; }
         public string RelatorioUrl { get; set; } = string.Empty;
         public string ExportarRelatorioUrl { get; set; } = string.Empty;
+
+        internal ExecucaoResumoDto ComBaseUrl(string baseUrl)
+        {
+            var clone = (ExecucaoResumoDto)MemberwiseClone();
+            clone.LiveUrl = UrlPublicaHelper.Resolver(LiveUrl, baseUrl);
+            clone.VideoUrl = UrlPublicaHelper.ResolverOpcional(VideoUrl, baseUrl);
+            clone.RelatorioUrl = UrlPublicaHelper.Resolver(RelatorioUrl, baseUrl);
+            clone.ExportarRelatorioUrl = UrlPublicaHelper.Resolver(ExportarRelatorioUrl, baseUrl);
+            return clone;
+        }
     }
 
     /// <summary>
@@ -213,6 +255,14 @@ namespace QoreAnalytics.DTOs.PlaywrightDto
         public List<string> Logs { get; set; } = new();
         public string RelatorioUrl { get; set; } = string.Empty;
         public string ExportarRelatorioUrl { get; set; } = string.Empty;
+
+        internal HistoricoLogTesteDto ComBaseUrl(string baseUrl)
+        {
+            var clone = (HistoricoLogTesteDto)MemberwiseClone();
+            clone.RelatorioUrl = UrlPublicaHelper.Resolver(RelatorioUrl, baseUrl);
+            clone.ExportarRelatorioUrl = UrlPublicaHelper.Resolver(ExportarRelatorioUrl, baseUrl);
+            return clone;
+        }
     }
 
     public class HistoricoPassoLogDto
@@ -253,6 +303,18 @@ namespace QoreAnalytics.DTOs.PlaywrightDto
         public AutorExecucaoDto? ExecutadoPor { get; set; }
         public List<DevAtribuidoDto> AssignedDevs { get; set; } = new();
         public AvaliacaoDodDto? AssinaturaDocumento { get; set; }
+
+        internal RelatorioDetalheTesteDto ComBaseUrl(string baseUrl)
+        {
+            var clone = (RelatorioDetalheTesteDto)MemberwiseClone();
+            clone.CompartilharUrl = UrlPublicaHelper.Resolver(CompartilharUrl, baseUrl);
+            clone.ExportarHtmlUrl = UrlPublicaHelper.Resolver(ExportarHtmlUrl, baseUrl);
+            clone.VideoUrl = UrlPublicaHelper.Resolver(VideoUrl, baseUrl);
+            clone.VideoDownloadUrl = UrlPublicaHelper.Resolver(VideoDownloadUrl, baseUrl);
+            clone.SessaoVideo = SessaoVideo.ComBaseUrl(baseUrl);
+            clone.ResultadoTeste = ResultadoTeste.ComBaseUrl(baseUrl);
+            return clone;
+        }
     }
 
     public class SessaoVideoRelatorioDto
@@ -266,6 +328,14 @@ namespace QoreAnalytics.DTOs.PlaywrightDto
         public string VideoUrl { get; set; } = string.Empty;
         public string VideoDownloadUrl { get; set; } = string.Empty;
         public List<MarcadorTimelineVideoDto> MarcadoresTimeline { get; set; } = new();
+
+        internal SessaoVideoRelatorioDto ComBaseUrl(string baseUrl)
+        {
+            var clone = (SessaoVideoRelatorioDto)MemberwiseClone();
+            clone.VideoUrl = UrlPublicaHelper.Resolver(VideoUrl, baseUrl);
+            clone.VideoDownloadUrl = UrlPublicaHelper.Resolver(VideoDownloadUrl, baseUrl);
+            return clone;
+        }
     }
 
     public class MarcadorTimelineVideoDto
@@ -297,6 +367,13 @@ namespace QoreAnalytics.DTOs.PlaywrightDto
         public string NaoPassaramTexto { get; set; } = string.Empty;
         public ContadoresFiltroRelatorioDto Filtros { get; set; } = new();
         public List<ItemResultadoPassoRelatorioDto> Passos { get; set; } = new();
+
+        internal ResumoResultadoRelatorioDto ComBaseUrl(string baseUrl)
+        {
+            var clone = (ResumoResultadoRelatorioDto)MemberwiseClone();
+            clone.Passos = Passos.Select(p => p.ComBaseUrl(baseUrl)).ToList();
+            return clone;
+        }
     }
 
     public class ContadoresFiltroRelatorioDto
@@ -322,6 +399,14 @@ namespace QoreAnalytics.DTOs.PlaywrightDto
         public double TempoVideoSegundos { get; set; }
         public string? ScreenshotAntesUrl { get; set; }
         public string? ScreenshotDepoisUrl { get; set; }
+
+        internal ItemResultadoPassoRelatorioDto ComBaseUrl(string baseUrl)
+        {
+            var clone = (ItemResultadoPassoRelatorioDto)MemberwiseClone();
+            clone.ScreenshotAntesUrl = UrlPublicaHelper.ResolverOpcional(ScreenshotAntesUrl, baseUrl);
+            clone.ScreenshotDepoisUrl = UrlPublicaHelper.ResolverOpcional(ScreenshotDepoisUrl ?? ScreenshotAntesUrl, baseUrl);
+            return clone;
+        }
     }
 
     public class PlanoListAllDto

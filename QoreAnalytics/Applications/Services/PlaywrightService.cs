@@ -160,6 +160,15 @@ namespace QoreAnalytics.Applications.Services
                 argumentos.Add("--allow-unrestricted-file-access");
             }
 
+            var usarNoSandbox = _settings.NoSandbox ??
+                (OperatingSystem.IsLinux() &&
+                 (string.Equals(Environment.GetEnvironmentVariable("DOTNET_RUNNING_IN_CONTAINER"), "true", StringComparison.OrdinalIgnoreCase) ||
+                  File.Exists("/.dockerenv")));
+            if (usarNoSandbox)
+            {
+                argumentos.Add("--no-sandbox");
+            }
+
             var transportOptions = new StdioClientTransportOptions
             {
                 Name = "playwright-mcp",
