@@ -108,9 +108,14 @@ namespace QoreAnalytics.Applications.Services
                 return false;
             }
 
-            var exeName = OperatingSystem.IsWindows() ? "ffmpeg-win64.exe" : "ffmpeg";
+            var exeNames = OperatingSystem.IsWindows()
+                ? new[] { "ffmpeg-win64.exe" }
+                : (OperatingSystem.IsMacOS()
+                    ? new[] { "ffmpeg-mac", "ffmpeg" }
+                    : new[] { "ffmpeg-linux", "ffmpeg" });
+
             return Directory.EnumerateDirectories(cacheRoot, "ffmpeg-*")
-                .Any(dir => File.Exists(Path.Combine(dir, exeName)));
+                .Any(dir => exeNames.Any(exe => File.Exists(Path.Combine(dir, exe))));
         }
 
         /// <summary>
@@ -140,6 +145,24 @@ namespace QoreAnalytics.Applications.Services
 
                 argumentos.Add(emContainerLinux ? "--no-install" : "-y");
                 argumentos.Add(pacote);
+            }
+
+            var browserSelecionado = !string.IsNullOrWhiteSpace(_settings.Browser)
+                ? _settings.Browser.Trim()
+                : (emContainerLinux || (OperatingSystem.IsLinux() && !File.Exists("/opt/google/chrome/chrome"))
+                    ? "chromium"
+                    : null);
+
+            if (!string.IsNullOrWhiteSpace(browserSelecionado))
+            {
+                argumentos.Add("--browser");
+                argumentos.Add(browserSelecionado);
+            }
+
+            if (!string.IsNullOrWhiteSpace(_settings.ExecutablePath))
+            {
+                argumentos.Add("--executable-path");
+                argumentos.Add(_settings.ExecutablePath.Trim());
             }
 
             argumentos.Add("--output-dir");

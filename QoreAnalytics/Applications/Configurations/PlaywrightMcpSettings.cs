@@ -6,6 +6,8 @@
     public class PlaywrightMcpSettings
     {
         public string Package { get; set; } = "@playwright/mcp@latest";
+        public string? Browser { get; set; }
+        public string? ExecutablePath { get; set; }
         public bool Headless { get; set; } = true;
         public string EvidenciasFolder { get; set; } = "wwwroot/evidencias";
         public string ViewportSize { get; set; } = "1280x720";
