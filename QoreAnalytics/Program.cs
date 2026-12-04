@@ -426,4 +426,16 @@ app.MapGet("/health", () => Results.Ok(new { status = "healthy" }))
 
 app.MapControllers();
 
+try
+{
+    await using var scopeBootstrap = app.Services.CreateAsyncScope();
+    var dbBootstrap = scopeBootstrap.ServiceProvider.GetRequiredService<QaAnalitycsContext>();
+    using var ctsBootstrap = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+    await ExecucaoRepositorio.GarantirSchemaAtualizadoAsync(dbBootstrap, ctsBootstrap.Token, app.Logger);
+}
+catch (Exception ex)
+{
+    app.Logger.LogWarning("Bootstrap inicial do banco adiado (tentativa automática continuará em segundo plano): {Mensagem}", ex.Message);
+}
+
 app.Run();

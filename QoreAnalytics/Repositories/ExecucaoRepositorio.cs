@@ -7,10 +7,13 @@ using QoreAnalytics.Exceptions;
 using QoreAnalytics.Helpers;
 using QoreAnalytics.Interfaces;
 using QoreAnalytics.Models;
+using System.Data;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using Microsoft.Extensions.Logging;
+using Npgsql;
 
 namespace QoreAnalytics.Repositories
 {
@@ -1081,7 +1084,15 @@ namespace QoreAnalytics.Repositories
 
         private const string SqlVerificarSchemaPronto = """
             SELECT CASE
-                WHEN to_regclass('public.tb_empresas') IS NOT NULL
+                WHEN to_regtype('public.tp_perfil_usuario') IS NOT NULL
+                 AND to_regtype('public.tp_status_execucao') IS NOT NULL
+                 AND to_regclass('public.tb_perfis') IS NOT NULL
+                 AND to_regclass('public.tb_usuarios') IS NOT NULL
+                 AND to_regclass('public.tb_projetos') IS NOT NULL
+                 AND to_regclass('public.tb_planos_teste') IS NOT NULL
+                 AND to_regclass('public.tb_passos_teste') IS NOT NULL
+                 AND to_regclass('public.tb_execucoes_teste') IS NOT NULL
+                 AND to_regclass('public.tb_empresas') IS NOT NULL
                  AND to_regclass('public.tb_planos_devs') IS NOT NULL
                  AND to_regclass('public.tb_execucoes_devs') IS NOT NULL
                  AND EXISTS (
@@ -1122,7 +1133,10 @@ namespace QoreAnalytics.Repositories
         public Task GarantirSchemaAtualizadoAsync(CancellationToken ct = default) =>
             GarantirSchemaAtualizadoAsync(_context, ct);
 
-        public static async Task GarantirSchemaAtualizadoAsync(QaAnalitycsContext context, CancellationToken ct = default)
+        public static async Task GarantirSchemaAtualizadoAsync(
+            QaAnalitycsContext context,
+            CancellationToken ct = default,
+            ILogger? logger = null)
         {
             if (_schemaVerificado) return;
 
@@ -1137,14 +1151,18 @@ namespace QoreAnalytics.Repositories
 
                 if (pronto != 1)
                 {
+                    logger?.LogInformation("Construindo/atualizando schema do banco PostgreSQL automaticamente...");
+                    await context.Database.ExecuteSqlRawAsync(BancoSchemaBootstrap.SqlSchemaBaseIdempotente, ct);
                     await context.Database.ExecuteSqlRawAsync(SqlMigracaoIdempotente, ct);
+                    await RecarregarTiposNpgsqlAsync(context, ct);
+                    logger?.LogInformation("Schema PostgreSQL verificado e pronto para uso.");
                 }
 
                 _schemaVerificado = true;
             }
-            catch
+            catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                // Ignora se o banco estiver temporariamente inacessível ou se houver cancelamento; tentará novamente na próxima chamada
+                logger?.LogWarning("Schema PostgreSQL ainda indisponível ou em inicialização: {Mensagem}", ex.Message);
             }
             finally
             {
@@ -1152,7 +1170,7 @@ namespace QoreAnalytics.Repositories
             }
         }
 
-        public static void GarantirSchemaAtualizado(QaAnalitycsContext context)
+        public static void GarantirSchemaAtualizado(QaAnalitycsContext context, ILogger? logger = null)
         {
             if (_schemaVerificado) return;
 
@@ -1167,18 +1185,58 @@ namespace QoreAnalytics.Repositories
 
                 if (pronto != 1)
                 {
+                    logger?.LogInformation("Construindo/atualizando schema do banco PostgreSQL automaticamente...");
+                    context.Database.ExecuteSqlRaw(BancoSchemaBootstrap.SqlSchemaBaseIdempotente);
                     context.Database.ExecuteSqlRaw(SqlMigracaoIdempotente);
+                    RecarregarTiposNpgsql(context);
+                    logger?.LogInformation("Schema PostgreSQL verificado e pronto para uso.");
                 }
 
                 _schemaVerificado = true;
             }
-            catch
+            catch (Exception ex)
             {
-                // Ignora se o banco estiver temporariamente inacessível; tentará novamente na próxima chamada
+                logger?.LogWarning("Schema PostgreSQL ainda indisponível ou em inicialização: {Mensagem}", ex.Message);
             }
             finally
             {
                 _schemaLock.Release();
+            }
+        }
+
+        private static async Task RecarregarTiposNpgsqlAsync(QaAnalitycsContext context, CancellationToken ct)
+        {
+            NpgsqlConnection.ClearAllPools();
+            if (context.Database.GetDbConnection() is NpgsqlConnection npgsqlConn)
+            {
+                var abriuAqui = npgsqlConn.State != ConnectionState.Open;
+                if (abriuAqui) await npgsqlConn.OpenAsync(ct);
+                try
+                {
+                    await npgsqlConn.ReloadTypesAsync(ct);
+                }
+                finally
+                {
+                    if (abriuAqui) await npgsqlConn.CloseAsync();
+                }
+            }
+        }
+
+        private static void RecarregarTiposNpgsql(QaAnalitycsContext context)
+        {
+            NpgsqlConnection.ClearAllPools();
+            if (context.Database.GetDbConnection() is NpgsqlConnection npgsqlConn)
+            {
+                var abriuAqui = npgsqlConn.State != ConnectionState.Open;
+                if (abriuAqui) npgsqlConn.Open();
+                try
+                {
+                    npgsqlConn.ReloadTypes();
+                }
+                finally
+                {
+                    if (abriuAqui) npgsqlConn.Close();
+                }
             }
         }
 

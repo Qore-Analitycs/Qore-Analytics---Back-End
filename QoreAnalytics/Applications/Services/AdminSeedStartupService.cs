@@ -57,7 +57,7 @@ namespace QoreAnalytics.Applications.Services
                 return;
             }
 
-            const int maxTentativas = 4;
+            const int maxTentativas = 8;
             for (var tentativa = 1; tentativa <= maxTentativas; tentativa++)
             {
                 try
@@ -65,7 +65,7 @@ namespace QoreAnalytics.Applications.Services
                     await using var scope = _scopeFactory.CreateAsyncScope();
                     var context = scope.ServiceProvider.GetRequiredService<QaAnalitycsContext>();
 
-                    await ExecucaoRepositorio.GarantirSchemaAtualizadoAsync(context, stoppingToken);
+                    await ExecucaoRepositorio.GarantirSchemaAtualizadoAsync(context, stoppingToken, _logger);
 
                     var perfilAdmin = await context.TbPerfis
                         .FirstOrDefaultAsync(p => p.Nome == TpPerfilUsuario.ADMIN, stoppingToken);
